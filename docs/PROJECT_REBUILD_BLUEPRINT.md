@@ -21,7 +21,7 @@
 ## 1. 기술 스택 · 빌드 환경 · 디렉토리 아키텍처
 
 - **런타임 & 패키지 버전 (`package.json`, `"type": "module"`)**:
-  - **필수 서버 런타임**: `tcgp-ko-provider.ts`가 `node:vm`을 사용하므로 반드시 **Node.js 호환 SSR 런타임**에서 구동해야 합니다(순수 정적/비-Node 엣지 전용 배포 불가).
+  - **필수 서버 런타임**: `isolated-tsr-runner.ts`가 권한을 제한한 별도 Node 프로세스를 띄우므로 **Node.js 22.13 이상 서버**가 필요합니다(정적/엣지 전용 배포 불가).
   - `devDependencies`: `@sveltejs/kit: "^3.2.0"`, `svelte: "5.57.3"`(정확히 고정 — 5.63.0에서는 `{@const}`·`class:` 사용 중단 경고가 나와 `0 warnings` 조건이 깨짐, lockfile 함께 보관), `@sveltejs/vite-plugin-svelte: "^7.3.1"`, `@sveltejs/adapter-auto: "^8.0.1"`, `svelte-check: "^4.7.8"`, `typescript: "^6.0.3"`, `vite: "^8.3.8"`
   - **경로 별칭**: `package.json` `"imports": { "#lib": "./src/lib/index.js", "#lib/*": "./src/lib/*" }` 및 `tsconfig.json`(`"extends": "$app/tsconfig"`, `"strict": true`, `"paths": { "#lib/*": ["./src/lib/*"] }`, `"include": ["src", "vite.config.ts"]`).
   - **`vite.config.ts` 필수 컴파일러 옵션**: `svelte.config.js` 없이 `vite.config.ts` 안에서 `sveltekit({ compilerOptions: { runes: ({ filename }) => filename.split(/[/\\]/).includes('node_modules') ? undefined : true }, adapter: adapter() })`로 프로젝트 코드 전체에 Svelte 5 Runes 모드를 강제합니다.
@@ -71,7 +71,7 @@ src/
 
 ### 2.1 `tcgp-ko-provider.ts` SSR 파서 & 캐시/정규화 계층 규격
 - **TanStack Router(`$_TSR`) 샌드박스 추출**:
-  - `https://pokemontcgpocket.app/ko/card?set={setId}&page={n}` HTML에서 `$_TSR`를 포함한 인라인 `<script>`만 추출한 뒤, `const ctx: Record<string, any> = { document: { currentScript: { remove() {} } } }; ctx.self = ctx; ctx.window = ctx;` (반드시 `self`/`window`가 `ctx` 자신을 가리키도록 설정) 컨텍스트로 `vm.runInNewContext(scripts.join(';\n'), ctx, { timeout: 3000 })`를 실행합니다. 이후 `ctx.$_TSR.buffer` 함수들을 순차 호출(개별 콜백 에러 무시)하고 `ctx.$_TSR.router.matches`를 역순 탐색해 `loaderData`(`l`)를 추출합니다.
+  - `https://pokemontcgpocket.app/ko/card?set={setId}&page={n}` HTML에서 `$_TSR`를 포함한 인라인 `<script>`만 추출한 뒤 `src/lib/server/isolated-tsr-runner.ts`로 넘깁니다. 환경 변수가 없고 권한이 제한된 별도 Node 프로세스에서 해석하고, `$_TSR.buffer` 콜백 실행 후 `$_TSR.router.matches`의 마지막 loader 데이터(`l`)를 JSON으로만 돌려받습니다. 원문은 저장소 파일이 기준입니다.
   - **2계층 캐시 수명**: 원문 HTML/로더 응답 캐시는 `30분` TTL을 가지며, 한 번 파싱·정규화된 최종 세트 목록·세트별 카드 배열·개별 카드 상세 객체는 프로세스 메모리에 영구 재사용됩니다.
   - **목록 vs 상세 2단계 모델**: 세트 페이지 수집은 최대 `15페이지`까지 병렬 요청(후속 페이지 실패 시 `[]` 폴백)하며, 목록 단계 카드는 `detailsLoaded: false`(기본 식별자·이름·레어도·이미지 위주)로 생성됩니다. 상세 조회(`getKoreanCardFullDetail`) 시에만 `effect`, `evolveFrom`, `attacks[].effect`, `retreatCost`, `weaknesses`를 파싱해 `detailsLoaded: true`로 보강합니다.
 - **고화질 카드 이미지 URL & 폴백**:
@@ -448,8 +448,8 @@ export interface DustSourceAdapter<TRawPayload = unknown> {
 공개 서비스 전에 처리해야 하지만 이번 재구축 범위에는 넣지 않습니다.
 
 - [ ] **카드 획득 경로**: 플립 10종, 레어 함정 4종, 울트라 함정 4종, 필드 5종(총 23종)을 유저가 얻는 방법이 없음. 팩·제작·보상 중 어디에 넣을지 결정 필요.
-- [ ] **매복 카드 노출**: 뒷면 카드도 `data-id`·`data-type`·`data-rarity`와 앞면 도안이 HTML에 남음. 유저 대전에서는 서버가 뒷면 카드 정보를 상대에게 보내지 않아야 함.
-- [ ] **서버 보안**: `tcgp-ko-provider.ts`가 외부 사이트 스크립트를 `node:vm`으로 실행하며, 이는 격리 장치가 아니어서 서버 환경 변수에 접근할 수 있음. 외부 스크립트 실행을 없애거나 별도 프로세스로 격리. 재화·보유 카드·팩 추첨·배틀 판정의 서버 이전도 함께 처리.
+- [ ] **매복 카드 노출 (서버 쪽)**: 화면 HTML에서는 숨긴 카드의 이름, 속성, 등급, 도안을 모두 제거함(완료). 카드 정보는 아직 브라우저 메모리에 있으므로, 유저 대전을 만들 때 서버가 뒷면 카드 정보를 상대에게 보내지 않아야 함.
+- [ ] **서버 보안 (서버 판정)**: 외부 사이트 스크립트는 환경 변수, 파일, 하위 프로세스 접근을 막은 별도 프로세스에서 실행하도록 바꿈(완료). 재화, 보유 카드, 팩 추첨, 배틀 판정은 아직 브라우저에서 처리하므로 계정과 DB를 정한 뒤 서버로 옮겨야 함.
 
 화면·`/api`·이름 사전 원문은 부록에 싣지 않았습니다. 저장소의 `src/`에 있는 파일이 기준입니다.
 
@@ -2748,6 +2748,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		damping: 0.34
 	});
 	const showingBack = $derived(springFlip.current >= 90);
+	// 상대에게 숨긴 뒷면 카드: 이름, 속성, 등급, 앞면 도안을 HTML에 전혀 남기지 않는다
+	const concealed = $derived(faceDown && concealBackAura);
 
 	$effect(() => {
 		const _id = card.id;
@@ -2766,7 +2768,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		const maskUrl = card.holo.maskUrl;
 		const foilUrl = card.holo.foilUrl;
 		maskVerified = false;
-		if (!maskUrl || !foilUrl || lod === 'board') return;
+		if (concealed || !maskUrl || !foilUrl || lod === 'board') return;
 
 		let cancelled = false;
 		const probeMask = new Image();
@@ -2969,20 +2971,20 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	class:interacting
 	class:masked={maskVerified}
 	class:face-down={faceDown}
-	data-id={card.id}
-	data-type={primaryType}
-	data-rarity={card.holo.dataRarity}
-	data-subtypes={card.holo.dataSubtypes}
-	data-supertype={card.holo.dataSupertype}
-	data-gallery={card.holo.isGallery ? 'true' : 'false'}
-	data-tier={faceDown && concealBackAura ? 1 : card.holo.tier}
+	data-id={concealed ? undefined : card.id}
+	data-type={concealed ? undefined : primaryType}
+	data-rarity={concealed ? undefined : card.holo.dataRarity}
+	data-subtypes={concealed ? undefined : card.holo.dataSubtypes}
+	data-supertype={concealed ? undefined : card.holo.dataSupertype}
+	data-gallery={!concealed && card.holo.isGallery ? 'true' : 'false'}
+	data-tier={concealed ? 1 : card.holo.tier}
 	style={dynamicStyles}
 >
 	<div class="card__translater">
 		<button
 			type="button"
 			class="card__rotator"
-			aria-label={faceDown && concealBackAura ? '세트된 뒷면 카드' : `${card.name} (${card.rarity})`}
+			aria-label={concealed ? '세트된 뒷면 카드' : `${card.name} (${card.rarity})`}
 			onpointerdown={handlePointerDown}
 			onpointerup={handlePointerUp}
 			onpointercancel={handlePointerLeave}
@@ -3001,6 +3003,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				/>
 				<div class="card__back-glare"></div>
 			</div>
+			{#if !concealed}
 			<div class="card__front" class:face-hidden={showingBack}>
 				{#if isPokemonArtwork}
 					<PokemonCardArtwork {card} eager={eagerImage || lod === 'showcase' || lod === 'board'} />
@@ -3027,6 +3030,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				<div class="card__glare"></div>
 				<div class="card__bevel"></div>
 			</div>
+			{/if}
 		</button>
 	</div>
 </div>
@@ -4186,7 +4190,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	--background-x: 42%;
 	--background-y: 36%;
 }
-
 ```
 
 ---
@@ -10743,6 +10746,12 @@ export interface CreateBattleMatchOptions {
 	trainerLevel?: number;
 }
 
+const CLASSIC_RIVALS = [
+	{ starterIdx: 0, name: '트레이너 서연', emoji: '🔥' },
+	{ starterIdx: 1, name: '트레이너 민준', emoji: '💧' },
+	{ starterIdx: 2, name: '트레이너 하린', emoji: '🌿' }
+];
+
 export function createInitialBattleMatch(
 	mode: 'online-sim' | 'local-pvp' = 'online-sim',
 	options: CreateBattleMatchOptions = {}
@@ -10763,12 +10772,12 @@ export function createInitialBattleMatch(
 		isRentalDeck = true;
 	}
 
-	const myPrimary = p1Deck.find((c) => c.supertype === 'Pokémon')?.types[0] ?? 'Fire';
-	const rivalIdx = myPrimary === 'Water' ? 2 : 1;
-	const p2Deck = buildRookie20DeckFromStarter(rivalIdx, 'p2rk');
-	const oppName = mode === 'online-sim' ? '트레이너 민준 (20장 아레나)' : '트레이너 블루 (2P)';
+	// 새 매치마다 세 스타터 덱 중 하나를 무작위로 만남
+	const rival = CLASSIC_RIVALS[Math.floor(Math.random() * CLASSIC_RIVALS.length)];
+	const p2Deck = buildRookie20DeckFromStarter(rival.starterIdx, 'p2rk');
+	const oppName = mode === 'online-sim' ? `${rival.name} (20장 아레나)` : '트레이너 블루 (2P)';
 	const oppRank = '20장 공식 아레나';
-	const oppEmoji = rivalIdx === 1 ? '💧' : '🌿';
+	const oppEmoji = rival.emoji;
 
 	const lvLabel = options.trainerLevel ? `Lv.${options.trainerLevel}` : cfg.badge;
 	const p1 = setupPlayerFromLeagueDeck(
@@ -12074,6 +12083,17 @@ function setupSide(
 	};
 }
 
+// 새 매치마다 무작위로 만나는 상대
+const TACTICAL_RIVALS: { archetype: TacticalArchetypeId; name: string; emoji: string }[] = [
+	{ archetype: 'psychic-flip', name: '그린 (초능력 매복 AI)', emoji: '🔮' },
+	{ archetype: 'fire-blitz', name: '블레이즈 (화산 속공 AI)', emoji: '🔥' },
+	{ archetype: 'lightning-sweep', name: '볼트 (썬더 스윕 AI)', emoji: '⚡' }
+];
+
+function pickRandom<T>(list: readonly T[]): T {
+	return list[Math.floor(Math.random() * list.length)];
+}
+
 export function createTacticalMatch(
 	mode: 'online-sim' | 'local-pvp' = 'online-sim',
 	leagueId: BattleLeagueId = 'rookie20',
@@ -12082,12 +12102,8 @@ export function createTacticalMatch(
 ): TacticalMatchState {
 	const cfg = LEAGUE_CONFIGS[leagueId];
 	const { cpCap, targetKos } = TACTICAL_CP_CAPS[leagueId];
-	const oppArchetype: TacticalArchetypeId =
-		p1Archetype === 'psychic-flip'
-			? 'fire-blitz'
-			: p1Archetype === 'fire-blitz'
-				? 'lightning-sweep'
-				: 'psychic-flip';
+	const rival = pickRandom(TACTICAL_RIVALS);
+	const oppArchetype: TacticalArchetypeId = rival.archetype;
 
 	const useCustom = p1Archetype === 'my-deck' && customDeck && customDeck.cards.length > 0;
 	const p1 = setupSide(
@@ -12101,9 +12117,9 @@ export function createTacticalMatch(
 	);
 	const p2 = setupSide(
 		'p2',
-		mode === 'online-sim' ? '그린 (마스터 전술 AI)' : '상대 트레이너 (2P)',
+		mode === 'online-sim' ? rival.name : '상대 트레이너 (2P)',
 		'TACTICAL PRO',
-		'🕶️',
+		rival.emoji,
 		oppArchetype,
 		leagueId
 	);
@@ -12246,7 +12262,7 @@ export function attachTacticalEnergy(
 	pushTacticalLog(
 		match,
 		me.id,
-		`${slotIndex + 1}번 존 ${target.faceDown ? '뒷면 매복 몬스터(암호화 오브 +1)' : `'${target.card.name}'`}에 ${energyCard.name} 부착!`,
+		`${slotIndex + 1}번 존 ${target.faceDown ? '뒷면 매복 몬스터(암호화 오브 +1)' : `'${target.card.name}'`}에 ${target.faceDown ? '에너지' : energyCard.name} 부착!`,
 		'trainer'
 	);
 	return null;
@@ -13357,10 +13373,11 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		const pickIdx = frontUpIdx >= 0 ? frontUpIdx : fallbackIdx;
 		if (energy && pickIdx >= 0) {
 			attachTacticalEnergy(match, energy.id, pickIdx);
-			vfx ??= {
+			// 뒷면 매복 카드에 붙인 에너지는 속성이 드러나므로 연출을 내보내지 않음
+			if (!ai.frontRow[pickIdx]?.faceDown) vfx ??= {
 				kind: 'energy-attach',
 				card: energy,
-				headline: `${ai.frontRow[pickIdx]?.faceDown ? `상대 출전 ${pickIdx + 1}` : ai.frontRow[pickIdx]?.card.name} 차징!`,
+				headline: `${ai.frontRow[pickIdx]?.card.name} 차징!`,
 				subline: `${energy.name} 부착`,
 				targetInstanceId: ai.frontRow[pickIdx]?.instanceId
 			};
@@ -16355,7 +16372,6 @@ export async function fetchKoreanMetaDeckDetail(deckSlug: string): Promise<MetaD
 
 #### F-14. 한국어 카드 서버 파서 (`src/lib/server/tcgp-ko-provider.ts`)
 ```ts
-import vm from 'node:vm';
 import { getBoostersForSet, getPrimaryPackImage } from '#lib/domain/booster-pack-catalog';
 import { buildHoloProfile } from '#lib/domain/holo-mapper';
 import { normalizeEnergyType } from '#lib/domain/ko-translator';
@@ -16371,6 +16387,7 @@ import type {
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
+import { runIsolatedTsrScripts } from './isolated-tsr-runner';
 
 const BASE_SITE = 'https://pokemontcgpocket.app';
 const GAME_CDN = 'https://game.pokemontcgpocket.app';
@@ -16404,7 +16421,7 @@ export function resolveKoCardImages(rawImage: string): { small: string; large: s
 }
 
 async function fetchTsrLoader(pathOrUrl: string): Promise<Record<string, any>> {
-	const fullUrl = pathOrUrl.startsWith('http') ? pathOrUrl : `${BASE_SITE}${pathOrUrl}`;
+	const fullUrl = `${BASE_SITE}${pathOrUrl}`;
 	const now = Date.now();
 	const hit = loaderCache.get(fullUrl);
 	if (hit && hit.expiresAt > now) {
@@ -16431,41 +16448,9 @@ async function fetchTsrLoader(pathOrUrl: string): Promise<Record<string, any>> {
 		throw new Error(`데이터 스트림을 찾을 수 없습니다: ${pathOrUrl}`);
 	}
 
-	const ctx: Record<string, any> = {
-		document: {
-			currentScript: {
-				remove() {}
-			}
-		}
-	};
-	ctx.self = ctx;
-	ctx.window = ctx;
-
-	vm.runInNewContext(scripts.join(';\n'), ctx, { timeout: 3000 });
-
-	if (ctx.$_TSR?.buffer && Array.isArray(ctx.$_TSR.buffer)) {
-		for (const fn of ctx.$_TSR.buffer) {
-			if (typeof fn === 'function') {
-				try {
-					fn();
-				} catch {
-					// Ignore individual stream callback errors
-				}
-			}
-		}
-	}
-
-	const matches = ctx.$_TSR?.router?.matches;
-	if (!Array.isArray(matches) || matches.length === 0) {
+	const loaderData = await runIsolatedTsrScripts(scripts);
+	if (!loaderData) {
 		throw new Error(`라우터 매치 데이터를 파싱할 수 없습니다: ${pathOrUrl}`);
-	}
-
-	let loaderData: Record<string, any> = {};
-	for (let i = matches.length - 1; i >= 0; i--) {
-		if (matches[i]?.l && typeof matches[i].l === 'object') {
-			loaderData = matches[i].l;
-			break;
-		}
 	}
 
 	loaderCache.set(fullUrl, {

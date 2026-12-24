@@ -769,6 +769,12 @@ export interface CreateBattleMatchOptions {
 	trainerLevel?: number;
 }
 
+const CLASSIC_RIVALS = [
+	{ starterIdx: 0, name: '트레이너 서연', emoji: '🔥' },
+	{ starterIdx: 1, name: '트레이너 민준', emoji: '💧' },
+	{ starterIdx: 2, name: '트레이너 하린', emoji: '🌿' }
+];
+
 export function createInitialBattleMatch(
 	mode: 'online-sim' | 'local-pvp' = 'online-sim',
 	options: CreateBattleMatchOptions = {}
@@ -789,12 +795,12 @@ export function createInitialBattleMatch(
 		isRentalDeck = true;
 	}
 
-	const myPrimary = p1Deck.find((c) => c.supertype === 'Pokémon')?.types[0] ?? 'Fire';
-	const rivalIdx = myPrimary === 'Water' ? 2 : 1;
-	const p2Deck = buildRookie20DeckFromStarter(rivalIdx, 'p2rk');
-	const oppName = mode === 'online-sim' ? '트레이너 민준 (20장 아레나)' : '트레이너 블루 (2P)';
+	// 새 매치마다 세 스타터 덱 중 하나를 무작위로 만남
+	const rival = CLASSIC_RIVALS[Math.floor(Math.random() * CLASSIC_RIVALS.length)];
+	const p2Deck = buildRookie20DeckFromStarter(rival.starterIdx, 'p2rk');
+	const oppName = mode === 'online-sim' ? `${rival.name} (20장 아레나)` : '트레이너 블루 (2P)';
 	const oppRank = '20장 공식 아레나';
-	const oppEmoji = rivalIdx === 1 ? '💧' : '🌿';
+	const oppEmoji = rival.emoji;
 
 	const lvLabel = options.trainerLevel ? `Lv.${options.trainerLevel}` : cfg.badge;
 	const p1 = setupPlayerFromLeagueDeck(

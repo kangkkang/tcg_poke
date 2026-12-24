@@ -123,6 +123,17 @@ function setupSide(
 	};
 }
 
+// 새 매치마다 무작위로 만나는 상대
+const TACTICAL_RIVALS: { archetype: TacticalArchetypeId; name: string; emoji: string }[] = [
+	{ archetype: 'psychic-flip', name: '그린 (초능력 매복 AI)', emoji: '🔮' },
+	{ archetype: 'fire-blitz', name: '블레이즈 (화산 속공 AI)', emoji: '🔥' },
+	{ archetype: 'lightning-sweep', name: '볼트 (썬더 스윕 AI)', emoji: '⚡' }
+];
+
+function pickRandom<T>(list: readonly T[]): T {
+	return list[Math.floor(Math.random() * list.length)];
+}
+
 export function createTacticalMatch(
 	mode: 'online-sim' | 'local-pvp' = 'online-sim',
 	leagueId: BattleLeagueId = 'rookie20',
@@ -131,12 +142,8 @@ export function createTacticalMatch(
 ): TacticalMatchState {
 	const cfg = LEAGUE_CONFIGS[leagueId];
 	const { cpCap, targetKos } = TACTICAL_CP_CAPS[leagueId];
-	const oppArchetype: TacticalArchetypeId =
-		p1Archetype === 'psychic-flip'
-			? 'fire-blitz'
-			: p1Archetype === 'fire-blitz'
-				? 'lightning-sweep'
-				: 'psychic-flip';
+	const rival = pickRandom(TACTICAL_RIVALS);
+	const oppArchetype: TacticalArchetypeId = rival.archetype;
 
 	const useCustom = p1Archetype === 'my-deck' && customDeck && customDeck.cards.length > 0;
 	const p1 = setupSide(
@@ -150,9 +157,9 @@ export function createTacticalMatch(
 	);
 	const p2 = setupSide(
 		'p2',
-		mode === 'online-sim' ? '그린 (마스터 전술 AI)' : '상대 트레이너 (2P)',
+		mode === 'online-sim' ? rival.name : '상대 트레이너 (2P)',
 		'TACTICAL PRO',
-		'🕶️',
+		rival.emoji,
 		oppArchetype,
 		leagueId
 	);
@@ -295,7 +302,7 @@ export function attachTacticalEnergy(
 	pushTacticalLog(
 		match,
 		me.id,
-		`${slotIndex + 1}번 존 ${target.faceDown ? '뒷면 매복 몬스터(암호화 오브 +1)' : `'${target.card.name}'`}에 ${energyCard.name} 부착!`,
+		`${slotIndex + 1}번 존 ${target.faceDown ? '뒷면 매복 몬스터(암호화 오브 +1)' : `'${target.card.name}'`}에 ${target.faceDown ? '에너지' : energyCard.name} 부착!`,
 		'trainer'
 	);
 	return null;

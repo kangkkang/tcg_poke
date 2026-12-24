@@ -1,4 +1,3 @@
-import vm from 'node:vm';
 import { getBoostersForSet, getPrimaryPackImage } from '#lib/domain/booster-pack-catalog';
 import { buildHoloProfile } from '#lib/domain/holo-mapper';
 import { normalizeEnergyType } from '#lib/domain/ko-translator';
@@ -14,6 +13,7 @@ import type {
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
+import { runIsolatedTsrScripts } from './isolated-tsr-runner';
 
 const BASE_SITE = 'https://pokemontcgpocket.app';
 const GAME_CDN = 'https://game.pokemontcgpocket.app';
@@ -47,7 +47,7 @@ export function resolveKoCardImages(rawImage: string): { small: string; large: s
 }
 
 async function fetchTsrLoader(pathOrUrl: string): Promise<Record<string, any>> {
-	const fullUrl = pathOrUrl.startsWith('http') ? pathOrUrl : `${BASE_SITE}${pathOrUrl}`;
+	const fullUrl = `${BASE_SITE}${pathOrUrl}`;
 	const now = Date.now();
 	const hit = loaderCache.get(fullUrl);
 	if (hit && hit.expiresAt > now) {
@@ -74,41 +74,9 @@ async function fetchTsrLoader(pathOrUrl: string): Promise<Record<string, any>> {
 		throw new Error(`데이터 스트림을 찾을 수 없습니다: ${pathOrUrl}`);
 	}
 
-	const ctx: Record<string, any> = {
-		document: {
-			currentScript: {
-				remove() {}
-			}
-		}
-	};
-	ctx.self = ctx;
-	ctx.window = ctx;
-
-	vm.runInNewContext(scripts.join(';\n'), ctx, { timeout: 3000 });
-
-	if (ctx.$_TSR?.buffer && Array.isArray(ctx.$_TSR.buffer)) {
-		for (const fn of ctx.$_TSR.buffer) {
-			if (typeof fn === 'function') {
-				try {
-					fn();
-				} catch {
-					// Ignore individual stream callback errors
-				}
-			}
-		}
-	}
-
-	const matches = ctx.$_TSR?.router?.matches;
-	if (!Array.isArray(matches) || matches.length === 0) {
+	const loaderData = await runIsolatedTsrScripts(scripts);
+	if (!loaderData) {
 		throw new Error(`라우터 매치 데이터를 파싱할 수 없습니다: ${pathOrUrl}`);
-	}
-
-	let loaderData: Record<string, any> = {};
-	for (let i = matches.length - 1; i >= 0; i--) {
-		if (matches[i]?.l && typeof matches[i].l === 'object') {
-			loaderData = matches[i].l;
-			break;
-		}
 	}
 
 	loaderCache.set(fullUrl, {

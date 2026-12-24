@@ -899,10 +899,11 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		const pickIdx = frontUpIdx >= 0 ? frontUpIdx : fallbackIdx;
 		if (energy && pickIdx >= 0) {
 			attachTacticalEnergy(match, energy.id, pickIdx);
-			vfx ??= {
+			// 뒷면 매복 카드에 붙인 에너지는 속성이 드러나므로 연출을 내보내지 않음
+			if (!ai.frontRow[pickIdx]?.faceDown) vfx ??= {
 				kind: 'energy-attach',
 				card: energy,
-				headline: `${ai.frontRow[pickIdx]?.faceDown ? `상대 출전 ${pickIdx + 1}` : ai.frontRow[pickIdx]?.card.name} 차징!`,
+				headline: `${ai.frontRow[pickIdx]?.card.name} 차징!`,
 				subline: `${energy.name} 부착`,
 				targetInstanceId: ai.frontRow[pickIdx]?.instanceId
 			};

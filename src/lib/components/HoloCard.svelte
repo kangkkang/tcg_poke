@@ -58,6 +58,8 @@
 		damping: 0.34
 	});
 	const showingBack = $derived(springFlip.current >= 90);
+	// 상대에게 숨긴 뒷면 카드: 이름, 속성, 등급, 앞면 도안을 HTML에 전혀 남기지 않는다
+	const concealed = $derived(faceDown && concealBackAura);
 
 	$effect(() => {
 		const _id = card.id;
@@ -76,7 +78,7 @@
 		const maskUrl = card.holo.maskUrl;
 		const foilUrl = card.holo.foilUrl;
 		maskVerified = false;
-		if (!maskUrl || !foilUrl || lod === 'board') return;
+		if (concealed || !maskUrl || !foilUrl || lod === 'board') return;
 
 		let cancelled = false;
 		const probeMask = new Image();
@@ -279,20 +281,20 @@
 	class:interacting
 	class:masked={maskVerified}
 	class:face-down={faceDown}
-	data-id={card.id}
-	data-type={primaryType}
-	data-rarity={card.holo.dataRarity}
-	data-subtypes={card.holo.dataSubtypes}
-	data-supertype={card.holo.dataSupertype}
-	data-gallery={card.holo.isGallery ? 'true' : 'false'}
-	data-tier={faceDown && concealBackAura ? 1 : card.holo.tier}
+	data-id={concealed ? undefined : card.id}
+	data-type={concealed ? undefined : primaryType}
+	data-rarity={concealed ? undefined : card.holo.dataRarity}
+	data-subtypes={concealed ? undefined : card.holo.dataSubtypes}
+	data-supertype={concealed ? undefined : card.holo.dataSupertype}
+	data-gallery={!concealed && card.holo.isGallery ? 'true' : 'false'}
+	data-tier={concealed ? 1 : card.holo.tier}
 	style={dynamicStyles}
 >
 	<div class="card__translater">
 		<button
 			type="button"
 			class="card__rotator"
-			aria-label={faceDown && concealBackAura ? '세트된 뒷면 카드' : `${card.name} (${card.rarity})`}
+			aria-label={concealed ? '세트된 뒷면 카드' : `${card.name} (${card.rarity})`}
 			onpointerdown={handlePointerDown}
 			onpointerup={handlePointerUp}
 			onpointercancel={handlePointerLeave}
@@ -311,6 +313,7 @@
 				/>
 				<div class="card__back-glare"></div>
 			</div>
+			{#if !concealed}
 			<div class="card__front" class:face-hidden={showingBack}>
 				{#if isPokemonArtwork}
 					<PokemonCardArtwork {card} eager={eagerImage || lod === 'showcase' || lod === 'board'} />
@@ -337,6 +340,7 @@
 				<div class="card__glare"></div>
 				<div class="card__bevel"></div>
 			</div>
+			{/if}
 		</button>
 	</div>
 </div>
