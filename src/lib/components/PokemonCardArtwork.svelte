@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { isImageLoaded, markImageLoaded } from '#lib/services/image-cache';
 	import { ensurePlayableBattleCard } from '#lib/domain/attack-effects';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -79,6 +80,14 @@
 	});
 
 	const imgUrl = $derived(cardImageUrl(display.images.large || display.images.small));
+	// 그림이 준비되기 전에는 어두운 빈칸 대신 카드 색을 보여 주고, 준비되면 부드럽게 바꾼다
+	let readyUrl = $state('');
+	const knownImage = $derived(isImageLoaded(imgUrl));
+	const imgReady = $derived(knownImage || readyUrl === imgUrl);
+	function handleImageLoad() {
+		markImageLoaded(imgUrl);
+		readyUrl = imgUrl;
+	}
 	const isGlobalSource = $derived(display.cardSource === 'global-tcg');
 
 	let faceW = $state(0);
@@ -171,12 +180,15 @@
 	class="poke-face type-{typeKey}"
 	class:is-ex={isExCard}
 	class:is-fullart={isFullArt}
+	class:img-pending={!imgReady}
 	class:is-flip={isFlipMonster}
 	bind:clientWidth={faceW}
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt="" aria-hidden="true" />
 		<div
 			class="fullart-scrim"
 			class:printed-ability={abilities[0]?.type === '특성'}
@@ -220,6 +232,8 @@
 					class="art-img"
 					class:global-crop={isGlobalSource}
 					src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad}
 					alt={display.name}
 				/>
 				<div class="art-inner-rim"></div>
@@ -447,6 +461,20 @@
 		--accent: #92400e;
 	}
 
+	.fullart-bg,
+	.fullart-scrim,
+	.art-img {
+		transition: opacity 0.16s ease-out;
+	}
+	.img-pending .fullart-bg,
+	.img-pending .fullart-scrim,
+	.img-pending .art-img {
+		opacity: 0;
+	}
+	.img-pending.is-fullart {
+		background: linear-gradient(160deg, #94a3b8, #475569 55%, #334155);
+	}
+
 	.fullart-bg {
 		position: absolute;
 		inset: 0;
@@ -602,7 +630,7 @@
 		flex-shrink: 0;
 		border-radius: calc(var(--u) * 1.6);
 		overflow: hidden;
-		background: #1a202c;
+		background: var(--sheet-bot);
 		border: calc(var(--u) * 0.8) solid #d4dde8;
 		box-shadow:
 			0 calc(var(--u) * 0.5) calc(var(--u) * 1.3) rgba(15, 23, 42, 0.2),
@@ -652,7 +680,6 @@
 		background: rgba(15, 23, 42, 0.78);
 		color: #f8fafc;
 		border: calc(var(--u) * 0.22) solid rgba(255, 255, 255, 0.38);
-		backdrop-filter: blur(4px);
 	}
 	.cp-chip {
 		position: absolute;

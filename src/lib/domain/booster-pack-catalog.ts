@@ -317,16 +317,11 @@ export function getPrimaryPackImage(setId: string, fallbackSetName?: string): st
 	return getBoostersForSet(setId, fallbackSetName)[0].packImage;
 }
 
-/** 지금 열 수 있는 확장팩. 나머지는 "추후 공개"로 보이고 뜯기와 제작이 막힌다 */
+/** 지금 열 수 있는 확장팩. 나머지는 "추후 공개"로 보이고 뜯기가 막힌다 */
 const OPEN_SET_IDS = new Set(['A1']);
 
 export function isSetLocked(setId: string): boolean {
 	return !OPEN_SET_IDS.has(setId);
-}
-
-/** 추후 공개 확장팩의 카드인지. 스타터·함정·프로모처럼 팩으로 팔지 않는 카드는 잠그지 않는다 */
-export function isCardLocked(card: TcgCard): boolean {
-	return card.setId in KO_SET_BOOSTER_MAP && !card.setId.startsWith('P-') && isSetLocked(card.setId);
 }
 
 /** 고른 부스터 팩에서 실제로 나오는 카드만 남긴다 */

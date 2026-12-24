@@ -181,7 +181,7 @@
 			<div class="deck-card-slot">
 				<div class="card-stage">
 					<div class="card-holo-isolate">
-						<HoloCard {card} lod="hand" onclick={() => collectionStore.inspect(card)} />
+						<HoloCard {card} lod="hand" listItem onclick={() => collectionStore.inspect(card, 'deck')} />
 					</div>
 					<button
 						type="button"

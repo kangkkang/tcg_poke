@@ -292,7 +292,6 @@
 .card__shine,
 .card__sparkle,
 .card__glare {
-	will-change: transform, opacity, background-position;
 	opacity: var(--card-opacity);
 }
 
@@ -556,41 +555,42 @@
 	display: none;
 }
 
+/* 무지개 홀로그램 없이, 코팅된 종이처럼 흰 빛줄기가 손을 따라 지나간다 */
 .holo-card[data-rarity='common'] .card__shine,
 .holo-card[data-rarity='uncommon'] .card__shine,
 .holo-card[data-rarity='rare'] .card__shine {
-	--holo-cap: 0.16;
+	--holo-cap: 0.8;
 	background-image:
 		linear-gradient(
-			calc(var(--pointer-angle) + 22deg),
-			transparent 22%,
-			hsla(210, 40%, 92%, 0.42) 46%,
-			hsla(0, 0%, 100%, 0.64) 50%,
-			hsla(48, 55%, 90%, 0.34) 54%,
-			transparent 78%
+			112deg,
+			transparent 38%,
+			hsla(0, 0%, 100%, 0.16) 43%,
+			hsla(0, 0%, 100%, 0.7) 49%,
+			hsla(0, 0%, 100%, 0.78) 51%,
+			hsla(0, 0%, 100%, 0.16) 57%,
+			transparent 62%
 		),
 		radial-gradient(
 			circle at var(--pointer-x) var(--pointer-y),
-			hsla(0, 0%, 100%, 0.48) 0%,
-			transparent 56%
+			hsla(0, 0%, 100%, 0.42) 0%,
+			transparent 46%
 		);
-	background-size: 220% 220%, 150% 150%;
-	background-position:
-		var(--background-x) var(--background-y),
-		var(--pointer-x) var(--pointer-y);
-	mix-blend-mode: soft-light;
-	filter: brightness(1.03) contrast(1.08) saturate(1.04);
+	background-size: 260% 100%, 100% 100%;
+	background-position: calc(100% - var(--pointer-x)) 0, center;
+	background-repeat: no-repeat;
+	mix-blend-mode: normal;
+	filter: none;
 }
 
 .holo-card[data-rarity='uncommon'] .card__shine,
 .holo-card[data-rarity='rare'] .card__shine {
-	--holo-cap: 0.24;
+	--holo-cap: 1;
 }
 
 .holo-card[data-rarity='common'] .card__glare,
 .holo-card[data-rarity='uncommon'] .card__glare,
 .holo-card[data-rarity='rare'] .card__glare {
-	opacity: calc(var(--card-opacity) * 0.44);
+	opacity: calc(var(--card-opacity) * 0.6);
 }
 
 /* ==========================================================================
@@ -1147,6 +1147,26 @@
 	--card-opacity: 0.16;
 	--background-x: 42%;
 	--background-y: 36%;
+}
+
+/* 휴대폰 목록 카드: 3D 공간과 별도 그래픽 층을 만들지 않는다 */
+.holo-card.flat,
+.holo-card.flat .card__translater,
+.holo-card.flat .card__rotator,
+.holo-card.flat .card__rotator > *,
+.holo-card.flat .card__front > * {
+	transform: none;
+	transform-style: flat;
+	perspective: none;
+	backface-visibility: visible;
+	-webkit-backface-visibility: visible;
+}
+.holo-card.flat .card__rotator {
+	box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.6);
+	transition: none;
+}
+.holo-card.flat .card__rotator:active {
+	opacity: 0.85;
 }
 
 /* 크게 보는 카드(상세, 팩 공개)는 효과 글씨를 키우고 자르지 않음.

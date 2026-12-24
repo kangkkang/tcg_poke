@@ -605,6 +605,7 @@
 								<HoloCard
 									card={pull.card}
 									lod="hand"
+									listItem
 									eagerImage={true}
 									onclick={(c) => onInspectCard(c)}
 								/>

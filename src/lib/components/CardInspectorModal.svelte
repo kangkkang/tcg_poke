@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { isCardLocked } from '#lib/domain/booster-pack-catalog';
 	import HoloCard from './HoloCard.svelte';
 	import {
 		classifyPokemonArchetype,
@@ -16,10 +15,12 @@
 	interface Props {
 		card: TcgCard;
 		battleMode?: boolean;
+		/** 내 덱에서 연 경우: 이미 덱에 있으므로 추가 버튼을 숨긴다 */
+		fromDeck?: boolean;
 		onclose: () => void;
 	}
 
-	let { card, battleMode = false, onclose }: Props = $props();
+	let { card, battleMode = false, fromDeck = false, onclose }: Props = $props();
 	let feedback = $state('');
 	let loadingDetails = $state(false);
 	let resolvedCard = $state<TcgCard | null>(null);
@@ -105,18 +106,8 @@
 
 	const ownedCount = $derived(collectionStore.owned[baseCardId]?.count ?? 0);
 	const inDeckCount = $derived(collectionStore.activeDeck.cards[baseCardId] ?? 0);
-	const craftLocked = $derived(isCardLocked(displayCard));
-	const craftCost = $derived(collectionStore.getCraftCost(displayCard));
 	const deckFormatLabel = '20장 공식 덱';
 	const maxCopyPerDeck = 2;
-
-	function handleCraft() {
-		if (collectionStore.craftCard(displayCard)) {
-			feedback = `'${displayCard.name}' 카드를 제작해 바인더에 추가했습니다!`;
-		} else {
-			feedback = `크래프팅 더스트가 부족합니다 (필요: ${craftCost}✦)`;
-		}
-	}
 
 	function handleAddToDeck() {
 		const res = collectionStore.addCardToDeck(displayCard);
@@ -353,19 +344,18 @@
 						<span>보유 수량: <strong>{ownedCount}장</strong></span>
 						<span>현재 {deckFormatLabel} 투입: <strong>{inDeckCount}장</strong></span>
 					</div>
-					<div class="action-btns">
-						<button type="button" class="btn-craft" disabled={craftLocked} onclick={handleCraft}>
-							{craftLocked ? '🔒 추후 공개' : `✦ 제작 (${craftCost}✦)`}
-						</button>
-						<button
-							type="button"
-							class="btn-deck"
-							disabled={ownedCount === 0}
-							onclick={handleAddToDeck}
-						>
-							+ 덱에 넣기
-						</button>
-					</div>
+					{#if !fromDeck}
+						<div class="action-btns">
+							<button
+								type="button"
+								class="btn-deck"
+								disabled={ownedCount === 0}
+								onclick={handleAddToDeck}
+							>
+								+ 덱에 넣기
+							</button>
+						</div>
+					{/if}
 					{#if feedback}
 						<p class="feedback-msg">{feedback}</p>
 					{/if}
@@ -674,7 +664,6 @@
 		flex-wrap: wrap;
 	}
 
-	.btn-craft,
 	.btn-deck {
 		flex: 1;
 		padding: 0.7rem 1rem;
@@ -685,16 +674,10 @@
 		border: none;
 	}
 
-	.btn-craft {
-		background: linear-gradient(135deg, #6366f1, #8b5cf6);
-		color: white;
-	}
-
 	.btn-deck {
 		background: linear-gradient(135deg, #0ea5e9, #10b981);
 		color: #042f2e;
 	}
-	.btn-craft:disabled,
 	.btn-deck:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
@@ -710,6 +693,9 @@
 	@media (max-width: 780px) {
 		.modal-backdrop {
 			padding: 1rem;
+			/* 뒤 화면을 흐리게 하는 효과는 카드를 움직일 때마다 다시 계산되어 느려진다 */
+			background: #04070f;
+			backdrop-filter: none;
 		}
 		.modal-dialog {
 			display: flex;

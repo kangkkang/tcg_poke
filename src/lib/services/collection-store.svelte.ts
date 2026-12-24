@@ -1,4 +1,4 @@
-import { isCardLocked, isSetLocked } from '#lib/domain/booster-pack-catalog';
+import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
 	getDeckFormatSpec,
 	isBasicEnergyCard,
@@ -42,15 +42,6 @@ interface PersistedState {
 	progression?: TrainerProgressionState;
 }
 
-const CRAFT_COST_BY_TIER: Record<number, number> = {
-	1: 40,
-	2: 80,
-	3: 200,
-	4: 500,
-	5: 1000,
-	6: 1800
-};
-
 const DISENCHANT_VALUE_BY_TIER: Record<number, number> = {
 	1: 10,
 	2: 20,
@@ -59,6 +50,9 @@ const DISENCHANT_VALUE_BY_TIER: Record<number, number> = {
 	5: 320,
 	6: 600
 };
+
+/** 팩 티켓 1장 값. 중복 카드 분해로 얻는 더스트보다 비싸게 잡아 티켓이 무한히 늘지 않게 한다 */
+export const PACK_TICKET_DUST_COST = 300;
 
 function createInitialDecks(): Deck60[] {
 	const now = new Date().toISOString();
@@ -93,7 +87,7 @@ class CollectionStore {
 	decks = $state<Deck60[]>(createInitialDecks());
 	activeDeckId = $state('deck-pocket-starter');
 	inspectedCard = $state<TcgCard | null>(null);
-	inspectedContext = $state<'collection' | 'battle'>('collection');
+	inspectedContext = $state<'collection' | 'battle' | 'deck'>('collection');
 	progression = $state<TrainerProgressionState>(createDefaultProgression());
 	showStarterModal = $state(false);
 	levelUpBanner = $state<string | null>(null);
@@ -275,7 +269,7 @@ class CollectionStore {
 			const levelsGained = newLevel - prevLevel;
 			this.packCredits += levelsGained;
 			this.craftDust += levelsGained * 50;
-			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 제작 가루 +${levelsGained * 50}✦ 획득!`;
+			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 더스트 +${levelsGained * 50}✦ 획득!`;
 			this.levelUpBanner = milestoneNotice;
 		} else if (reasonLabel) {
 			// Keep silent or lightweight
@@ -574,6 +568,15 @@ class CollectionStore {
 		this.persist();
 	}
 
+	/** 더스트로 팩 티켓 1장을 산다. 더스트가 모자라면 false */
+	buyPackTicket(): boolean {
+		if (this.craftDust < PACK_TICKET_DUST_COST) return false;
+		this.craftDust -= PACK_TICKET_DUST_COST;
+		this.packCredits += 1;
+		this.persist();
+		return true;
+	}
+
 	consumePackAndRegister(pack: OpenedPack): boolean {
 		if (this.packCredits < 1) return false;
 		if (isSetLocked(pack.set.id)) return false;
@@ -601,31 +604,8 @@ class CollectionStore {
 		return true;
 	}
 
-	getCraftCost(card: TcgCard): number {
-		return CRAFT_COST_BY_TIER[card.holo.tier] ?? 200;
-	}
-
 	getDisenchantValue(card: TcgCard): number {
 		return DISENCHANT_VALUE_BY_TIER[card.holo.tier] ?? 20;
-	}
-
-	craftCard(card: TcgCard): boolean {
-		if (isCardLocked(card)) return false;
-		const cost = this.getCraftCost(card);
-		if (this.craftDust < cost) return false;
-		this.craftDust -= cost;
-		const existing = this.owned[card.id];
-		if (existing) {
-			existing.count += 1;
-		} else {
-			this.owned[card.id] = {
-				card,
-				count: 1,
-				firstObtainedAt: new Date().toISOString()
-			};
-		}
-		this.persist();
-		return true;
 	}
 
 	disenchantExtras(): number {
@@ -716,7 +696,7 @@ class CollectionStore {
 		this.persist();
 	}
 
-	inspect(card: TcgCard | null, context: 'collection' | 'battle' = 'collection') {
+	inspect(card: TcgCard | null, context: 'collection' | 'battle' | 'deck' = 'collection') {
 		this.inspectedCard = card;
 		if (card) {
 			this.inspectedContext = context;

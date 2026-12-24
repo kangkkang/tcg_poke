@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { isTouchDevice } from '#lib/services/device';
 	import { untrack } from 'svelte';
 	import { Spring } from 'svelte/motion';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
@@ -17,6 +18,8 @@
 		concealBackAura?: boolean;
 		idleShimmer?: boolean;
 		eagerImage?: boolean;
+		/** 카드를 모아 보는 목록. 휴대폰에서는 움직이지 않고 누르기만 받는다 */
+		listItem?: boolean;
 		backImage?: string;
 		onclick?: (card: TcgCard) => void;
 		onlongpress?: (card: TcgCard) => void;
@@ -29,6 +32,7 @@
 		concealBackAura = false,
 		idleShimmer = false,
 		eagerImage = false,
+		listItem = false,
 		backImage = OFFICIAL_CARD_BACK_URL,
 		onclick,
 		onlongpress
@@ -41,6 +45,9 @@
 				(card as Partial<TacticalCard>).tactical?.kind === 'trap' ||
 				(card as Partial<TacticalCard>).tactical?.kind === 'field')
 	);
+
+	/** 휴대폰 목록 카드: 3D와 홀로그램 층을 아예 만들지 않아 스크롤이 가볍다 */
+	const flat = $derived(listItem && isTouchDevice && !faceDown);
 
 	let cardEl = $state<HTMLElement | null>(null);
 	let interacting = $state(false);
@@ -68,7 +75,7 @@
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) nearViewport = true;
 			},
-			{ rootMargin: '900px 300px' }
+			{ rootMargin: '1400px 300px' }
 		);
 		observer.observe(cardEl);
 		return () => observer.disconnect();
@@ -186,7 +193,7 @@
 			const moved = Math.hypot(e.clientX - pressStartPos.x, e.clientY - pressStartPos.y);
 			if (moved > 12) clearLongPress();
 		}
-		if (!cardEl) return;
+		if (!cardEl || flat) return;
 		const rect = cardEl.getBoundingClientRect();
 		if (rect.width === 0 || rect.height === 0) return;
 
@@ -266,24 +273,34 @@
 		(Math.atan2(springGlare.current.y - 50, springGlare.current.x - 50) * 180) / Math.PI + 90
 	);
 
-	const dynamicStyles = $derived.by(() => {
+	// 움직이는 동안 매 프레임 바뀌는 값은 꼭 필요한 요소에만 넣는다.
+	// 카드 전체에 넣으면 그 안의 글자와 아이콘까지 매번 다시 계산된다.
+	const liftTransform = $derived(
+		flat ? undefined : `translate3d(0, 0, 0.1px) scale(${interacting && lod === 'hand' ? 1.045 : 1})`
+	);
+	const tiltTransform = $derived(
+		flat
+			? undefined
+			: `rotateY(${(springRotate.current.x + springFlip.current).toFixed(2)}deg) rotateX(${springRotate.current.y.toFixed(2)}deg)`
+	);
+	const opticStyles = $derived.by(() => {
 		const parts = [
-			`--pointer-x: ${springGlare.current.x.toFixed(2)}%`,
-			`--pointer-y: ${springGlare.current.y.toFixed(2)}%`,
+			`--pointer-x: ${springGlare.current.x.toFixed(1)}%`,
+			`--pointer-y: ${springGlare.current.y.toFixed(1)}%`,
 			`--pointer-from-center: ${pointerFromCenter.toFixed(3)}`,
 			`--pointer-from-top: ${(springGlare.current.y / 100).toFixed(3)}`,
 			`--pointer-from-left: ${(springGlare.current.x / 100).toFixed(3)}`,
-			`--pointer-angle: ${pointerAngle.toFixed(1)}deg`,
-			`--rotate-x: ${springRotate.current.x.toFixed(2)}deg`,
-			`--rotate-y: ${springRotate.current.y.toFixed(2)}deg`,
-			`--flip-deg: ${springFlip.current.toFixed(2)}deg`,
-			`--card-scale: ${interacting && lod === 'hand' ? 1.045 : 1}`
+			`--pointer-angle: ${pointerAngle.toFixed(1)}deg`
 		];
 		// 배틀판 대기 상태에서는 인라인 값을 넣지 않아 holo-cards.css의 .lod-board 기본 광택(0.16)이 적용되게 함
 		if (lod !== 'board' || interacting) {
 			parts.push(`--card-opacity: ${springGlare.current.o.toFixed(3)}`);
-			parts.push(`--background-x: ${springBackground.current.x.toFixed(2)}%`);
-			parts.push(`--background-y: ${springBackground.current.y.toFixed(2)}%`);
+			parts.push(`--background-x: ${springBackground.current.x.toFixed(1)}%`);
+			parts.push(`--background-y: ${springBackground.current.y.toFixed(1)}%`);
+			// 이 값은 위 두 값으로 계산되므로 같은 요소에서 다시 정해야 따라 움직인다
+			if (!maskVerified) {
+				parts.push('--etch-pos: calc(var(--background-x) * 0.55) calc(var(--background-y) * 0.55)');
+			}
 		}
 		if (maskVerified && card.holo.foilUrl && card.holo.maskUrl) {
 			parts.push(`--foil: url('${card.holo.foilUrl}')`);
@@ -305,6 +322,7 @@
 	bind:this={cardEl}
 	class="holo-card lod-{lod}"
 	class:interacting
+	class:flat
 	class:masked={maskVerified}
 	class:face-down={faceDown}
 	data-id={concealed ? undefined : card.id}
@@ -314,12 +332,12 @@
 	data-supertype={concealed ? undefined : card.holo.dataSupertype}
 	data-gallery={!concealed && card.holo.isGallery ? 'true' : 'false'}
 	data-tier={concealed ? 1 : card.holo.tier}
-	style={dynamicStyles}
 >
-	<div class="card__translater">
+	<div class="card__translater" style:transform={liftTransform}>
 		<button
 			type="button"
 			class="card__rotator"
+			style:transform={tiltTransform}
 			aria-label={concealed ? '세트된 뒷면 카드' : `${card.name} (${card.rarity})`}
 			onpointerdown={handlePointerDown}
 			onpointerup={handlePointerUp}
@@ -329,6 +347,7 @@
 			oncontextmenu={handleContextMenu}
 			onclick={handleClick}
 		>
+			{#if !flat}
 			<div class="card__back" class:face-hidden={!showingBack}>
 				<img
 					src={backImage}
@@ -336,8 +355,9 @@
 					draggable="false"
 					decoding="async"
 				/>
-				<div class="card__back-glare"></div>
+				<div class="card__back-glare" style={opticStyles}></div>
 			</div>
+			{/if}
 			{#if !concealed}
 			<div class="card__front" class:face-hidden={showingBack}>
 				{#if isPokemonArtwork}
@@ -359,10 +379,12 @@
 						}}
 					/>
 				{/if}
-				<div class="card__shine"></div>
-				<div class="card__sparkle"></div>
-				<div class="card__glare"></div>
-				<div class="card__bevel"></div>
+				{#if !flat}
+					<div class="card__shine" style={opticStyles}></div>
+					<div class="card__sparkle" style={opticStyles}></div>
+					<div class="card__glare" style={opticStyles}></div>
+					<div class="card__bevel" style={opticStyles}></div>
+				{/if}
 			</div>
 			{/if}
 		</button>
