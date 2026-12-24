@@ -178,9 +178,17 @@
 	gap: 0.6rem;
 	width: 100%;
 }
-.tac-slot-strip.traps {
-	grid-template-columns: repeat(3, minmax(0, 88px));
-	gap: 0.55rem;
+/* 왼쪽 함정 3칸, 오른쪽 대기 3칸 */
+.tac-slot-strip.back {
+	grid-template-columns: repeat(3, minmax(0, 74px)) 4px repeat(3, minmax(0, 74px));
+	gap: 0.5rem;
+}
+.tac-slot-strip.back > :nth-child(4) {
+	grid-column: 5;
+}
+/* 카드 위로 떠오른 홀로그램이 윗줄을 가리지 않게 비워 둔다 */
+.tac-slot-strip.fronts {
+	padding-top: 16px;
 }
 
 .tac-prize-zone,

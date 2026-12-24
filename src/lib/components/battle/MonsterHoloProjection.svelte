@@ -39,6 +39,9 @@
 	style="--hp-pri:{elemSpec.primary}; --hp-sec:{elemSpec.secondary}; --hp-glow:{elemSpec.glow};"
 	aria-hidden="true"
 >
+	<!-- 카드 그림을 어둡게 해 떠 있는 홀로그램과 구분 -->
+	<div class="art-shade"></div>
+
 	<!-- 1. 카드 표면 홀로그램 에미터 링 (바닥 투영 코어) -->
 	<div class="emitter-pad">
 		<div class="emitter-ring outer"></div>
@@ -97,12 +100,22 @@
 		animation: holoBootMaterialize 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 
+	.art-shade {
+		position: absolute;
+		left: 7%;
+		right: 7%;
+		top: 14%;
+		height: 38%;
+		background: rgba(2, 6, 23, 0.72);
+		filter: blur(5px);
+	}
+
 	/* 1. 바닥 에미터 링 */
 	.emitter-pad {
 		position: absolute;
 		left: 50%;
-		top: 54%;
-		width: 70%;
+		top: 47%;
+		width: 74%;
 		aspect-ratio: 1 / 1;
 		transform: translate(-50%, -50%) rotateX(68deg);
 		display: grid;
@@ -140,9 +153,9 @@
 	.projector-beam {
 		position: absolute;
 		left: 50%;
-		top: 16%;
-		width: 84%;
-		height: 40%;
+		top: 2%;
+		width: 88%;
+		height: 45%;
 		transform: translateX(-50%);
 		clip-path: polygon(8% 0%, 92% 0%, 66% 100%, 34% 100%);
 		background: linear-gradient(
@@ -172,10 +185,10 @@
 	.holo-figure-rig {
 		position: absolute;
 		left: 50%;
-		/* 카드 그림 칸 위에 겹쳐 띄운다. 출전 존 밖으로 나가 함정 존을 가리지 않게 한다 */
-		top: 14%;
-		width: 86%;
-		aspect-ratio: 1.45 / 1;
+		/* 카드 위로 떠 보이게 존 위쪽으로만 살짝 나간다. 윗줄을 가리지 않을 만큼만 올린다 */
+		top: -10%;
+		width: 96%;
+		aspect-ratio: 1.26 / 1;
 		transform: translateX(-50%);
 		display: flex;
 		align-items: center;
@@ -211,18 +224,17 @@
 		border-radius: 44% 44% 38% 38%;
 		overflow: hidden;
 		-webkit-mask-image: radial-gradient(
-			ellipse 54% 52% at 50% 48%,
-			#000 54%,
-			rgba(0, 0, 0, 0.76) 78%,
+			ellipse 51% 52% at 50% 47%,
+			#000 62%,
+			rgba(0, 0, 0, 0.7) 82%,
 			transparent 100%
 		);
 		mask-image: radial-gradient(
-			ellipse 54% 52% at 50% 48%,
-			#000 54%,
-			rgba(0, 0, 0, 0.76) 78%,
+			ellipse 51% 52% at 50% 47%,
+			#000 62%,
+			rgba(0, 0, 0, 0.7) 82%,
 			transparent 100%
 		);
-		border: 1px solid rgba(186, 230, 253, 0.35);
 		background: radial-gradient(
 			circle at 50% 52%,
 			color-mix(in srgb, var(--hp-pri) 28%, rgba(14, 165, 233, 0.22)),
@@ -238,16 +250,16 @@
 	}
 	.art-crop img {
 		position: absolute;
-		left: -13%;
-		top: -28%;
-		width: 126%;
+		left: -20%;
+		top: -30%;
+		width: 140%;
 		max-width: none;
 		height: auto;
 	}
 	.art-crop img.global-crop {
-		left: -11.5%;
-		top: -26%;
-		width: 123%;
+		left: -18%;
+		top: -28%;
+		width: 136%;
 	}
 	.art-crop img.fullart-img {
 		left: -6%;

@@ -58,11 +58,12 @@ export function applyEnterOrEvolveAbilities(
 	match: TacticalMatchState,
 	ownerId: PlayerId,
 	slotIndex: number,
-	triggerKind: 'on-enter' | 'on-evolve'
+	triggerKind: 'on-enter' | 'on-evolve',
+	zone: 'front' | 'bench' = 'front'
 ) {
 	const owner = getTacticalPlayer(match, ownerId);
 	const opp = getTacticalOpponent(match, ownerId);
-	const slot = owner.frontRow[slotIndex];
+	const slot = (zone === 'bench' ? owner.bench : owner.frontRow)[slotIndex];
 	if (!slot || slot.faceDown) return;
 
 	const specs = getActiveAbilitySpecs(slot.card).filter((s) => s.kind === triggerKind);

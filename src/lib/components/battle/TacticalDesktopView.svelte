@@ -11,10 +11,11 @@
 	import { TACTICAL_ARCHETYPES } from '#lib/domain/tactical-decks';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
-	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
+	import type { TacticalArchetypeId, TacticalMatchState, TacticalMonsterSlot } from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import TacticalChainModal from './TacticalChainModal.svelte';
+	import BenchSlot from './BenchSlot.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
 	import { getEnergyMeta } from './battle-helpers';
 	import {
@@ -40,6 +41,7 @@
 		summonFaceDown,
 		selectedAttackerSlot,
 		selectedTargetSlot,
+		selectedBenchSlot,
 		onSelectArchetype,
 		onOpenCatalog,
 		onOpenDeck,
@@ -50,6 +52,7 @@
 		onSetTrapCard,
 		onClickMyFrontSlot,
 		onClickOppFrontSlot,
+		onClickMyBenchSlot,
 		onClickMyTrapSlot,
 		onFireFreeTrap,
 		onAttack,
@@ -70,6 +73,7 @@
 		summonFaceDown: boolean;
 		selectedAttackerSlot: number;
 		selectedTargetSlot: number;
+		selectedBenchSlot: number | null;
 		onSelectArchetype: (id: TacticalArchetypeId) => void;
 		onOpenCatalog: () => void;
 		onOpenDeck: () => void;
@@ -80,6 +84,7 @@
 		onSetTrapCard: () => void;
 		onClickMyFrontSlot: (idx: number) => void;
 		onClickOppFrontSlot: (idx: number) => void;
+		onClickMyBenchSlot: (idx: number) => void;
 		onClickMyTrapSlot: (idx: number) => void;
 		onFireFreeTrap: (idx: number) => void;
 		onAttack: (atkIdx: number) => void;
@@ -118,6 +123,12 @@
 	let chainDefender = $derived(
 		match.pendingChain ? getTacticalPlayer(match, match.pendingChain.defender) : null
 	);
+	function canUseOnBench(card: TacticalCard | null, mon: TacticalMonsterSlot | null): boolean {
+		if (!card) return false;
+		if (card.supertype === 'Energy') return mon !== null;
+		if (card.supertype !== 'Pokémon') return false;
+		return card.evolvesFrom ? mon?.card.name === card.evolvesFrom : mon === null;
+	}
 	let wantsFieldDrop = $derived(
 		isMyTurn &&
 			selectedHandCard !== null &&
@@ -193,7 +204,7 @@
 			</div>
 
 			<div class="tac-zone-rows">
-				<div class="tac-slot-strip traps">
+				<div class="tac-slot-strip back">
 					{#each opp.trapRow as trapSlot, idx (idx)}
 						<TacticalFieldSlot
 							kind="trap"
@@ -205,8 +216,17 @@
 							onInspect={onInspect}
 						/>
 					{/each}
+					{#each opp.bench as mon, idx (idx)}
+						<BenchSlot
+							index={idx}
+							monster={mon}
+							isOwner={false}
+							onSlotClick={() => {}}
+							onInspect={onInspect}
+						/>
+					{/each}
 				</div>
-				<div class="tac-slot-strip">
+				<div class="tac-slot-strip fronts">
 					{#each opp.frontRow as mon, idx (idx)}
 						<TacticalFieldSlot
 							kind="front"
@@ -320,15 +340,16 @@
 			</div>
 
 			<div class="tac-zone-rows">
-				<div class="tac-slot-strip">
+				<div class="tac-slot-strip fronts">
 					{#each me.frontRow as mon, idx (idx)}
 						{@const wantsDrop =
-							isMyTurn &&
+							(isMyTurn && selectedBenchSlot !== null && mon === null) ||
+							(isMyTurn &&
 							selectedHandCard !== null &&
 							((selectedHandCard.supertype === 'Pokémon' && !selectedHandCard.evolvesFrom && mon === null) ||
 								(selectedHandCard.supertype === 'Energy' && mon !== null) ||
 								(selectedHandCard.supertype === 'Trainer' && selectedHandCard.tactical.kind === 'standard') ||
-								Boolean(selectedHandCard.evolvesFrom && mon && !mon.faceDown && mon.card.name === selectedHandCard.evolvesFrom))}
+								Boolean(selectedHandCard.evolvesFrom && mon && !mon.faceDown && mon.card.name === selectedHandCard.evolvesFrom)))}
 						<TacticalFieldSlot
 							kind="front"
 							index={idx}
@@ -352,7 +373,7 @@
 					{/each}
 				</div>
 
-				<div class="tac-slot-strip traps">
+				<div class="tac-slot-strip back">
 					{#each me.trapRow as trapSlot, idx (idx)}
 						<TacticalFieldSlot
 							kind="trap"
@@ -363,6 +384,17 @@
 							dropHint={isMyTurn && selectedHandCard?.tactical.kind === 'trap' && trapSlot === null}
 							onSlotClick={() => onClickMyTrapSlot(idx)}
 							onFireTrap={() => onFireFreeTrap(idx)}
+							onInspect={onInspect}
+						/>
+					{/each}
+					{#each me.bench as mon, idx (idx)}
+						<BenchSlot
+							index={idx}
+							monster={mon}
+							isOwner={true}
+							selected={selectedBenchSlot === idx}
+							dropHint={isMyTurn && canUseOnBench(selectedHandCard, mon)}
+							onSlotClick={() => onClickMyBenchSlot(idx)}
 							onInspect={onInspect}
 						/>
 					{/each}

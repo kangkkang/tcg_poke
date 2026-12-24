@@ -11,11 +11,11 @@
 > **2026-12-25 기준 바뀐 결정 (아래 1~8장 본문과 다르면 이 목록이 기준입니다)**
 > - 배틀은 **택티컬 하이브리드 하나만** 있습니다. 클래식 룰과 룰 선택은 제거했습니다.
 > - 아레나 모바일 하단은 `내 덱 보기`와 `턴 종료`만 있습니다. 손패는 항상 보이고, 기술은 상대 포켓몬을 눌러 고릅니다. 로그 화면은 없습니다.
-> - 출전 존의 홀로그램은 카드 그림 칸 안에서만 떠야 하며 존 밖으로 나가지 않습니다.
+> - 출전 존의 홀로그램은 존 위쪽으로만 살짝(15% 이하) 나갈 수 있습니다.
 > - 추천 덱(`KoreanMetaDecks`, `/api/ko/decks`)은 제거했습니다. 탭은 5개입니다.
 > - 카드 제작은 없습니다. 카드는 팩으로만 얻고, 더스트 300으로 팩 티켓 1장을 삽니다.
 > - 내장 확장팩은 6개이고 최강의 유전자(A1)만 열려 있습니다. 나머지는 추후 공개입니다. 모든 팩 랜덤과 파우치 선택 줄은 없습니다.
-> - 덱 CP는 45를 넘을 수 없습니다. 후퇴하면 포켓몬이 손패로 돌아오고 붙은 에너지를 모두 버립니다. 손패 상한은 없고, 2인 대전은 EXP를 주지 않습니다.
+> - 덱 CP는 45를 넘을 수 없습니다. 양쪽에 대기 자리가 3칸씩 있고, 후퇴하면 피해·상태이상·에너지를 유지한 채 대기 자리로 갑니다. 손패 상한은 없고, 2인 대전은 EXP를 주지 않습니다.
 > - 휴대폰의 카드 목록은 움직이지 않고, 눌러서 연 상세에서만 홀로그램을 만집니다.
 
 ---
@@ -6776,6 +6776,9 @@ export interface AttackMotionVfxEvent {
 	style="--hp-pri:{elemSpec.primary}; --hp-sec:{elemSpec.secondary}; --hp-glow:{elemSpec.glow};"
 	aria-hidden="true"
 >
+	<!-- 카드 그림을 어둡게 해 떠 있는 홀로그램과 구분 -->
+	<div class="art-shade"></div>
+
 	<!-- 1. 카드 표면 홀로그램 에미터 링 (바닥 투영 코어) -->
 	<div class="emitter-pad">
 		<div class="emitter-ring outer"></div>
@@ -6834,12 +6837,22 @@ export interface AttackMotionVfxEvent {
 		animation: holoBootMaterialize 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 
+	.art-shade {
+		position: absolute;
+		left: 7%;
+		right: 7%;
+		top: 14%;
+		height: 38%;
+		background: rgba(2, 6, 23, 0.72);
+		filter: blur(5px);
+	}
+
 	/* 1. 바닥 에미터 링 */
 	.emitter-pad {
 		position: absolute;
 		left: 50%;
-		top: 54%;
-		width: 70%;
+		top: 47%;
+		width: 74%;
 		aspect-ratio: 1 / 1;
 		transform: translate(-50%, -50%) rotateX(68deg);
 		display: grid;
@@ -6877,9 +6890,9 @@ export interface AttackMotionVfxEvent {
 	.projector-beam {
 		position: absolute;
 		left: 50%;
-		top: 16%;
-		width: 84%;
-		height: 40%;
+		top: 2%;
+		width: 88%;
+		height: 45%;
 		transform: translateX(-50%);
 		clip-path: polygon(8% 0%, 92% 0%, 66% 100%, 34% 100%);
 		background: linear-gradient(
@@ -6909,10 +6922,10 @@ export interface AttackMotionVfxEvent {
 	.holo-figure-rig {
 		position: absolute;
 		left: 50%;
-		/* 카드 그림 칸 위에 겹쳐 띄운다. 출전 존 밖으로 나가 함정 존을 가리지 않게 한다 */
-		top: 14%;
-		width: 86%;
-		aspect-ratio: 1.45 / 1;
+		/* 카드 위로 떠 보이게 존 위쪽으로만 살짝 나간다. 윗줄을 가리지 않을 만큼만 올린다 */
+		top: -10%;
+		width: 96%;
+		aspect-ratio: 1.26 / 1;
 		transform: translateX(-50%);
 		display: flex;
 		align-items: center;
@@ -6948,18 +6961,17 @@ export interface AttackMotionVfxEvent {
 		border-radius: 44% 44% 38% 38%;
 		overflow: hidden;
 		-webkit-mask-image: radial-gradient(
-			ellipse 54% 52% at 50% 48%,
-			#000 54%,
-			rgba(0, 0, 0, 0.76) 78%,
+			ellipse 51% 52% at 50% 47%,
+			#000 62%,
+			rgba(0, 0, 0, 0.7) 82%,
 			transparent 100%
 		);
 		mask-image: radial-gradient(
-			ellipse 54% 52% at 50% 48%,
-			#000 54%,
-			rgba(0, 0, 0, 0.76) 78%,
+			ellipse 51% 52% at 50% 47%,
+			#000 62%,
+			rgba(0, 0, 0, 0.7) 82%,
 			transparent 100%
 		);
-		border: 1px solid rgba(186, 230, 253, 0.35);
 		background: radial-gradient(
 			circle at 50% 52%,
 			color-mix(in srgb, var(--hp-pri) 28%, rgba(14, 165, 233, 0.22)),
@@ -6975,16 +6987,16 @@ export interface AttackMotionVfxEvent {
 	}
 	.art-crop img {
 		position: absolute;
-		left: -13%;
-		top: -28%;
-		width: 126%;
+		left: -20%;
+		top: -30%;
+		width: 140%;
 		max-width: none;
 		height: auto;
 	}
 	.art-crop img.global-crop {
-		left: -11.5%;
-		top: -26%;
-		width: 123%;
+		left: -18%;
+		top: -28%;
+		width: 136%;
 	}
 	.art-crop img.fullart-img {
 		left: -6%;
@@ -10143,7 +10155,7 @@ export interface TacticalMonsterSlot {
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
 	thornsDamage: number; // 피격 시 공격자에게 되돌려줄 가시 반격 피해
-	evolvedFromCards: TacticalCard[]; // 진화로 덮인 카드. 후퇴하면 함께 손패로 돌아온다
+	enteredFront: boolean; // 출전 존에 나온 적이 있는지. 등장 효과는 처음 한 번만
 }
 
 export interface TacticalTrapSlot {
@@ -10187,6 +10199,7 @@ export interface TacticalPlayerState {
 	knockoutsScored: number;
 	targetKnockouts: number;
 	frontRow: (TacticalMonsterSlot | null)[]; // 고정 길이 3
+	bench: (TacticalMonsterSlot | null)[]; // 대기 자리. 고정 길이 3
 	trapRow: (TacticalTrapSlot | null)[]; // 고정 길이 3
 	hand: TacticalCard[];
 	deck: TacticalCard[];
@@ -10198,7 +10211,7 @@ export interface TacticalPlayerState {
 	fieldPlayedThisTurn: boolean;
 	attackedThisTurn: boolean;
 	retreatedThisTurn: boolean;
-	retreatedCardIds: string[]; // 이번 차례에 후퇴해 다시 소환할 수 없는 카드
+	retreatedInstanceId: string | null; // 이번 차례에 후퇴해 다시 출전할 수 없는 포켓몬
 	turnDamageBoost: number;
 	fireDamageBoost: number;
 	lastEmote?: string;
@@ -10220,6 +10233,7 @@ export interface TacticalMatchState {
 	winner: PlayerId | null;
 	winReason: string | null;
 	lastBanner: string | null;
+	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	rewardGranted: boolean;
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
@@ -10293,6 +10307,12 @@ function shuffle<T>(arr: T[]): T[] {
 	return copy;
 }
 
+export type MonsterZone = 'front' | 'bench';
+
+function getZone(player: TacticalPlayerState, zone: MonsterZone) {
+	return zone === 'bench' ? player.bench : player.frontRow;
+}
+
 function createMonsterSlot(
 	card: TacticalCard,
 	slotIndex: number,
@@ -10314,7 +10334,7 @@ function createMonsterSlot(
 		tempAttackPenalty: 0,
 		tempShield: 0,
 		thornsDamage: 0,
-		evolvedFromCards: []
+		enteredFront: false
 	};
 }
 
@@ -10352,6 +10372,7 @@ function setupSide(
 		null,
 		null
 	];
+	frontRow[0]!.enteredFront = true;
 
 	return {
 		id,
@@ -10364,6 +10385,7 @@ function setupSide(
 		knockoutsScored: 0,
 		targetKnockouts: targetKos,
 		frontRow,
+		bench: [null, null, null],
 		trapRow: [null, null, null],
 		hand,
 		deck: pool,
@@ -10375,7 +10397,7 @@ function setupSide(
 		fieldPlayedThisTurn: false,
 		attackedThisTurn: false,
 		retreatedThisTurn: false,
-		retreatedCardIds: [],
+		retreatedInstanceId: null,
 		turnDamageBoost: 0,
 		fireDamageBoost: 0
 	};
@@ -10440,6 +10462,7 @@ export function createTacticalMatch(
 		winner: null,
 		winReason: null,
 		lastBanner: `택티컬 실력전 개막! (${p1.deckCp}/${cpCap} CP · 목표 제압 ${targetKos})`,
+		notice: null,
 		rewardGranted: false,
 		p1,
 		p2,
@@ -10469,44 +10492,21 @@ function findReadyTraps(
 	return indices;
 }
 
-export function summonTacticalMonster(
-	match: TacticalMatchState,
-	handCardId: string,
-	slotIndex: number,
-	faceDown: boolean
-): string | null {
-	if (match.winner || match.pendingChain) return '현재 체인 처리 대기 중입니다.';
+/** 출전 존에 처음 나온 포켓몬의 등장 효과와 상대의 소환 반응 함정 */
+function resolveFrontEntry(match: TacticalMatchState, slotIndex: number) {
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const opp = getTacticalOpponent(match, match.activePlayer);
+	const slot = me.frontRow[slotIndex];
+	if (!slot || slot.enteredFront) return;
+	slot.enteredFront = true;
 
-	if (me.summonedThisTurn) return '출전 존 소환은 한 턴에 1마리만 가능합니다.';
-	if (slotIndex < 0 || slotIndex > 2 || me.frontRow[slotIndex] !== null) {
-		return '비어 있는 출전 존(1~3번)을 선택해주세요.';
-	}
-	const cardIdx = me.hand.findIndex((c) => c.id === handCardId);
-	if (cardIdx < 0) return '손패에서 카드를 찾을 수 없습니다.';
-	const card = me.hand[cardIdx];
-	if (card.supertype !== 'Pokémon' || card.evolvesFrom) {
-		return '기본 포켓몬만 출전 존에 바로 소환할 수 있습니다.';
-	}
-	if (me.retreatedCardIds.includes(card.id)) {
-		return '이번 차례에 후퇴한 포켓몬은 다시 소환할 수 없습니다.';
-	}
-
-	me.hand.splice(cardIdx, 1);
-	me.frontRow[slotIndex] = createMonsterSlot(card, slotIndex, faceDown, match.turnNumber);
-	me.summonedThisTurn = true;
-
-	if (!faceDown && match.sharedField?.card.tactical.fieldId === 'field-emerald' && card.types?.includes('Grass')) {
-		me.frontRow[slotIndex]!.damage = 0;
-		me.frontRow[slotIndex]!.tempShield = Math.max(me.frontRow[slotIndex]!.tempShield, 15);
-	}
-
-	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
-	match.lastBanner = `${me.name}: ${slotIndex + 1}번 존 ${label}!`;
-	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
-
-	if (!faceDown) {
+	if (!slot.faceDown) {
+		if (
+			match.sharedField?.card.tactical.fieldId === 'field-emerald' &&
+			slot.card.types?.includes('Grass')
+		) {
+			slot.tempShield = Math.max(slot.tempShield, 15);
+		}
 		applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-enter');
 	}
 
@@ -10527,6 +10527,37 @@ export function summonTacticalMonster(
 			};
 		}
 	}
+}
+
+export function summonTacticalMonster(
+	match: TacticalMatchState,
+	handCardId: string,
+	slotIndex: number,
+	faceDown: boolean
+): string | null {
+	if (match.winner || match.pendingChain) return '현재 체인 처리 대기 중입니다.';
+	const me = getTacticalPlayer(match, match.activePlayer);
+
+	if (me.summonedThisTurn) return '출전 존 소환은 한 턴에 1마리만 가능합니다.';
+	if (slotIndex < 0 || slotIndex > 2 || me.frontRow[slotIndex] !== null) {
+		return '비어 있는 출전 존(1~3번)을 선택해주세요.';
+	}
+	const cardIdx = me.hand.findIndex((c) => c.id === handCardId);
+	if (cardIdx < 0) return '손패에서 카드를 찾을 수 없습니다.';
+	const card = me.hand[cardIdx];
+	if (card.supertype !== 'Pokémon' || card.evolvesFrom) {
+		return '기본 포켓몬만 출전 존에 바로 소환할 수 있습니다.';
+	}
+
+	me.hand.splice(cardIdx, 1);
+	me.frontRow[slotIndex] = createMonsterSlot(card, slotIndex, faceDown, match.turnNumber);
+	me.summonedThisTurn = true;
+
+	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
+	match.lastBanner = `${me.name}: ${slotIndex + 1}번 존 ${label}!`;
+	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
+
+	resolveFrontEntry(match, slotIndex);
 	return null;
 }
 
@@ -10545,12 +10576,13 @@ export function manualFlipMonster(match: TacticalMatchState, slotIndex: number):
 export function attachTacticalEnergy(
 	match: TacticalMatchState,
 	handCardId: string,
-	slotIndex: number
+	slotIndex: number,
+	zone: MonsterZone = 'front'
 ): string | null {
 	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	const me = getTacticalPlayer(match, match.activePlayer);
 	if (me.energyAttachedThisTurn) return '에너지는 한 턴에 1개만 부착할 수 있습니다.';
-	const target = me.frontRow[slotIndex];
+	const target = getZone(me, zone)[slotIndex];
 	if (!target) return '에너지를 붙일 포켓몬 슬롯이 비어 있습니다.';
 
 	const cardIdx = me.hand.findIndex((c) => c.id === handCardId);
@@ -10563,7 +10595,7 @@ export function attachTacticalEnergy(
 	pushTacticalLog(
 		match,
 		me.id,
-		`${slotIndex + 1}번 존 ${target.faceDown ? '뒷면 매복 몬스터(암호화 오브 +1)' : `'${target.card.name}'`}에 ${target.faceDown ? '에너지' : energyCard.name} 부착!`,
+		`${zone === 'bench' ? '대기' : '출전'} ${slotIndex + 1} ${target.faceDown ? '뒷면 매복 몬스터(암호화 오브 +1)' : `'${target.card.name}'`}에 ${target.faceDown ? '에너지' : energyCard.name} 부착!`,
 		'trainer'
 	);
 	return null;
@@ -10745,11 +10777,12 @@ export function playTacticalFieldOrSupporter(
 export function evolveTacticalMonster(
 	match: TacticalMatchState,
 	handCardId: string,
-	slotIndex: number
+	slotIndex: number,
+	zone: MonsterZone = 'front'
 ): string | null {
 	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	const me = getTacticalPlayer(match, match.activePlayer);
-	const slot = me.frontRow[slotIndex];
+	const slot = getZone(me, zone)[slotIndex];
 	if (!slot || slot.faceDown) return '앞면 상태의 진화 전 포켓몬 슬롯을 선택해주세요.';
 	if (slot.summonedTurn >= match.turnNumber || slot.evolvedThisTurn) {
 		return '이번 턴에 소환했거나 이미 진화한 포켓몬은 진화할 수 없습니다.';
@@ -10761,18 +10794,76 @@ export function evolveTacticalMonster(
 		return `'${evoCard.name}'은(는) '${evoCard.evolvesFrom}' 위에서만 진화할 수 있습니다.`;
 	}
 	me.hand.splice(idx, 1);
-	slot.evolvedFromCards.push(slot.card);
 	slot.card = evoCard;
 	slot.status = 'normal';
 	slot.evolvedThisTurn = true;
 	match.lastBanner = `✨ ${evoCard.name}(으)로 진화 완료!`;
-	pushTacticalLog(match, me.id, `✨ ${slotIndex + 1}번 존 '${evoCard.name}' 진화!`, 'trainer');
-	applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-evolve');
+	pushTacticalLog(match, me.id, `✨ ${zone === 'bench' ? '대기' : '출전'} ${slotIndex + 1} '${evoCard.name}' 진화!`, 'trainer');
+	applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-evolve', zone);
 	return null;
 }
 
 export function getRetreatCost(card: TacticalCard): number {
 	return card.convertedRetreatCost ?? card.retreatCost?.length ?? 1;
+}
+
+/** 대기 자리에 기본 포켓몬을 앞면으로 놓는다. 출전 존 소환과 횟수를 함께 센다 */
+export function placeOnBench(
+	match: TacticalMatchState,
+	handCardId: string,
+	benchIndex: number
+): string | null {
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const me = getTacticalPlayer(match, match.activePlayer);
+	if (me.summonedThisTurn) return '소환은 출전 존과 대기 자리를 합쳐 한 턴에 1마리입니다.';
+	if (benchIndex < 0 || benchIndex > 2 || me.bench[benchIndex] !== null) {
+		return '비어 있는 대기 자리를 선택해주세요.';
+	}
+	const cardIdx = me.hand.findIndex((c) => c.id === handCardId);
+	if (cardIdx < 0) return '손패에서 카드를 찾을 수 없습니다.';
+	const card = me.hand[cardIdx];
+	if (card.supertype !== 'Pokémon' || card.evolvesFrom) {
+		return '기본 포켓몬만 대기 자리에 놓을 수 있습니다.';
+	}
+	me.hand.splice(cardIdx, 1);
+	me.bench[benchIndex] = createMonsterSlot(card, benchIndex, false, match.turnNumber);
+	me.summonedThisTurn = true;
+	match.lastBanner = `${me.name}: '${card.name}' 대기!`;
+	pushTacticalLog(match, me.id, `대기 ${benchIndex + 1}에 '${card.name}' 배치!`, 'rule');
+	return null;
+}
+
+export function getDeployBlockReason(match: TacticalMatchState, benchIndex: number): string | null {
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const slot = me.bench[benchIndex];
+	if (!slot) return '대기 중인 포켓몬이 없습니다.';
+	if (slot.instanceId === me.retreatedInstanceId) {
+		return '이번 턴에 후퇴한 포켓몬은 다시 출전할 수 없습니다.';
+	}
+	return null;
+}
+
+/** 대기 중인 포켓몬을 빈 출전 존으로 내보낸다 */
+export function deployFromBench(
+	match: TacticalMatchState,
+	benchIndex: number,
+	slotIndex: number
+): string | null {
+	const blocked = getDeployBlockReason(match, benchIndex);
+	if (blocked) return blocked;
+	const me = getTacticalPlayer(match, match.activePlayer);
+	if (slotIndex < 0 || slotIndex > 2 || me.frontRow[slotIndex] !== null) {
+		return '비어 있는 출전 존을 선택해주세요.';
+	}
+	const slot = me.bench[benchIndex]!;
+	me.bench[benchIndex] = null;
+	slot.slotIndex = slotIndex;
+	me.frontRow[slotIndex] = slot;
+	match.lastBanner = `${me.name}: '${slot.card.name}' 출전!`;
+	pushTacticalLog(match, me.id, `대기하던 '${slot.card.name}' 출전 ${slotIndex + 1}로 이동!`, 'rule');
+	resolveFrontEntry(match, slotIndex);
+	return null;
 }
 
 /** 후퇴할 수 없으면 이유를, 할 수 있으면 null을 돌려준다 */
@@ -10786,35 +10877,55 @@ export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: numb
 	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
 	if (slot.status === 'asleep') return '잠듦 상태라 후퇴할 수 없습니다.';
 	if (slot.status === 'paralyzed') return '마비 상태라 후퇴할 수 없습니다.';
-	if (slot.summonedTurn >= match.turnNumber) return '이번 턴에 소환한 포켓몬은 후퇴할 수 없습니다.';
-	if (!me.frontRow.some((m, idx) => m !== null && idx !== slotIndex)) {
-		return '출전 존에 다른 포켓몬이 있어야 후퇴할 수 있습니다.';
-	}
 	const cost = getRetreatCost(slot.card);
 	if (slot.attachedEnergies.length < cost) {
 		return `후퇴하려면 붙은 에너지가 ${cost}개 필요합니다. (현재 ${slot.attachedEnergies.length}개)`;
 	}
+	if (![0, 1, 2].some((idx) => canRetreatTo(me, slotIndex, idx))) {
+		return '출전 존이 비게 되어 후퇴할 수 없습니다. 교대할 포켓몬이 필요합니다.';
+	}
 	return null;
 }
 
-/** 대기 자리가 없는 규칙이라 후퇴한 포켓몬은 손패로 돌아온다. 붙은 에너지는 모두 버린다 */
-export function retreatTacticalMonster(match: TacticalMatchState, slotIndex: number): string | null {
+/** 빈자리로 옮기려면 출전 존에 다른 포켓몬이 남아야 한다. 교대는 언제나 가능하다 */
+export function canRetreatTo(
+	me: TacticalPlayerState,
+	slotIndex: number,
+	benchIndex: number
+): boolean {
+	if (me.bench[benchIndex]) return true;
+	return me.frontRow.some((m, idx) => m !== null && idx !== slotIndex);
+}
+
+/** 출전 중인 포켓몬을 대기 자리로 옮긴다. 피해, 상태이상, 에너지는 그대로 유지된다 */
+export function retreatTacticalMonster(
+	match: TacticalMatchState,
+	slotIndex: number,
+	benchIndex: number
+): string | null {
 	const blocked = getRetreatBlockReason(match, slotIndex);
 	if (blocked) return blocked;
 	const me = getTacticalPlayer(match, match.activePlayer);
+	if (benchIndex < 0 || benchIndex > 2) return '대기 자리를 선택해주세요.';
+	if (!canRetreatTo(me, slotIndex, benchIndex)) {
+		return '출전 존이 비게 됩니다. 교대할 포켓몬을 선택해주세요.';
+	}
 	const slot = me.frontRow[slotIndex]!;
-	const returned = [...slot.evolvedFromCards, slot.card];
-	me.frontRow[slotIndex] = null;
-	me.hand.push(...returned);
+	const replacement = me.bench[benchIndex];
+	slot.slotIndex = benchIndex;
+	me.bench[benchIndex] = slot;
+	me.frontRow[slotIndex] = replacement;
 	me.retreatedThisTurn = true;
-	me.retreatedCardIds = returned.map((c) => c.id);
-	match.lastBanner = `↩️ ${me.name}: '${slot.card.name}' 후퇴!`;
-	pushTacticalLog(
-		match,
-		me.id,
-		`↩️ '${slot.card.name}' 후퇴! 손패로 되돌리고 에너지 ${slot.attachedEnergies.length}개를 버렸습니다.`,
-		'rule'
-	);
+	me.retreatedInstanceId = slot.instanceId;
+	const text = replacement
+		? `'${slot.card.name}' 후퇴, '${replacement.card.name}' 출전!`
+		: `'${slot.card.name}' 후퇴!`;
+	match.lastBanner = `${me.name}: ${text}`;
+	pushTacticalLog(match, me.id, text, 'rule');
+	if (replacement) {
+		replacement.slotIndex = slotIndex;
+		resolveFrontEntry(match, slotIndex);
+	}
 	return null;
 }
 ```
@@ -10830,7 +10941,9 @@ import {
 import { canPayAttackCost, isBasicPokemon, type PlayerId } from './battle-engine';
 import {
 	attachTacticalEnergy,
+	deployFromBench,
 	manualFlipMonster,
+	placeOnBench,
 	retreatTacticalMonster,
 	playTacticalFieldOrSupporter,
 	setTacticalTrap,
@@ -11513,6 +11626,29 @@ export function commitTacticalAttack(
 	};
 }
 
+/** 빈 출전 존은 공격받지 않으므로, 비운 채로 차례를 넘기지 못하게 대기 중인 포켓몬을 내보낸다 */
+function fillEmptyFront(match: TacticalMatchState, side: TacticalPlayerState) {
+	if (side.frontRow.some(Boolean)) return;
+	const remainingHp = (m: TacticalMonsterSlot) => (m.card.hp ?? 70) - m.damage;
+	let pick = -1;
+	side.bench.forEach((m, idx) => {
+		if (m && (pick < 0 || remainingHp(m) > remainingHp(side.bench[pick]!))) pick = idx;
+	});
+	if (pick < 0) return;
+	const mon = side.bench[pick]!;
+	side.bench[pick] = null;
+	mon.slotIndex = 0;
+	mon.enteredFront = true;
+	side.frontRow[0] = mon;
+	const text = `출전 존이 비어 대기하던 '${mon.card.name}'이(가) 출전했습니다.`;
+	pushTacticalLog(match, side.id, text, 'rule');
+	setNotice(match, text);
+}
+
+function setNotice(match: TacticalMatchState, text: string) {
+	match.notice = { id: `${match.roomId}-${match.turnNumber}-${Math.random().toString(36).slice(2, 8)}`, text };
+}
+
 export function endTacticalTurn(match: TacticalMatchState) {
 	if (match.winner || match.pendingChain) return;
 	const ending = getTacticalPlayer(match, match.activePlayer);
@@ -11526,7 +11662,7 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	}
 
 	// 1. 턴을 마치는 진영의 마비 자동 해제 및 임시 버프 초기화
-	ending.frontRow.forEach((m) => {
+	[...ending.frontRow, ...ending.bench].forEach((m) => {
 		if (m) {
 			if (m.status === 'paralyzed') {
 				m.status = 'normal';
@@ -11567,13 +11703,14 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	}
 	sweepKnockouts(match);
 	if (match.winner) return;
+	fillEmptyFront(match, ending);
 
 	const nextId = match.activePlayer === 'p1' ? 'p2' : 'p1';
 	match.activePlayer = nextId;
 	match.turnNumber += 1;
 
 	const nextSide = getTacticalPlayer(match, nextId);
-	nextSide.frontRow.forEach((m) => {
+	[...nextSide.frontRow, ...nextSide.bench].forEach((m) => {
 		if (m) {
 			m.tempShield = 0;
 			m.thornsDamage = 0;
@@ -11585,7 +11722,7 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	nextSide.fieldPlayedThisTurn = false;
 	nextSide.attackedThisTurn = false;
 	nextSide.retreatedThisTurn = false;
-	nextSide.retreatedCardIds = [];
+	nextSide.retreatedInstanceId = null;
 
 	if (drawCards(nextSide, 1) === 0 && nextSide.deck.length === 0) {
 		match.winner = ending.id;
@@ -11610,8 +11747,6 @@ function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null):
 }
 
 export interface TacticalAiMainStepResult {
-	/** 화면에 짧게 알려 줄 문장 */
-	notice?: string;
 	vfx?: {
 		kind:
 			| 'basic-summon'
@@ -11652,24 +11787,42 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
+	const hpLeft = (m: TacticalMonsterSlot) => (m.card.hp ?? 70) - m.damage;
+
 	// 쓰러지기 직전이고 대신 공격할 포켓몬이 있으면 후퇴
-	let notice: string | undefined;
 	for (let i = 0; i < 3; i += 1) {
 		const m = ai.frontRow[i];
-		if (!m || (m.card.hp ?? 70) - m.damage > AI_RETREAT_HP || m.damage === 0) continue;
-		if (!ai.frontRow.some((other, idx) => idx !== i && canAttackNow(match, other))) continue;
-		if (retreatTacticalMonster(match, i) === null) {
-			notice = `상대가 '${m.card.name}'을(를) 후퇴시켰습니다.`;
+		if (!m || m.damage === 0 || hpLeft(m) > AI_RETREAT_HP) continue;
+		const relief = ai.bench.findIndex((b) => b && hpLeft(b) > AI_RETREAT_HP && canAttackNow(match, b));
+		const otherReady = ai.frontRow.some((other, idx) => idx !== i && canAttackNow(match, other));
+		const target = relief >= 0 ? relief : otherReady ? ai.bench.findIndex((b) => b === null) : -1;
+		if (target >= 0 && retreatTacticalMonster(match, i, target) === null) {
+			setNotice(match, `상대가 '${m.card.name}'을(를) 후퇴시켰습니다.`);
+			if (match.winner) return { vfx };
+			if (match.pendingChain) return { vfx, pausedForChain: true };
 			break;
 		}
+	}
+
+	// 빈 출전 존에 대기 중인 포켓몬 내보내기. 지친 포켓몬은 출전 존이 비었을 때만 나간다
+	for (let i = 0; i < 3; i += 1) {
+		if (ai.frontRow[i]) continue;
+		const frontEmpty = !ai.frontRow.some(Boolean);
+		const pick = ai.bench.findIndex(
+			(b) =>
+				b && b.instanceId !== ai.retreatedInstanceId && (frontEmpty || hpLeft(b) > AI_RETREAT_HP)
+		);
+		if (pick < 0) break;
+		if (deployFromBench(match, pick, i) !== null) break;
+		if (match.winner) return { vfx };
+		if (match.pendingChain) return { vfx, pausedForChain: true };
 	}
 
 	// 2. 아직 이번 턴 소환 안 했으면 기본/플립 포켓몬 소환
 	if (!ai.summonedThisTurn) {
 		const emptySlot = ai.frontRow.findIndex((s) => s === null);
-		const monCard = ai.hand.find(
-			(c) => c.supertype === 'Pokémon' && !c.evolvesFrom && !ai.retreatedCardIds.includes(c.id)
-		);
+		const monCard = ai.hand.find((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		const emptyBench = ai.bench.findIndex((s) => s === null);
 		if (emptySlot >= 0 && monCard) {
 			const asFaceDown = monCard.tactical.kind === 'flip-monster';
 			summonTacticalMonster(match, monCard.id, emptySlot, asFaceDown);
@@ -11683,7 +11836,9 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 					targetInstanceId: placed?.instanceId
 				};
 			}
-			if (match.pendingChain) return { vfx, notice, pausedForChain: true };
+			if (match.pendingChain) return { vfx, pausedForChain: true };
+		} else if (monCard && emptyBench >= 0) {
+			placeOnBench(match, monCard.id, emptyBench);
 		}
 	}
 
@@ -11703,7 +11858,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 				headline: `🪤 함정 [${trapCard.name}] 발동!`,
 				subline: trapCard.tactical.trapEffect ?? '프리체인 함정 발동'
 			};
-			if (match.winner) return { vfx, notice };
+			if (match.winner) return { vfx };
 		}
 	}
 
@@ -11764,7 +11919,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
-	return { vfx, notice };
+	return { vfx };
 }
 
 export function chooseTacticalAiAttack(match: TacticalMatchState): {
@@ -11855,11 +12010,12 @@ export function applyEnterOrEvolveAbilities(
 	match: TacticalMatchState,
 	ownerId: PlayerId,
 	slotIndex: number,
-	triggerKind: 'on-enter' | 'on-evolve'
+	triggerKind: 'on-enter' | 'on-evolve',
+	zone: 'front' | 'bench' = 'front'
 ) {
 	const owner = getTacticalPlayer(match, ownerId);
 	const opp = getTacticalOpponent(match, ownerId);
-	const slot = owner.frontRow[slotIndex];
+	const slot = (zone === 'bench' ? owner.bench : owner.frontRow)[slotIndex];
 	if (!slot || slot.faceDown) return;
 
 	const specs = getActiveAbilitySpecs(slot.card).filter((s) => s.kind === triggerKind);

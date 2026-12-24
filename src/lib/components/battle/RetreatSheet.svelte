@@ -1,13 +1,19 @@
 <script lang="ts">
+	export interface RetreatOption {
+		index: number;
+		label: string;
+		note: string;
+		disabled: boolean;
+	}
+
 	interface Props {
 		name: string;
-		cost: number;
-		attached: number;
-		onconfirm: () => void;
+		options: RetreatOption[];
+		onpick: (benchIndex: number) => void;
 		onclose: () => void;
 	}
 
-	let { name, cost, attached, onconfirm, onclose }: Props = $props();
+	let { name, options, onpick, onclose }: Props = $props();
 </script>
 
 <svelte:window
@@ -18,17 +24,16 @@
 
 <div class="retreat-layer">
 	<button type="button" class="retreat-dim" aria-label="후퇴 취소" onclick={onclose}></button>
-	<div class="retreat-card" role="dialog" aria-modal="true" aria-label="후퇴 확인">
+	<div class="retreat-card" role="dialog" aria-modal="true" aria-label="후퇴할 자리 선택">
 		<h3>{name} 후퇴</h3>
-		<p>
-			손패로 되돌리고 피해와 상태이상을 없앱니다.
-			{attached > 0 ? `붙은 에너지 ${attached}개는 모두 버립니다. (후퇴 비용 ${cost})` : '후퇴 비용이 없습니다.'}
-		</p>
-		<p class="sub">이번 차례에는 이 카드를 다시 소환할 수 없습니다.</p>
-		<div class="retreat-actions">
-			<button type="button" onclick={onclose}>취소</button>
-			<button type="button" class="go" onclick={onconfirm}>후퇴</button>
-		</div>
+		<p>옮길 대기 자리를 고르세요. 피해, 상태이상, 에너지는 그대로 유지됩니다.</p>
+		{#each options as opt (opt.index)}
+			<button type="button" class="opt" disabled={opt.disabled} onclick={() => onpick(opt.index)}>
+				<strong>{opt.label}</strong>
+				<span>{opt.note}</span>
+			</button>
+		{/each}
+		<button type="button" class="cancel" onclick={onclose}>취소</button>
 	</div>
 </div>
 
@@ -69,28 +74,40 @@
 		line-height: 1.5;
 		word-break: keep-all;
 	}
-	.sub {
-		font-size: 0.82rem;
-		color: #cbd5e1;
-	}
-	.retreat-actions {
-		display: flex;
-		gap: 0.6rem;
-		margin-top: 0.9rem;
-	}
-	.retreat-actions button {
-		flex: 1;
-		min-height: 48px;
+	.opt,
+	.cancel {
+		display: block;
+		width: 100%;
+		min-height: 52px;
+		margin-top: 0.5rem;
+		padding: 0.55rem 0.85rem;
 		border-radius: 12px;
-		border: 1px solid rgba(255, 255, 255, 0.2);
-		background: transparent;
+		border: 1px solid rgba(56, 189, 248, 0.55);
+		background: rgba(56, 189, 248, 0.16);
 		color: inherit;
-		font-size: 0.95rem;
-		font-weight: 800;
+		text-align: left;
 		cursor: pointer;
 	}
-	.retreat-actions .go {
-		border-color: #38bdf8;
-		background: rgba(56, 189, 248, 0.24);
+	.opt strong,
+	.opt span {
+		display: block;
+	}
+	.opt span {
+		margin-top: 0.1rem;
+		font-size: 0.8rem;
+		color: #cbd5e1;
+	}
+	.opt:disabled {
+		border-color: rgba(148, 163, 184, 0.3);
+		background: rgba(148, 163, 184, 0.08);
+		color: #94a3b8;
+		cursor: not-allowed;
+	}
+	.cancel {
+		min-height: 44px;
+		border-color: rgba(255, 255, 255, 0.2);
+		background: transparent;
+		text-align: center;
+		font-weight: 800;
 	}
 </style>
