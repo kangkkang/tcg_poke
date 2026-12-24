@@ -1,0 +1,22 @@
+name: TCGdex 그림 10장 받기 시험
+# 받아지는지만 확인한다. 그림을 저장하거나 커밋하지 않는다.
+on:
+  push:
+    branches: [image-fetch-test]
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          ok=0
+          for c in A1/001 A1/284 A1/265 A1a/001 A1a/086 A2/207 A2a/096 A2b/111 A3/001 A3/239; do
+            code=$(curl -sS -m 20 -o c.webp -w '%{http_code}' "https://assets.tcgdex.net/ko/tcgp/$c/high.webp" || true)
+            info=$(file -b c.webp 2>/dev/null); size=$(stat -c %s c.webp 2>/dev/null)
+            echo "RESULT $c HTTP=$code ${size}B $info"
+            if [ "$code" = 200 ] && [[ "$info" == *Web/P* ]]; then ok=$((ok+1)); fi
+            rm -f c.webp; sleep 0.3
+          done
+          echo "RESULT 성공 $ok/10"
+          [ "$ok" = 10 ]
