@@ -1,5 +1,6 @@
 <script lang="ts">
 	import HoloCard from '../HoloCard.svelte';
+	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -28,10 +29,20 @@
 	const atkElem = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
 	const attackerIsViewer = $derived(attackVfx ? attackVfx.attacker === viewingPlayerId : true);
 
+	let gpuReady = $state(false);
+	let hitPoint = $state<{ x: number; y: number } | null>(null);
+
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
 
 <div class="vfx-stage" aria-live="polite">
+	<BattleFxCanvas
+		{cardVfx}
+		{attackVfx}
+		{viewingPlayerId}
+		bind:ready={gpuReady}
+		bind:hitPoint
+	/>
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
@@ -41,23 +52,7 @@
 				class="card-play-fx kind-{cardVfx.kind}"
 				style="--fx-pri:{cardElem.primary}; --fx-sec:{cardElem.secondary}; --fx-glow:{cardElem.glow}; --fx-dur:{cardDurMs}ms;"
 			>
-				{#if cardVfx.kind === 'basic-summon'}
-					<!-- 1. Poké Ball Throw & Elemental Magic Circle Summon -->
-					<div class="summon-pillar"></div>
-					<div class="summon-ring r1"></div>
-					<div class="summon-ring r2"></div>
-					<div class="pokeball-burst">🔴</div>
-					<div class="summon-card-pop">
-						<div class="summon-card-holo">
-							<HoloCard card={cardVfx.card} lod="board" eagerImage={true} />
-						</div>
-						<div class="fx-caption">
-							<span class="fx-tag">{cardElem.icon} {cardElem.koName} 포켓몬 소환!</span>
-							<strong>{cardVfx.headline}</strong>
-							<small>{cardVfx.subline}</small>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'evolution'}
+				{#if cardVfx.kind === 'evolution'}
 					<!-- 2. Rainbow Prism Helix Evolution Pillar -->
 					<div class="evo-flash"></div>
 					<div class="evo-prism-beam"></div>
@@ -69,29 +64,6 @@
 						</div>
 						<div class="fx-caption evo">
 							<span class="fx-tag">✨ EVOLUTION COMPLETE!</span>
-							<strong>{cardVfx.headline}</strong>
-							<small>{cardVfx.subline}</small>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'energy-attach'}
-					<!-- 3. Elemental Energy Orbs Converging Vortex -->
-					<div class="energy-vortex">
-						{#each [0, 60, 120, 180, 240, 300] as deg (deg)}
-							<span class="orbit-orb" style="--deg:{deg}deg">{cardElem.icon}</span>
-						{/each}
-						<div class="energy-core">{cardElem.icon}</div>
-					</div>
-					<div class="energy-banner">
-						<strong>{cardElem.icon} {cardVfx.headline}</strong>
-						<span>{cardVfx.subline}</span>
-					</div>
-				{:else if cardVfx.kind === 'trap-set'}
-					<!-- 5. Face-Down Stealth Trap / Ambush Set -->
-					<div class="summon-ring r1"></div>
-					<div class="summon-card-pop">
-						<img src={OFFICIAL_CARD_BACK_URL} alt="뒷면 세트 카드" />
-						<div class="fx-caption">
-							<span class="fx-tag">🪤 FACE-DOWN SET</span>
 							<strong>{cardVfx.headline}</strong>
 							<small>{cardVfx.subline}</small>
 						</div>
@@ -295,8 +267,14 @@
 
 				<!-- Element-Specific Projectile / Slash / Bolt (투사체만 phase마다 재생, 코인·기술명은 유지) -->
 				{#key attackVfx.phase}
-				<div class="target-zone">
-					{#if atkElem.attackStyle === 'fire-eruption'}
+				<div
+					class="target-zone"
+					class:anchored={gpuReady && hitPoint !== null}
+					style={gpuReady && hitPoint ? `left:${hitPoint.x}px; top:${hitPoint.y}px` : undefined}
+				>
+					{#if gpuReady}
+						<!-- 공격 이펙트는 BattleFxCanvas가 그린다 -->
+					{:else if atkElem.attackStyle === 'fire-eruption'}
 						<div class="fire-stream"></div>
 						<div class="burst-ring r1"></div>
 						<div class="burst-ring r2"></div>
@@ -374,9 +352,9 @@
 							class:miss={attackVfx.damage === 0}
 						>
 							{#if attackVfx.hitWeakness}
-								<span class="crit-tag">⚡ WEAKNESS +20 CRITICAL!</span>
+								<span class="crit-tag">⚡ 약점 +20!</span>
 							{/if}
-							<strong>{attackVfx.damage > 0 ? `-${attackVfx.damage}` : 'MISS!'}</strong>
+							<strong>{attackVfx.damage > 0 ? `-${attackVfx.damage}` : '빗나감'}</strong>
 							{#if attackVfx.effectBadges && attackVfx.effectBadges.length > 0}
 								<div class="effect-badges-row">
 									{#each attackVfx.effectBadges as eb, bIdx (bIdx)}
@@ -385,7 +363,7 @@
 								</div>
 							{/if}
 							{#if attackVfx.isKo}
-								<span class="ko-tag">💥 K.O. FINISH!</span>
+								<span class="ko-tag">💥 기절!</span>
 							{/if}
 						</div>
 					{/if}
@@ -415,35 +393,6 @@
 		animation: fxFadeOut var(--fx-dur, 1350ms) ease forwards;
 	}
 
-	.summon-pillar {
-		position: absolute;
-		width: 150px;
-		height: 100%;
-		background: linear-gradient(180deg, transparent, var(--fx-glow), transparent);
-		filter: blur(12px);
-		animation: pillarBeam 0.85s ease-out forwards;
-	}
-	.summon-ring {
-		position: absolute;
-		width: 190px;
-		height: 190px;
-		border-radius: 50%;
-		border: 3px dashed var(--fx-pri);
-		box-shadow: 0 0 28px var(--fx-glow);
-		animation: ringExpand 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-	}
-	.summon-ring.r2 {
-		width: 130px;
-		height: 130px;
-		border-style: solid;
-		border-color: var(--fx-sec);
-	}
-	.pokeball-burst {
-		position: absolute;
-		font-size: 2.6rem;
-		animation: ballPop 0.48s ease-out forwards;
-	}
-	.summon-card-pop,
 	.evo-showcase {
 		display: flex;
 		align-items: center;
@@ -454,11 +403,6 @@
 		border: 2px solid var(--fx-pri);
 		box-shadow: 0 18px 45px rgba(0, 0, 0, 0.72), 0 0 32px var(--fx-glow);
 		animation: cardZoomIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.summon-card-pop img {
-		width: 68px;
-		border-radius: 8px;
-		box-shadow: 0 0 18px var(--fx-glow);
 	}
 	.summon-card-holo {
 		width: 72px;
@@ -524,41 +468,6 @@
 		color: transparent;
 	}
 
-	/* Energy Convergence Vortex */
-	.energy-vortex {
-		position: relative;
-		width: 170px;
-		height: 170px;
-		display: grid;
-		place-items: center;
-	}
-	.orbit-orb {
-		position: absolute;
-		font-size: 1.55rem;
-		filter: drop-shadow(0 0 10px var(--fx-pri));
-		animation: orbConverge 0.72s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
-	}
-	.energy-core {
-		font-size: 2.5rem;
-		filter: drop-shadow(0 0 22px var(--fx-pri));
-		animation: corePulse 0.75s ease-out;
-	}
-	.energy-banner {
-		position: absolute;
-		bottom: 24%;
-		padding: 0.42rem 0.95rem;
-		border-radius: 999px;
-		background: rgba(9, 13, 28, 0.9);
-		border: 1px solid var(--fx-pri);
-		box-shadow: 0 0 22px var(--fx-glow);
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		font-size: 0.8rem;
-	}
-	.energy-banner strong {
-		color: var(--fx-pri);
-	}
 
 	/* Trainer Diagonal Cut-In */
 	.trainer-slash-bar {
@@ -651,6 +560,11 @@
 	}
 	.attack-fx.from-opponent .target-zone {
 		bottom: 16%;
+	}
+
+	.attack-fx .target-zone.anchored {
+		bottom: auto;
+		transform: translate(-50%, -50%);
 	}
 
 	.fire-stream {
@@ -911,20 +825,6 @@
 			opacity: 0;
 		}
 	}
-	@keyframes ballPop {
-		0% {
-			transform: scale(0.4) rotate(-90deg);
-			opacity: 1;
-		}
-		70% {
-			transform: scale(1.6) rotate(20deg);
-			opacity: 1;
-		}
-		100% {
-			transform: scale(2.3);
-			opacity: 0;
-		}
-	}
 	@keyframes cardZoomIn {
 		from {
 			transform: scale(0.72) translateY(16px);
@@ -940,16 +840,6 @@
 			opacity: 0.9;
 		}
 		to {
-			opacity: 0;
-		}
-	}
-	@keyframes orbConverge {
-		0% {
-			transform: rotate(var(--deg)) translateY(-86px) scale(1.2);
-			opacity: 1;
-		}
-		100% {
-			transform: rotate(calc(var(--deg) + 140deg)) translateY(0) scale(0.3);
 			opacity: 0;
 		}
 	}

@@ -965,7 +965,8 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			kind: 'trap-set',
 			card: trapInHand,
 			headline: '🪤 상대 함정 세트',
-			subline: '후열 함정 존'
+			subline: '후열 함정 존',
+			targetInstanceId: ai.trapRow.find((t) => t?.card.id === trapInHand.id)?.instanceId
 		};
 	}
 

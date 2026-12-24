@@ -11,7 +11,7 @@
 > **2026-12-25 기준 바뀐 결정 (아래 1~8장 본문과 다르면 이 목록이 기준입니다)**
 > - 배틀은 **택티컬 하이브리드 하나만** 있습니다. 클래식 룰과 룰 선택은 제거했습니다.
 > - 아레나 모바일 하단은 `내 덱 보기`와 `턴 종료`만 있습니다. 손패는 항상 보이고, 기술은 상대 포켓몬을 눌러 고릅니다. 로그 화면은 없습니다.
-> - 출전 존의 홀로그램은 존 위쪽으로만 살짝(15% 이하) 나갈 수 있습니다.
+> - 출전 존의 홀로그램은 존 위쪽(15% 이하)과 옆쪽(10% 이하)으로 조금 나갈 수 있습니다. 공격과 놓기 이펙트는 WebGL로 그립니다(`specs/arena`).
 > - 추천 덱(`KoreanMetaDecks`, `/api/ko/decks`)은 제거했습니다. 탭은 5개입니다.
 > - 카드 제작은 없습니다. 카드는 팩으로만 얻고, 더스트 300으로 팩 티켓 1장을 삽니다.
 > - 내장 확장팩은 6개이고 최강의 유전자(A1)만 열려 있습니다. 나머지는 추후 공개입니다. 모든 팩 랜덤과 파우치 선택 줄은 없습니다.
@@ -4627,6 +4627,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 ```svelte
 <script lang="ts">
 	import HoloCard from '../HoloCard.svelte';
+	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -4655,10 +4656,20 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	const atkElem = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
 	const attackerIsViewer = $derived(attackVfx ? attackVfx.attacker === viewingPlayerId : true);
 
+	let gpuReady = $state(false);
+	let hitPoint = $state<{ x: number; y: number } | null>(null);
+
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
 
 <div class="vfx-stage" aria-live="polite">
+	<BattleFxCanvas
+		{cardVfx}
+		{attackVfx}
+		{viewingPlayerId}
+		bind:ready={gpuReady}
+		bind:hitPoint
+	/>
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
@@ -4668,23 +4679,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				class="card-play-fx kind-{cardVfx.kind}"
 				style="--fx-pri:{cardElem.primary}; --fx-sec:{cardElem.secondary}; --fx-glow:{cardElem.glow}; --fx-dur:{cardDurMs}ms;"
 			>
-				{#if cardVfx.kind === 'basic-summon'}
-					<!-- 1. Poké Ball Throw & Elemental Magic Circle Summon -->
-					<div class="summon-pillar"></div>
-					<div class="summon-ring r1"></div>
-					<div class="summon-ring r2"></div>
-					<div class="pokeball-burst">🔴</div>
-					<div class="summon-card-pop">
-						<div class="summon-card-holo">
-							<HoloCard card={cardVfx.card} lod="board" eagerImage={true} />
-						</div>
-						<div class="fx-caption">
-							<span class="fx-tag">{cardElem.icon} {cardElem.koName} 포켓몬 소환!</span>
-							<strong>{cardVfx.headline}</strong>
-							<small>{cardVfx.subline}</small>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'evolution'}
+				{#if cardVfx.kind === 'evolution'}
 					<!-- 2. Rainbow Prism Helix Evolution Pillar -->
 					<div class="evo-flash"></div>
 					<div class="evo-prism-beam"></div>
@@ -4696,29 +4691,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 						</div>
 						<div class="fx-caption evo">
 							<span class="fx-tag">✨ EVOLUTION COMPLETE!</span>
-							<strong>{cardVfx.headline}</strong>
-							<small>{cardVfx.subline}</small>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'energy-attach'}
-					<!-- 3. Elemental Energy Orbs Converging Vortex -->
-					<div class="energy-vortex">
-						{#each [0, 60, 120, 180, 240, 300] as deg (deg)}
-							<span class="orbit-orb" style="--deg:{deg}deg">{cardElem.icon}</span>
-						{/each}
-						<div class="energy-core">{cardElem.icon}</div>
-					</div>
-					<div class="energy-banner">
-						<strong>{cardElem.icon} {cardVfx.headline}</strong>
-						<span>{cardVfx.subline}</span>
-					</div>
-				{:else if cardVfx.kind === 'trap-set'}
-					<!-- 5. Face-Down Stealth Trap / Ambush Set -->
-					<div class="summon-ring r1"></div>
-					<div class="summon-card-pop">
-						<img src={OFFICIAL_CARD_BACK_URL} alt="뒷면 세트 카드" />
-						<div class="fx-caption">
-							<span class="fx-tag">🪤 FACE-DOWN SET</span>
 							<strong>{cardVfx.headline}</strong>
 							<small>{cardVfx.subline}</small>
 						</div>
@@ -4922,8 +4894,14 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 				<!-- Element-Specific Projectile / Slash / Bolt (투사체만 phase마다 재생, 코인·기술명은 유지) -->
 				{#key attackVfx.phase}
-				<div class="target-zone">
-					{#if atkElem.attackStyle === 'fire-eruption'}
+				<div
+					class="target-zone"
+					class:anchored={gpuReady && hitPoint !== null}
+					style={gpuReady && hitPoint ? `left:${hitPoint.x}px; top:${hitPoint.y}px` : undefined}
+				>
+					{#if gpuReady}
+						<!-- 공격 이펙트는 BattleFxCanvas가 그린다 -->
+					{:else if atkElem.attackStyle === 'fire-eruption'}
 						<div class="fire-stream"></div>
 						<div class="burst-ring r1"></div>
 						<div class="burst-ring r2"></div>
@@ -5001,9 +4979,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 							class:miss={attackVfx.damage === 0}
 						>
 							{#if attackVfx.hitWeakness}
-								<span class="crit-tag">⚡ WEAKNESS +20 CRITICAL!</span>
+								<span class="crit-tag">⚡ 약점 +20!</span>
 							{/if}
-							<strong>{attackVfx.damage > 0 ? `-${attackVfx.damage}` : 'MISS!'}</strong>
+							<strong>{attackVfx.damage > 0 ? `-${attackVfx.damage}` : '빗나감'}</strong>
 							{#if attackVfx.effectBadges && attackVfx.effectBadges.length > 0}
 								<div class="effect-badges-row">
 									{#each attackVfx.effectBadges as eb, bIdx (bIdx)}
@@ -5012,7 +4990,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 								</div>
 							{/if}
 							{#if attackVfx.isKo}
-								<span class="ko-tag">💥 K.O. FINISH!</span>
+								<span class="ko-tag">💥 기절!</span>
 							{/if}
 						</div>
 					{/if}
@@ -5042,35 +5020,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		animation: fxFadeOut var(--fx-dur, 1350ms) ease forwards;
 	}
 
-	.summon-pillar {
-		position: absolute;
-		width: 150px;
-		height: 100%;
-		background: linear-gradient(180deg, transparent, var(--fx-glow), transparent);
-		filter: blur(12px);
-		animation: pillarBeam 0.85s ease-out forwards;
-	}
-	.summon-ring {
-		position: absolute;
-		width: 190px;
-		height: 190px;
-		border-radius: 50%;
-		border: 3px dashed var(--fx-pri);
-		box-shadow: 0 0 28px var(--fx-glow);
-		animation: ringExpand 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-	}
-	.summon-ring.r2 {
-		width: 130px;
-		height: 130px;
-		border-style: solid;
-		border-color: var(--fx-sec);
-	}
-	.pokeball-burst {
-		position: absolute;
-		font-size: 2.6rem;
-		animation: ballPop 0.48s ease-out forwards;
-	}
-	.summon-card-pop,
 	.evo-showcase {
 		display: flex;
 		align-items: center;
@@ -5081,11 +5030,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		border: 2px solid var(--fx-pri);
 		box-shadow: 0 18px 45px rgba(0, 0, 0, 0.72), 0 0 32px var(--fx-glow);
 		animation: cardZoomIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.summon-card-pop img {
-		width: 68px;
-		border-radius: 8px;
-		box-shadow: 0 0 18px var(--fx-glow);
 	}
 	.summon-card-holo {
 		width: 72px;
@@ -5151,41 +5095,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		color: transparent;
 	}
 
-	/* Energy Convergence Vortex */
-	.energy-vortex {
-		position: relative;
-		width: 170px;
-		height: 170px;
-		display: grid;
-		place-items: center;
-	}
-	.orbit-orb {
-		position: absolute;
-		font-size: 1.55rem;
-		filter: drop-shadow(0 0 10px var(--fx-pri));
-		animation: orbConverge 0.72s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
-	}
-	.energy-core {
-		font-size: 2.5rem;
-		filter: drop-shadow(0 0 22px var(--fx-pri));
-		animation: corePulse 0.75s ease-out;
-	}
-	.energy-banner {
-		position: absolute;
-		bottom: 24%;
-		padding: 0.42rem 0.95rem;
-		border-radius: 999px;
-		background: rgba(9, 13, 28, 0.9);
-		border: 1px solid var(--fx-pri);
-		box-shadow: 0 0 22px var(--fx-glow);
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		font-size: 0.8rem;
-	}
-	.energy-banner strong {
-		color: var(--fx-pri);
-	}
 
 	/* Trainer Diagonal Cut-In */
 	.trainer-slash-bar {
@@ -5278,6 +5187,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	}
 	.attack-fx.from-opponent .target-zone {
 		bottom: 16%;
+	}
+
+	.attack-fx .target-zone.anchored {
+		bottom: auto;
+		transform: translate(-50%, -50%);
 	}
 
 	.fire-stream {
@@ -5538,20 +5452,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			opacity: 0;
 		}
 	}
-	@keyframes ballPop {
-		0% {
-			transform: scale(0.4) rotate(-90deg);
-			opacity: 1;
-		}
-		70% {
-			transform: scale(1.6) rotate(20deg);
-			opacity: 1;
-		}
-		100% {
-			transform: scale(2.3);
-			opacity: 0;
-		}
-	}
 	@keyframes cardZoomIn {
 		from {
 			transform: scale(0.72) translateY(16px);
@@ -5567,16 +5467,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			opacity: 0.9;
 		}
 		to {
-			opacity: 0;
-		}
-	}
-	@keyframes orbConverge {
-		0% {
-			transform: rotate(var(--deg)) translateY(-86px) scale(1.2);
-			opacity: 1;
-		}
-		100% {
-			transform: rotate(calc(var(--deg) + 140deg)) translateY(0) scale(0.3);
 			opacity: 0;
 		}
 	}
@@ -6748,6 +6638,7 @@ export interface AttackMotionVfxEvent {
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
 	import { holoCutoutUrl } from '#lib/domain/holo-cutouts';
+	import { getHoloGrade, isFullArtCard, isRuleBoxCard } from '#lib/domain/holo-grade';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -6757,41 +6648,30 @@ export interface AttackMotionVfxEvent {
 		card,
 		compact = false,
 		isOpponent = false,
-		lunge = null
+		lunge = null,
+		entering = false
 	}: {
 		card: TcgCard;
 		compact?: boolean;
 		isOpponent?: boolean;
 		/** 공격 대상까지의 거리(px). 있으면 홀로그램이 카드에서 떨어져 나가 돌진한다 */
 		lunge?: { x: number; y: number } | null;
+		/** 방금 존에 놓였으면 등장 연출을 한다 */
+		entering?: boolean;
 	} = $props();
 
 	const primaryType = $derived(normalizeEnergyType(card.types?.[0] || 'Colorless'));
 	const elemSpec = $derived(getElementVfx(primaryType));
-	const isFullArt = $derived(
-		Boolean(card.holo?.isGallery) ||
-			/^[★👑]|왕관|illustration|special art|rainbow|gold/i.test(card.rarity || '')
-	);
+	const isFullArt = $derived(isFullArtCard(card));
 	const isGlobalSource = $derived(card.cardSource === 'global-tcg');
 	const isFlipMonster = $derived((card as Partial<TacticalCard>).tactical?.kind === 'flip-monster');
-	const isEx = $derived(
-		card.subtypes?.some((s) => ['ex', 'v', 'vmax', 'vstar', 'gx'].includes(s.toLowerCase())) ||
-			/\b(ex|VMAX|VSTAR|GX|V)$/i.test(card.name)
-	);
+	const isEx = $derived(isRuleBoxCard(card));
 	const imgUrl = $derived(cardImageUrl(card.images.large || card.images.small));
 	const cutoutUrl = $derived(holoCutoutUrl(card.images.large || card.images.small));
 	let cutoutFailed = $state(false);
 	const showCutout = $derived(cutoutUrl !== null && !cutoutFailed);
 	/** 받침과 입자를 정하는 등급 */
-	const grade = $derived(
-		isFullArt || /색이 다른|shiny/i.test(card.rarity || '')
-			? 'prism'
-			: isEx || /♦4/.test(card.rarity || '')
-				? 'gold'
-				: /♦3/.test(card.rarity || '')
-					? 'rare'
-					: 'base'
-	);
+	const grade = $derived(getHoloGrade(card));
 	// 자리와 시차를 고정해 다시 그려도 입자가 튀지 않게 한다
 	const SPARKS = [
 		{ x: 18, d: 0, s: 2.6 },
@@ -6812,6 +6692,7 @@ export interface AttackMotionVfxEvent {
 	class:is-flip={isFlipMonster}
 	class:cutout={showCutout}
 	class:lunging={lunge !== null}
+	class:entering
 	data-grade={grade}
 	style="{lunge ? `--lunge-x:${lunge.x}px; --lunge-y:${lunge.y}px; ` : ''}--hp-pri:{elemSpec.primary}; --hp-sec:{elemSpec.secondary}; --hp-glow:{elemSpec.glow};"
 	aria-hidden="true"
@@ -7004,7 +6885,10 @@ export interface AttackMotionVfxEvent {
 		object-fit: contain;
 		object-position: center bottom;
 	}
+	/* 몸 전체가 나온 그림은 존 옆으로도 조금 나간다 */
 	.holo-projection.cutout .holo-figure-rig {
+		width: 126%;
+		aspect-ratio: 1.34 / 1;
 		filter: drop-shadow(0 0 5px var(--hp-pri)) drop-shadow(0 5px 5px rgba(2, 6, 23, 0.5));
 	}
 	.holo-projection.cutout[data-grade='gold'] .holo-figure-rig {
@@ -7074,9 +6958,45 @@ export interface AttackMotionVfxEvent {
 		}
 	}
 
+	/* 등장: 일반은 아래에서 위로 조립되고, ex·★는 빛 속에서 솟아오른다 */
+	.holo-projection.entering .holo-figure-rig {
+		animation: holoAssemble 0.95s linear both;
+	}
+	.holo-projection.entering[data-grade='gold'] .holo-figure-rig,
+	.holo-projection.entering[data-grade='prism'] .holo-figure-rig {
+		animation: holoRise 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+	}
+	@keyframes holoAssemble {
+		0%,
+		11% {
+			transform: translateX(-50%);
+			clip-path: inset(105% -10% -10% -10%);
+		}
+		63%,
+		100% {
+			transform: translateX(-50%);
+			clip-path: inset(-15% -10% -10% -10%);
+		}
+	}
+	@keyframes holoRise {
+		0% {
+			transform: translateX(-50%) translateY(26%) scale(0.5);
+			opacity: 0;
+		}
+		18% {
+			opacity: 1;
+		}
+		55% {
+			transform: translateX(-50%) translateY(-4%) scale(1.1);
+		}
+		100% {
+			transform: translateX(-50%);
+		}
+	}
+
 	/* 공격: 뒤로 웅크렸다가 대상까지 돌진하고 돌아온다 */
 	.holo-projection.lunging .holo-figure-rig {
-		animation: holoLunge 0.68s cubic-bezier(0.3, 0, 0.3, 1) both;
+		animation: holoLunge 0.78s cubic-bezier(0.3, 0, 0.3, 1) both;
 	}
 	.holo-projection.lunging .orbit-halo {
 		opacity: 0;
@@ -7290,6 +7210,7 @@ export interface AttackMotionVfxEvent {
 	@media (prefers-reduced-motion: reduce) {
 		.holo-figure-rig,
 		.holo-projection.lunging .holo-figure-rig,
+		.holo-projection.entering .holo-figure-rig,
 		.spark,
 		.emitter-ring.outer,
 		.emitter-ring.inner,
@@ -12060,7 +11981,8 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			kind: 'trap-set',
 			card: trapInHand,
 			headline: '🪤 상대 함정 세트',
-			subline: '후열 함정 존'
+			subline: '후열 함정 존',
+			targetInstanceId: ai.trapRow.find((t) => t?.card.id === trapInHand.id)?.instanceId
 		};
 	}
 

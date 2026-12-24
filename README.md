@@ -21,7 +21,7 @@ npm run build
 
 들어 있는 그림: 게임에 내장된 카드(스타터, AI 상대 덱, 함정, 필드, 플립, 기본 에너지), 팩 그림 10종, 예전 시연 팩에서 나온 카드(이미 뽑은 사람의 바인더에서 쓰임). 원본은 [tcg-poke-storage](https://github.com/kangkkang/tcg-poke-storage) 레포에도 있습니다.
 
-배틀 홀로그램용으로 배경을 지운 그림은 `static/card-images/holo`에 있습니다(최강의 유전자 224장).
+배틀 홀로그램용으로 배경을 지운 그림은 `static/card-images/holo`에 있습니다(최강의 유전자 259장).
 
 확장팩 카드 그림은 `static/card-images/tcgdex`에 둡니다. `npx tsx scripts/fetch-tcgdex-images.ts`를 실행하면 빠진 그림만 TCGdex에서 받습니다. 없는 그림은 TCGdex 주소에서 바로 불러옵니다.
 

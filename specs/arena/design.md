@@ -15,6 +15,9 @@
 | `src/lib/components/battle/TacticalArenaController.svelte` | 입력 처리, AI 진행, 연출 순서 |
 | `src/lib/components/battle/TacticalMobileView.svelte`, `TacticalDesktopView.svelte` | 휴대폰·PC 화면 |
 | `src/lib/components/battle/TacticalFieldSlot.svelte`, `MonsterHoloProjection.svelte`, `BenchSlot.svelte` | 출전 존, 홀로그램, 대기 자리 |
+| `src/lib/components/battle/BattleFxCanvas.svelte` | 이펙트 위치를 재고 엔진에 전달 |
+| `src/lib/components/battle/fx/` | 이펙트 엔진(`fx-engine.ts`), 셰이더(`fx-shaders.ts`), 타입별 설정과 시간(`fx-presets.ts`) |
+| `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
 | `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `TacticalChainModal.svelte` | 기술 창, 후퇴할 자리 고르기, 내 덱 보기, 함정 창 |
 
 ## 흐름
@@ -31,7 +34,9 @@
 - **후퇴하면 대기 자리로 갑니다.** 피해, 상태이상, 에너지를 그대로 유지합니다. 처음에는 손패로 되돌렸지만 2026-12-25에 바꿨습니다.
 - **빈 출전 존으로 차례를 넘길 수 없습니다.** 빈 출전 존은 공격할 수 없어서, 대기 자리에 숨어 공격을 계속 피할 수 있기 때문입니다. 후퇴로 비우는 것은 막고, 그 밖의 이유로 비면 자동으로 출전시킵니다.
 - **등장 효과는 처음 출전할 때 한 번만 발동합니다.** 후퇴와 출전을 되풀이해 특성을 여러 번 쓰지 못하게 합니다.
-- **배경 없는 홀로그램 그림은 미리 만들어 둡니다.** `static/card-images/holo/A1/번호.webp`에 224장이 있고, 쓸 수 있는 번호는 `src/lib/data/holo-cutouts.json`에 있습니다. 카드 그림에서 `isnet-general-use`와 `u2net` 모델로 배경을 지우고, 눈으로 보고 골랐습니다. 깨진 43장은 목록에서 뺐고 둥근 그림 방식을 씁니다.
+- **배경 없는 홀로그램 그림은 미리 만들어 둡니다.** `static/card-images/holo/A1/번호.webp`에 259장이 있고, 쓸 수 있는 번호는 `src/lib/data/holo-cutouts.json`에 있습니다. 대부분은 `isnet-general-use`와 `u2net` 모델로 배경을 지웠고, 얼굴만 남거나 깨진 71장은 윤곽을 직접 그린 뒤 색으로 다듬었습니다(OpenCV GrabCut). 그림이 추상적이라 윤곽을 잡을 수 없는 8장은 둥근 그림 방식을 씁니다: 파이어(046), 야도뇽(049), 셀러(066), 저리릴(108), 저리더프(109), 절각참(180), 후딘(236), 팬텀 ex(277).
+- **공격과 놓기 이펙트는 WebGL 셰이더 하나의 캔버스에 그립니다.** 불길이나 물결 같은 질감은 CSS로 만들기 어렵습니다. 아레나에 들어오면 셰이더를 하나씩 미리 준비해 첫 공격에서 멈칫하지 않게 하고, 이펙트가 닿는 범위만 그립니다.
+- **화질은 3단계입니다.** 30ms 넘는 프레임이 5번 이어지면 한 단계 내리고, 새로고침할 때까지 유지합니다.
 - **2인 대전은 공격 연출이 끝난 뒤에 화면을 돌립니다.** 연출 중에 바꾸면 공격한 포켓몬이 반대편으로 순간 이동합니다.
 - **함정과 대기 자리를 한 줄에 둡니다.** 휴대폰 화면이 더 길어지지 않습니다.
 - **2인 대전은 보상이 없습니다.** 혼자 반복해 레벨을 올릴 수 있기 때문입니다.

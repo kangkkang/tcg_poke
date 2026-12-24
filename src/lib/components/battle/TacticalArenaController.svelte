@@ -34,6 +34,7 @@
 	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
 	import type { BattleLeagueId, TcgCard } from '#lib/domain/types';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
+	import { ATTACK_HIT_MS } from './fx/fx-presets';
 	import RetreatSheet, { type RetreatOption } from './RetreatSheet.svelte';
 	import AttackPicker from './AttackPicker.svelte';
 	import type { AttackOption } from './battle-helpers';
@@ -143,6 +144,9 @@
 		const meMon = getTacticalPlayer(match, viewerId).frontRow[selectedAttackerSlot];
 		return {
 			...showcaseCardVfx,
+			// 필드 시연만 가운데 연출을 보여 준다
+			quiet:
+				showcaseCardVfx.kind !== 'field-deploy' && PLACEMENT_VFX_KINDS.has(showcaseCardVfx.kind),
 			actor: viewerId,
 			targetInstanceId: meMon?.instanceId ?? showcaseCardVfx.targetInstanceId
 		};
@@ -348,16 +352,16 @@
 					effectBadges: res.effectBadges
 				};
 			}
-			const lingerMs = res.coinResults?.length ? 1050 : 750;
+			const lingerMs = res.coinResults?.length ? 1100 : 860;
 			setTimeout(() => {
 				if (localAttackVfx?.id === motionId) localAttackVfx = null;
 			}, lingerMs);
 			if (match.mode === 'local-pvp' && !match.winner && match.activePlayer !== prevActive) {
 				setTimeout(() => {
 					passShield = true;
-				}, 650);
+				}, 820);
 			}
-		}, 270);
+		}, ATTACK_HIT_MS);
 	}
 
 	// 상대 AI 비동기 턴 연출 (메인 카드 VFX → 공격 돌진/체인)
@@ -527,12 +531,14 @@
 		}
 		const err = setTacticalTrap(match, card.id, preferredSlot);
 		if (err) return showError(err);
+		const placed = me.trapRow.find((t) => t?.card.id === card.id);
 		emitCardVfx(
 			'trap-set',
 			card,
 			viewerId,
 			'🪤 함정 세트',
-			preferredSlot !== undefined ? `함정 ${preferredSlot + 1}` : '후열 함정 존'
+			preferredSlot !== undefined ? `함정 ${preferredSlot + 1}` : '후열 함정 존',
+			placed?.instanceId
 		);
 		selectedHandCardId = null;
 	}
@@ -682,6 +688,7 @@
 		if (card.supertype === 'Pokémon' && !card.evolvesFrom) {
 			const err = placeOnBench(match, card.id, benchIdx);
 			if (err) return showError(err);
+			emitCardVfx('basic-summon', card, viewerId, card.name, '대기', me.bench[benchIdx]?.instanceId);
 		} else if (card.supertype === 'Pokémon') {
 			const err = evolveTacticalMonster(match, card.id, benchIdx, 'bench');
 			if (err) return showError(err);
@@ -689,6 +696,7 @@
 		} else if (card.supertype === 'Energy') {
 			const err = attachTacticalEnergy(match, card.id, benchIdx, 'bench');
 			if (err) return showError(err);
+			emitCardVfx('energy-attach', card, viewerId, card.name, '대기', me.bench[benchIdx]?.instanceId);
 		} else {
 			return showError('이 카드는 대기 자리에 쓸 수 없습니다.');
 		}

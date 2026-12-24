@@ -238,12 +238,12 @@
 							selected={selectedTargetSlot === idx && mon !== null}
 							isActor={attackVfx?.attacker === opp.id && attackVfx?.attackerInstanceId === mon?.instanceId}
 							attackTargetId={attackVfx?.defenderInstanceId}
+							attackElement={attackVfx?.element}
 							atkMotionType={atkSpec?.motionType ?? 'heavy-slam'}
 							atkDir={1}
 							isVictimImpact={attackVfx?.phase === 'impact' && attackVfx?.attacker === me.id && attackVfx?.defenderInstanceId === mon?.instanceId}
-							impactDamage={attackVfx?.damage ?? 0}
-							impactWeakness={attackVfx?.hitWeakness ?? false}
 							isHighlighted={cardVfx?.targetInstanceId !== undefined && cardVfx?.targetInstanceId === mon?.instanceId}
+							entering={cardVfx?.kind === 'basic-summon' && cardVfx.targetInstanceId === mon?.instanceId}
 							auraColor={cardVfx ? getElementVfx(cardVfx.element).primary : '#ef4444'}
 							onSlotClick={() => onClickOppFrontSlot(idx)}
 							onInspect={onInspect}
@@ -362,12 +362,12 @@
 							dropHint={wantsDrop}
 							isActor={attackVfx?.attacker === me.id && attackVfx?.attackerInstanceId === mon?.instanceId}
 							attackTargetId={attackVfx?.defenderInstanceId}
+							attackElement={attackVfx?.element}
 							atkMotionType={atkSpec?.motionType ?? 'heavy-slam'}
 							atkDir={-1}
 							isVictimImpact={attackVfx?.phase === 'impact' && attackVfx?.attacker === opp.id && attackVfx?.defenderInstanceId === mon?.instanceId}
-							impactDamage={attackVfx?.damage ?? 0}
-							impactWeakness={attackVfx?.hitWeakness ?? false}
 							isHighlighted={cardVfx?.targetInstanceId !== undefined && cardVfx?.targetInstanceId === mon?.instanceId}
+							entering={cardVfx?.kind === 'basic-summon' && cardVfx.targetInstanceId === mon?.instanceId}
 							auraColor={cardVfx ? getElementVfx(cardVfx.element).primary : '#fde047'}
 							onSlotClick={() => onClickMyFrontSlot(idx)}
 							onInspect={onInspect}
