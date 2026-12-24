@@ -104,6 +104,7 @@
 >
 	{#if isFullArt}
 		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<div class="fullart-scrim" aria-hidden="true"></div>
 	{/if}
 	<div class="card-sheet">
 		<header class="card-header">
@@ -136,7 +137,7 @@
 				{/if}
 			</div>
 			{#if cleanEffect}
-				<p class="effect-body">{cleanEffect}</p>
+				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
 					<img class="effect-crop-img" src={imgUrl} alt="" loading={eager ? 'eager' : 'lazy'} />
@@ -228,19 +229,22 @@
 		pointer-events: none;
 		z-index: 0;
 	}
+	/* 풀아트: 원본 카드에 인쇄된 이름·기술 글자를 덮되 그림은 자연스럽게 이어지게 한다 */
+	.fullart-scrim {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 0;
+		background:
+			linear-gradient(180deg, rgba(10, 14, 26, 0.97) 0%, rgba(10, 14, 26, 0.96) 14%, transparent 20%),
+			linear-gradient(180deg, transparent 47%, rgba(10, 14, 26, 0.84) 56%, rgba(10, 14, 26, 0.97) 63%, rgba(10, 14, 26, 0.98) 100%);
+	}
 	.is-fullart .card-sheet {
 		position: relative;
 		z-index: 1;
 		background: transparent;
 		border-color: rgba(255, 255, 255, 0.4);
 		box-shadow: none;
-	}
-	.is-fullart .card-header {
-		background: rgba(10, 14, 26, 0.9);
-		backdrop-filter: blur(6px);
-		border-radius: calc(var(--u) * 1.6);
-		padding: calc(var(--u) * 1.1) calc(var(--u) * 1.5);
-		border: calc(var(--u) * 0.25) solid rgba(255, 255, 255, 0.24);
 	}
 	.is-fullart .card-title,
 	.is-fullart .sub-supertype {
@@ -252,17 +256,19 @@
 		flex-shrink: 0;
 	}
 	.is-fullart .effect-sheet {
-		background: rgba(10, 14, 26, 0.92);
-		backdrop-filter: blur(7px);
-		border-radius: calc(var(--u) * 1.6);
-		padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1);
-		border: calc(var(--u) * 0.25) solid rgba(255, 255, 255, 0.24);
+		background: transparent;
+		border-color: transparent;
+		box-shadow: none;
 	}
-	.is-fullart .effect-body,
-	.is-fullart .trigger-tag,
-	.is-fullart .rule-strip,
-	.is-fullart .card-foot {
+	.trap-face.is-fullart .effect-body,
+	.trap-face.is-fullart .trigger-tag,
+	.trap-face.is-fullart .rule-strip,
+	.trap-face.is-fullart .card-foot {
 		color: #f1f5f9;
+	}
+	.trap-face.is-fullart .rule-strip {
+		background: rgba(148, 163, 184, 0.16);
+		border-color: rgba(203, 213, 225, 0.34);
 	}
 	.card-header {
 		display: flex;
@@ -458,6 +464,13 @@
 		line-clamp: 4;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	/* 웅, 키아웨처럼 효과 글이 긴 카드 */
+	.effect-body.long {
+		font-size: calc(var(--u) * 2.75);
+		line-height: 1.36;
+		-webkit-line-clamp: 8;
+		line-clamp: 8;
 	}
 	.effect-crop-box {
 		position: relative;

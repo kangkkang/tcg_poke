@@ -176,6 +176,11 @@
 >
 	{#if isFullArt}
 		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<div
+			class="fullart-scrim"
+			class:printed-ability={abilities[0]?.type === '특성'}
+			aria-hidden="true"
+		></div>
 	{/if}
 
 	<div class="card-sheet">
@@ -452,6 +457,32 @@
 		z-index: 0;
 	}
 
+	/* 풀아트: 원본 카드에 인쇄된 이름·기술 글자를 덮되 그림은 자연스럽게 이어지게 한다 */
+	.fullart-scrim {
+		--scrim-from: 47%;
+		--scrim-mid: 56%;
+		--scrim-full: 62%;
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 0;
+		background:
+			linear-gradient(180deg, rgba(10, 14, 26, 0.98) 0%, rgba(10, 14, 26, 0.97) 9%, transparent 14.5%),
+			linear-gradient(
+				180deg,
+				transparent var(--scrim-from),
+				rgba(10, 14, 26, 0.88) var(--scrim-mid),
+				rgba(10, 14, 26, 0.985) var(--scrim-full)
+			);
+	}
+	/* 원본 카드에 특성이 인쇄된 카드는 글자가 더 위에서 시작한다 */
+	.fullart-scrim.printed-ability {
+		--scrim-from: 43%;
+		--scrim-mid: 51%;
+		--scrim-full: 54%;
+	}
+
+
 	.card-sheet {
 		position: relative;
 		z-index: 1;
@@ -486,14 +517,6 @@
 		justify-content: space-between;
 		gap: calc(var(--u) * 1);
 		min-height: calc(var(--u) * 6.8);
-	}
-	.is-fullart .card-header {
-		background: rgba(10, 14, 26, 0.9);
-		backdrop-filter: blur(6px);
-		margin: calc(var(--u) * -1.1) calc(var(--u) * -1.4) 0;
-		padding: calc(var(--u) * 1.1) calc(var(--u) * 1.8);
-		border-radius: calc(var(--u) * 1.8);
-		border: calc(var(--u) * 0.28) solid rgba(255, 255, 255, 0.28);
 	}
 	.header-left {
 		display: flex;
@@ -660,11 +683,8 @@
 		padding: calc(var(--u) * 0.3) calc(var(--u) * 0.3) calc(var(--u) * 0.9);
 	}
 	.is-fullart .moves-sheet {
-		background: rgba(10, 14, 26, 0.9);
-		backdrop-filter: blur(7px);
-		border-radius: calc(var(--u) * 1.8);
-		padding: calc(var(--u) * 1.3) calc(var(--u) * 1.6);
-		border: calc(var(--u) * 0.26) solid rgba(255, 255, 255, 0.24);
+		justify-content: flex-end;
+		padding: 0 calc(var(--u) * 0.8) calc(var(--u) * 1.2);
 	}
 
 	.trait-box {
@@ -851,13 +871,6 @@
 		flex-direction: column;
 		gap: calc(var(--u) * 0.75);
 		margin-top: auto;
-	}
-	.is-fullart .bottom-zone {
-		background: rgba(10, 14, 26, 0.92);
-		backdrop-filter: blur(6px);
-		border-radius: calc(var(--u) * 1.5);
-		padding: calc(var(--u) * 0.9) calc(var(--u) * 1.3) calc(var(--u) * 0.7);
-		border: calc(var(--u) * 0.25) solid rgba(255, 255, 255, 0.22);
 	}
 	.stats-strip {
 		display: grid;

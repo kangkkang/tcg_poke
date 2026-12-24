@@ -4,7 +4,7 @@
  *   npx tsx scripts/import-tcgdex-set.ts "<cards-database>/data/Pokémon TCG Pocket/Genetic Apex" src/lib/data/sets/A1.json
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { transformSync } from 'esbuild';
 
 const [dir, out] = process.argv.slice(2);
@@ -13,9 +13,9 @@ if (!dir || !out) {
 	process.exit(2);
 }
 
-function load(file: string): any {
+function load(file: string, from = dir): any {
 	// 카드 파일은 객체 하나만 내보내므로 import 줄을 지우고 값만 읽는다
-	const source = readFileSync(join(dir, file), 'utf8')
+	const source = readFileSync(join(from, file), 'utf8')
 		.replace(/^import .*$/gm, '')
 		.replace(/^\s*set: Set,$/m, '')
 		.replace(/export default card;?/, 'return card;');
@@ -26,13 +26,32 @@ function load(file: string): any {
 const files = readdirSync(dir).filter((f) => /^\d+\.ts$/.test(f)).sort();
 const raw = files.map((f) => ({ num: f.slice(0, 3), card: load(f) }));
 const koByEn = new Map<string, string>(raw.map(({ card }) => [card.name.en, card.name.ko]));
+/** 진화 전 포켓몬이 다른 확장팩에만 있을 때 거기서 한국어 이름을 찾는다 */
+function koreanNameOf(en: string): string | undefined {
+	if (koByEn.has(en)) return koByEn.get(en);
+	for (const sibling of readdirSync(dirname(dir), { withFileTypes: true })) {
+		if (!sibling.isDirectory()) continue;
+		const from = join(dirname(dir), sibling.name);
+		for (const file of readdirSync(from).filter((f) => /^\d+\.ts$/.test(f))) {
+			if (!readFileSync(join(from, file), 'utf8').includes(`en: "${en}"`)) continue;
+			const { name } = load(file, from);
+			if (name.en === en && name.ko) {
+				koByEn.set(en, name.ko);
+				return name.ko;
+			}
+		}
+	}
+	return undefined;
+}
 
 const RARITY: Record<string, string> = {
 	'One Diamond': '♦1', 'Two Diamond': '♦2', 'Three Diamond': '♦3', 'Four Diamond': '♦4',
-	'One Star': '★1', 'Two Star': '★2', 'Three Star': '★3', Crown: '왕관'
+	'One Star': '★1', 'Two Star': '★2', 'Three Star': '★3', Crown: '왕관',
+	'One Shiny': '색이 다른1', 'Two Shiny': '색이 다른2'
 };
 // 원본 데이터에 등급이 비어 있어 카드 그림에서 확인한 값
-const RARITY_FIXES: Record<string, string> = { '265': '★2', '279': '★2' };
+const RARITY_FIXES: Record<string, string> =
+	basename(out) === 'A1.json' ? { '265': '★2', '279': '★2' } : {};
 const STAGE: Record<string, string> = { Basic: '기본', Stage1: '1진화', Stage2: '2진화' };
 const TRAINER: Record<string, string> = { Item: '아이템', Supporter: '서포트', Tool: '포켓몬의 도구' };
 const TYPE: Record<string, string> = {
@@ -43,8 +62,23 @@ const need = <T>(value: T | undefined, what: string): T => {
 	if (value === undefined || value === null || value === '') problems.push(what);
 	return value as T;
 };
-const text = (value: any) =>
-	value?.ko?.replace(/\{([A-Z])\}/g, (_: string, k: string) => `[${need(TYPE[k], `기호 ${k}`)}]`).replace(/\s*\n\s*/g, ' ');
+/** 원본 글에 섞여 있는 게임 내부 코드 조각을 사람이 읽는 글로 바꾼다 */
+const tidy = (t: string) =>
+	t
+		.replace(/\[Text:AdditionalName v="ADDITIONAL_NAME_Alora"[^\]]*\](\[Text:Char [^\]]*\])?/g, '알로라')
+		// 줄바꿈 방지 구간 앞에는 태그 값이 한 번 더 적혀 있다: "50× 50데미지를[/Ctrl:NoBreak]"
+		.replace(/(?:\{[A-Z]\}|\d+|[A-Za-z]+)([×+-]\s?\d+[^[\]\s]*)\[\/Ctrl:NoBreak\]/g, '$1')
+		.replace(/\{ex\}/g, 'ex')
+		.replace(/eul_reul/g, '을')
+		.replace(/i_(?=라면)/g, '이')
+		.replace(/Basic Pokémon(?=기본)/g, '');
+const text = (value: any) => {
+	const ko = value?.ko && tidy(value.ko)
+		.replace(/\{([A-Z])\}/g, (_: string, k: string) => `[${need(TYPE[k], `기호 ${k}`)}]`)
+		.replace(/\s*\n\s*/g, ' ');
+	if (ko && /\[\/?[A-Za-z]|\{|_|v="/.test(ko)) problems.push(`코드 조각이 남음: ${ko}`);
+	return ko;
+};
 
 const cards = raw.map(({ num, card }) => {
 	const evolveEn = card.evolveFrom?.en;
@@ -60,7 +94,7 @@ const cards = raw.map(({ num, card }) => {
 					hp: need(card.hp, `${num} HP`),
 					types: need(card.types, `${num} 속성`),
 					stage: need(STAGE[card.stage], `${num} 단계 ${card.stage}`),
-					evolvesFrom: evolveEn ? need(koByEn.get(evolveEn), `${num} 진화 전 ${evolveEn}`) : undefined,
+					evolvesFrom: evolveEn ? need(koreanNameOf(evolveEn), `${num} 진화 전 ${evolveEn}`) : undefined,
 					ex: card.suffix === 'EX' ? true : undefined,
 					abilities: card.abilities?.map((a: any) => ({
 						name: need(a.name.ko, `${num} 특성`),

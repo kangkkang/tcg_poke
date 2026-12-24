@@ -197,7 +197,7 @@ src/
 
 ### 4.2 부스터 선택 스테이지 & 4단계 개봉 모달 (`PackOpener.svelte` + `PackOpeningModal.svelte`)
 - **파우치 스냅 캐러셀 · 랜덤 추출 · 즉시 지급 시점 (`PackOpener.svelte`)**:
-  - 좌우 `‹`/`›` 버튼(`460px` 스무스 스크롤), 첫 슬롯에 **전체 랜덤 팩(`RANDOM_ALL_PACKS_IMAGE_URL`)** 배치 후 33종 파우치 나열. 랜덤 모드 개봉 시 **프로모(`P-A/B/C`)를 제외한 일반 세트 중 균등 랜덤 → 해당 세트 파우치 균등 랜덤**으로 선택하며, 멀티 파우치 세트의 각 파우치는 동일한 세트 카드 풀을 공유합니다.
+  - 좌우 `‹`/`›` 버튼(`460px` 스무스 스크롤), 파우치를 나열합니다. 전체 랜덤 팩은 제거했습니다. 파우치가 여러 종류인 내장 확장팩은 파우치마다 실제 수록 카드만 나옵니다(`filterCardsForBooster`).
   - 중앙 파우치 3D 틸트(`rx = -ny * 13deg`, `ry = nx * 15deg`). 일반 개봉 및 **갓팩 체험(`forceGod = true`) 모두 최소 1장의 팩 티켓이 필요하며, 버튼 클릭 즉시(모달 진입 전) 동일하게 티켓 1장을 차감**(`forceGod`는 추첨 결과만 변경)하고 10장 컬렉션 지급·EXP 정산을 완료합니다.
 - **개봉 모달 4단계 상태 머신 (`sealed → dealing → revealing → summary`)**:
   1. **`sealed` (상단 12% 지그재그 절취선 `computePackTearGeometry(seed, progress)`)**:
@@ -708,7 +708,6 @@ const LUXURY_CARD_BACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 </svg>`;
 
 export const OFFICIAL_CARD_BACK_URL = `data:image/svg+xml;utf8,${encodeURIComponent(LUXURY_CARD_BACK_SVG)}`;
-export const RANDOM_ALL_PACKS_IMAGE_URL = `${PACK_CDN_BASE}/assets/image/random-pack-256.a2ab006631.webp`;
 
 interface RawBoosterSpec {
 	id: string;
@@ -1293,6 +1292,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 >
 	{#if isFullArt}
 		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<div class="fullart-scrim" aria-hidden="true"></div>
 	{/if}
 	<div class="card-sheet">
 		<header class="card-header">
@@ -1325,7 +1325,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				{/if}
 			</div>
 			{#if cleanEffect}
-				<p class="effect-body">{cleanEffect}</p>
+				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
 					<img class="effect-crop-img" src={imgUrl} alt="" loading={eager ? 'eager' : 'lazy'} />
@@ -1417,19 +1417,22 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		pointer-events: none;
 		z-index: 0;
 	}
+	/* 풀아트: 원본 카드에 인쇄된 이름·기술 글자를 덮되 그림은 자연스럽게 이어지게 한다 */
+	.fullart-scrim {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 0;
+		background:
+			linear-gradient(180deg, rgba(10, 14, 26, 0.97) 0%, rgba(10, 14, 26, 0.96) 14%, transparent 20%),
+			linear-gradient(180deg, transparent 47%, rgba(10, 14, 26, 0.84) 56%, rgba(10, 14, 26, 0.97) 63%, rgba(10, 14, 26, 0.98) 100%);
+	}
 	.is-fullart .card-sheet {
 		position: relative;
 		z-index: 1;
 		background: transparent;
 		border-color: rgba(255, 255, 255, 0.4);
 		box-shadow: none;
-	}
-	.is-fullart .card-header {
-		background: rgba(10, 14, 26, 0.9);
-		backdrop-filter: blur(6px);
-		border-radius: calc(var(--u) * 1.6);
-		padding: calc(var(--u) * 1.1) calc(var(--u) * 1.5);
-		border: calc(var(--u) * 0.25) solid rgba(255, 255, 255, 0.24);
 	}
 	.is-fullart .card-title,
 	.is-fullart .sub-supertype {
@@ -1441,17 +1444,19 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		flex-shrink: 0;
 	}
 	.is-fullart .effect-sheet {
-		background: rgba(10, 14, 26, 0.92);
-		backdrop-filter: blur(7px);
-		border-radius: calc(var(--u) * 1.6);
-		padding: calc(var(--u) * 1.2) calc(var(--u) * 1.5) calc(var(--u) * 1);
-		border: calc(var(--u) * 0.25) solid rgba(255, 255, 255, 0.24);
+		background: transparent;
+		border-color: transparent;
+		box-shadow: none;
 	}
-	.is-fullart .effect-body,
-	.is-fullart .trigger-tag,
-	.is-fullart .rule-strip,
-	.is-fullart .card-foot {
+	.trap-face.is-fullart .effect-body,
+	.trap-face.is-fullart .trigger-tag,
+	.trap-face.is-fullart .rule-strip,
+	.trap-face.is-fullart .card-foot {
 		color: #f1f5f9;
+	}
+	.trap-face.is-fullart .rule-strip {
+		background: rgba(148, 163, 184, 0.16);
+		border-color: rgba(203, 213, 225, 0.34);
 	}
 	.card-header {
 		display: flex;
@@ -1647,6 +1652,13 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		line-clamp: 4;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	/* 웅, 키아웨처럼 효과 글이 긴 카드 */
+	.effect-body.long {
+		font-size: calc(var(--u) * 2.75);
+		line-height: 1.36;
+		-webkit-line-clamp: 8;
+		line-clamp: 8;
 	}
 	.effect-crop-box {
 		position: relative;
@@ -1908,6 +1920,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 >
 	{#if isFullArt}
 		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<div
+			class="fullart-scrim"
+			class:printed-ability={abilities[0]?.type === '특성'}
+			aria-hidden="true"
+		></div>
 	{/if}
 
 	<div class="card-sheet">
@@ -2184,6 +2201,32 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		z-index: 0;
 	}
 
+	/* 풀아트: 원본 카드에 인쇄된 이름·기술 글자를 덮되 그림은 자연스럽게 이어지게 한다 */
+	.fullart-scrim {
+		--scrim-from: 47%;
+		--scrim-mid: 56%;
+		--scrim-full: 62%;
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 0;
+		background:
+			linear-gradient(180deg, rgba(10, 14, 26, 0.98) 0%, rgba(10, 14, 26, 0.97) 9%, transparent 14.5%),
+			linear-gradient(
+				180deg,
+				transparent var(--scrim-from),
+				rgba(10, 14, 26, 0.88) var(--scrim-mid),
+				rgba(10, 14, 26, 0.985) var(--scrim-full)
+			);
+	}
+	/* 원본 카드에 특성이 인쇄된 카드는 글자가 더 위에서 시작한다 */
+	.fullart-scrim.printed-ability {
+		--scrim-from: 43%;
+		--scrim-mid: 51%;
+		--scrim-full: 54%;
+	}
+
+
 	.card-sheet {
 		position: relative;
 		z-index: 1;
@@ -2218,14 +2261,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		justify-content: space-between;
 		gap: calc(var(--u) * 1);
 		min-height: calc(var(--u) * 6.8);
-	}
-	.is-fullart .card-header {
-		background: rgba(10, 14, 26, 0.9);
-		backdrop-filter: blur(6px);
-		margin: calc(var(--u) * -1.1) calc(var(--u) * -1.4) 0;
-		padding: calc(var(--u) * 1.1) calc(var(--u) * 1.8);
-		border-radius: calc(var(--u) * 1.8);
-		border: calc(var(--u) * 0.28) solid rgba(255, 255, 255, 0.28);
 	}
 	.header-left {
 		display: flex;
@@ -2392,11 +2427,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		padding: calc(var(--u) * 0.3) calc(var(--u) * 0.3) calc(var(--u) * 0.9);
 	}
 	.is-fullart .moves-sheet {
-		background: rgba(10, 14, 26, 0.9);
-		backdrop-filter: blur(7px);
-		border-radius: calc(var(--u) * 1.8);
-		padding: calc(var(--u) * 1.3) calc(var(--u) * 1.6);
-		border: calc(var(--u) * 0.26) solid rgba(255, 255, 255, 0.24);
+		justify-content: flex-end;
+		padding: 0 calc(var(--u) * 0.8) calc(var(--u) * 1.2);
 	}
 
 	.trait-box {
@@ -2583,13 +2615,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		flex-direction: column;
 		gap: calc(var(--u) * 0.75);
 		margin-top: auto;
-	}
-	.is-fullart .bottom-zone {
-		background: rgba(10, 14, 26, 0.92);
-		backdrop-filter: blur(6px);
-		border-radius: calc(var(--u) * 1.5);
-		padding: calc(var(--u) * 0.9) calc(var(--u) * 1.3) calc(var(--u) * 0.7);
-		border: calc(var(--u) * 0.25) solid rgba(255, 255, 255, 0.22);
 	}
 	.stats-strip {
 		display: grid;
@@ -16159,20 +16184,12 @@ import type {
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
-import { getShowcaseSetCards, SHOWCASE_SET } from '#lib/domain/showcase-cards';
+import { EMBEDDED_SETS, loadEmbeddedSetCards } from '#lib/domain/embedded-sets';
 
 const TCG_DATA_CDN = 'https://cdn.jsdelivr.net/gh/PokemonTCG/pokemon-tcg-data@master';
 
-/** 인기 한국어 확장팩 추천 ID */
-export const FEATURED_KO_SET_IDS = [
-	'A1', // 최강의 유전자 (게임에 전체 내장)
-	'B1a', // 홍련 블레이즈 (메가리자몽Y ex)
-	'C1', // 듀얼 퓨전
-	'B4b', // 하이클래스팩 MEGA
-	'B4a', // 로켓단의 야망
-	'B2b', // 샤이닝 메가
-	'B1' // 메가라이징
-];
+/** 팩 화면 위쪽 바로가기에 보이는 확장팩 */
+export const FEATURED_KO_SET_IDS = EMBEDDED_SETS.map((s) => s.id);
 
 /** 글로벌 확장팩 추천 ID (전용 Poké-Holo 텍스처 수록) */
 export const FEATURED_GLOBAL_SET_IDS = [
@@ -16215,18 +16232,6 @@ const COMPANION_GALLERY_SETS: Record<string, string> = {
 	swsh45: 'swsh45sv'
 };
 
-/** 286장이 모두 게임에 들어 있는 확장팩. 카드 데이터는 처음 열 때 불러온다 */
-const GENETIC_APEX_SET: TcgSet = {
-	id: 'A1',
-	name: '최강의 유전자',
-	source: 'ko-pocket',
-	series: 'A 시리즈 (포켓 오리지널)',
-	printedTotal: 226,
-	total: 286,
-	releaseDate: '2024/10/30',
-	images: { symbol: '', logo: '' }
-};
-
 let cachedKoSets: TcgSet[] | null = null;
 let cachedGlobalSets: TcgSet[] | null = null;
 const cachedSetCards = new Map<string, TcgCard[]>();
@@ -16251,8 +16256,8 @@ export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 		if (!json.data?.length) throw new Error('empty');
 		cachedKoSets = json.data;
 	} catch {
-		// 카드 사이트에 연결되지 않으면 게임에 들어 있는 시연용 팩으로 진행
-		cachedKoSets = [GENETIC_APEX_SET, SHOWCASE_SET];
+		// 카드 사이트에 연결되지 않으면 게임에 들어 있는 확장팩으로 진행
+		cachedKoSets = EMBEDDED_SETS;
 	}
 	return cachedKoSets;
 }
@@ -16319,17 +16324,10 @@ export async function fetchSetCards(set: TcgSet): Promise<TcgCard[]> {
 	const existing = cachedSetCards.get(cacheKey);
 	if (existing) return existing;
 
-	if (set.id === GENETIC_APEX_SET.id) {
-		const { GENETIC_APEX_CARDS } = await import('#lib/domain/genetic-apex');
-		cachedSetCards.set(cacheKey, GENETIC_APEX_CARDS);
-		return GENETIC_APEX_CARDS;
-	}
-
-	// 팩 화면은 확장팩 정보를 복사해서 넘기므로 객체가 아닌 값으로 비교
-	if (set.id === SHOWCASE_SET.id && set.series === SHOWCASE_SET.series) {
-		const cards = getShowcaseSetCards();
-		cachedSetCards.set(cacheKey, cards);
-		return cards;
+	const embedded = await loadEmbeddedSetCards(set.id);
+	if (embedded) {
+		cachedSetCards.set(cacheKey, embedded);
+		return embedded;
 	}
 
 	if (set.source === 'ko-pocket') {

@@ -48,7 +48,6 @@ const LUXURY_CARD_BACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0
 </svg>`;
 
 export const OFFICIAL_CARD_BACK_URL = `data:image/svg+xml;utf8,${encodeURIComponent(LUXURY_CARD_BACK_SVG)}`;
-export const RANDOM_ALL_PACKS_IMAGE_URL = `${PACK_CDN_BASE}/assets/image/random-pack-256.a2ab006631.webp`;
 
 interface RawBoosterSpec {
 	id: string;
