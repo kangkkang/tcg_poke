@@ -70,6 +70,7 @@ const tidy = (t: string) =>
 		.replace(/(?:\{[A-Z]\}|\d+|[A-Za-z]+)([×+-]\s?\d+[^[\]\s]*)\[\/Ctrl:NoBreak\]/g, '$1')
 		.replace(/\{ex\}/g, 'ex')
 		.replace(/eul_reul/g, '을')
+		.replace(/i_(?=라면)/g, '이')
 		.replace(/Basic Pokémon(?=기본)/g, '');
 const text = (value: any) => {
 	const ko = value?.ko && tidy(value.ko)
