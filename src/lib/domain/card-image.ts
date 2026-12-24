@@ -5,6 +5,7 @@
  * 거기 없는 그림만 원래 사이트 주소로 돌아간다.
  * 다른 이미지 저장소를 쓸 때는 빌드할 때 VITE_CARD_IMAGE_BASE에 주소를 넣는다.
  *   {BASE}/ko/tcgp/A1/033/high.webp        한국어 카드
+ *   {BASE}/tcgdex/ko/tcgp/A2/001/high.webp 확장팩 카드 (TCGdex)
  *   {BASE}/global/swsh12pt5/153_hires.png  기본 에너지
  *   {BASE}/site/images/pack/...            팩 그림
  * 저장된 바인더에는 원래 주소가 들어 있으므로 저장할 때가 아니라 화면에 그릴 때 바꾼다.
@@ -17,12 +18,13 @@ const CARD_IMAGE_BASE = (String(import.meta.env.VITE_CARD_IMAGE_BASE ?? '').trim
 const SOURCES = [
 	{ origin: 'https://game.pokemontcgpocket.app/', folder: '' },
 	{ origin: 'https://images.pokemontcg.io/', folder: 'global/' },
+	{ origin: 'https://assets.tcgdex.net/', folder: 'tcgdex/' },
 	// 팩 그림
 	{ origin: 'https://pokemontcgpocket.app/', folder: 'site/' }
 ];
 
-/** 이 주소들에서 실패하면 빈 그림으로 바꾼다 (TCGdex는 사본 없이 바로 부름) */
-const EXTERNAL_ORIGINS = [...SOURCES.map((s) => s.origin), 'https://assets.tcgdex.net/'];
+/** 이 주소들에서도 실패하면 빈 그림으로 바꾼다 */
+const EXTERNAL_ORIGINS = SOURCES.map((s) => s.origin);
 
 /** 그림을 끝내 불러오지 못했을 때 깨진 아이콘 대신 보여줄 빈 그림 */
 export const MISSING_CARD_IMAGE = `data:image/svg+xml,${encodeURIComponent(

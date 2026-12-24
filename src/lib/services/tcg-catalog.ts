@@ -11,20 +11,12 @@ import type {
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
-import { getShowcaseSetCards, SHOWCASE_SET } from '#lib/domain/showcase-cards';
+import { EMBEDDED_SETS, loadEmbeddedSetCards } from '#lib/domain/embedded-sets';
 
 const TCG_DATA_CDN = 'https://cdn.jsdelivr.net/gh/PokemonTCG/pokemon-tcg-data@master';
 
-/** 인기 한국어 확장팩 추천 ID */
-export const FEATURED_KO_SET_IDS = [
-	'A1', // 최강의 유전자 (게임에 전체 내장)
-	'B1a', // 홍련 블레이즈 (메가리자몽Y ex)
-	'C1', // 듀얼 퓨전
-	'B4b', // 하이클래스팩 MEGA
-	'B4a', // 로켓단의 야망
-	'B2b', // 샤이닝 메가
-	'B1' // 메가라이징
-];
+/** 팩 화면 위쪽 바로가기에 보이는 확장팩 */
+export const FEATURED_KO_SET_IDS = EMBEDDED_SETS.map((s) => s.id);
 
 /** 글로벌 확장팩 추천 ID (전용 Poké-Holo 텍스처 수록) */
 export const FEATURED_GLOBAL_SET_IDS = [
@@ -67,18 +59,6 @@ const COMPANION_GALLERY_SETS: Record<string, string> = {
 	swsh45: 'swsh45sv'
 };
 
-/** 286장이 모두 게임에 들어 있는 확장팩. 카드 데이터는 처음 열 때 불러온다 */
-const GENETIC_APEX_SET: TcgSet = {
-	id: 'A1',
-	name: '최강의 유전자',
-	source: 'ko-pocket',
-	series: 'A 시리즈 (포켓 오리지널)',
-	printedTotal: 226,
-	total: 286,
-	releaseDate: '2024/10/30',
-	images: { symbol: '', logo: '' }
-};
-
 let cachedKoSets: TcgSet[] | null = null;
 let cachedGlobalSets: TcgSet[] | null = null;
 const cachedSetCards = new Map<string, TcgCard[]>();
@@ -103,8 +83,8 @@ export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 		if (!json.data?.length) throw new Error('empty');
 		cachedKoSets = json.data;
 	} catch {
-		// 카드 사이트에 연결되지 않으면 게임에 들어 있는 시연용 팩으로 진행
-		cachedKoSets = [GENETIC_APEX_SET, SHOWCASE_SET];
+		// 카드 사이트에 연결되지 않으면 게임에 들어 있는 확장팩으로 진행
+		cachedKoSets = EMBEDDED_SETS;
 	}
 	return cachedKoSets;
 }
@@ -171,17 +151,10 @@ export async function fetchSetCards(set: TcgSet): Promise<TcgCard[]> {
 	const existing = cachedSetCards.get(cacheKey);
 	if (existing) return existing;
 
-	if (set.id === GENETIC_APEX_SET.id) {
-		const { GENETIC_APEX_CARDS } = await import('#lib/domain/genetic-apex');
-		cachedSetCards.set(cacheKey, GENETIC_APEX_CARDS);
-		return GENETIC_APEX_CARDS;
-	}
-
-	// 팩 화면은 확장팩 정보를 복사해서 넘기므로 객체가 아닌 값으로 비교
-	if (set.id === SHOWCASE_SET.id && set.series === SHOWCASE_SET.series) {
-		const cards = getShowcaseSetCards();
-		cachedSetCards.set(cacheKey, cards);
-		return cards;
+	const embedded = await loadEmbeddedSetCards(set.id);
+	if (embedded) {
+		cachedSetCards.set(cacheKey, embedded);
+		return embedded;
 	}
 
 	if (set.source === 'ko-pocket') {

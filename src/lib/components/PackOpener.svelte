@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import OfflineSaveButton from './OfflineSaveButton.svelte';
 	import PackOpeningModal from './pack/PackOpeningModal.svelte';
 	import {
-		RANDOM_ALL_PACKS_IMAGE_URL,
 		buildBoosterCarouselEntries,
 		filterCardsForBooster,
 		getBoostersForSet
@@ -28,7 +28,7 @@
 	let currentPack = $state<OpenedPack | null>(null);
 	let activeModalPackImage = $state('');
 	let activeModalPackName = $state('');
-	let selectedBoosterId = $state<string>('ALL_RANDOM');
+	let selectedBoosterId = $state('');
 	let errorMsg = $state('');
 	let carouselEl = $state<HTMLDivElement | null>(null);
 	let hoverTilt = $state({ rx: 0, ry: 0 });
@@ -61,45 +61,19 @@
 
 	const allCarouselEntries = $derived(buildBoosterCarouselEntries(filteredSets));
 
-	// 초기 진입 시 선택된 세트에 맞춰 기본 부스터 파우치 동기화
-	$effect(() => {
-		if (selectedBoosterId === 'ALL_RANDOM') {
-			const initialBoosters = getBoostersForSet(selectedSet.id, selectedSet.name);
-			if (initialBoosters[0]) {
-				selectedBoosterId = initialBoosters[0].id;
-			}
-		}
-	});
-
 	const selectedSetBoosters = $derived(getBoostersForSet(selectedSet.id, selectedSet.name));
 
-	const activeBooster = $derived.by<BoosterPackVariant | null>(() => {
-		if (selectedBoosterId === 'RANDOM_PACK') return null;
-		const inSelected = selectedSetBoosters.find((b) => b.id === selectedBoosterId);
-		if (inSelected) return inSelected;
-		return selectedSetBoosters[0] ?? null;
+	const activeBooster = $derived.by<BoosterPackVariant>(() => {
+		return selectedSetBoosters.find((b) => b.id === selectedBoosterId) ?? selectedSetBoosters[0];
 	});
 
-	const displayPackImage = $derived(
-		selectedBoosterId === 'RANDOM_PACK'
-			? cardImageUrl(RANDOM_ALL_PACKS_IMAGE_URL)
-			: cardImageUrl(activeBooster?.packImage ?? RANDOM_ALL_PACKS_IMAGE_URL)
-	);
-
-	const displayPackTitle = $derived(
-		selectedBoosterId === 'RANDOM_PACK'
-			? '모든 한국 확장팩 랜덤 부스터'
-			: (activeBooster?.name ?? selectedSet.name)
-	);
+	const displayPackImage = $derived(cardImageUrl(activeBooster.packImage));
+	const displayPackTitle = $derived(activeBooster.name);
 
 	function selectSetAndBooster(set: TcgSet, booster?: BoosterPackVariant) {
 		onSelectSet(set);
 		const targetBooster = booster ?? getBoostersForSet(set.id, set.name)[0];
 		selectedBoosterId = targetBooster.id;
-	}
-
-	function selectRandomMode() {
-		selectedBoosterId = 'RANDOM_PACK';
 	}
 
 	function scrollCarousel(direction: -1 | 1) {
@@ -127,17 +101,8 @@
 		errorMsg = '';
 		loadingPack = true;
 		try {
-			let targetSet = selectedSet;
-			let targetBooster = activeBooster ?? getBoostersForSet(selectedSet.id, selectedSet.name)[0];
-
-			if (selectedBoosterId === 'RANDOM_PACK' && regionSets.length > 0) {
-				const mainPool = regionSets.filter((s) => !s.id.startsWith('P-'));
-				const pool = mainPool.length > 0 ? mainPool : regionSets;
-				targetSet = pool[Math.floor(Math.random() * pool.length)];
-				const bList = getBoostersForSet(targetSet.id, targetSet.name);
-				targetBooster = bList[Math.floor(Math.random() * bList.length)];
-			}
-
+			const targetSet = selectedSet;
+			const targetBooster = activeBooster;
 			const cards = filterCardsForBooster(await fetchSetCards(targetSet), targetBooster.id);
 			if (cards.length === 0) {
 				throw new Error('해당 확장팩의 카드 데이터를 불러올 수 없습니다.');
@@ -176,19 +141,11 @@
 
 		<div class="filter-toolbar">
 			<div class="featured-chips">
-				<button
-					type="button"
-					class="set-chip random-chip"
-					class:active={selectedBoosterId === 'RANDOM_PACK'}
-					onclick={selectRandomMode}
-				>
-					🎲 모든 팩 랜덤
-				</button>
 				{#each featuredSets as fset (fset.id)}
 					<button
 						type="button"
 						class="set-chip"
-						class:active={selectedBoosterId !== 'RANDOM_PACK' && selectedSet.id === fset.id}
+						class:active={selectedSet.id === fset.id}
 						onclick={() => selectSetAndBooster(fset)}
 					>
 						{fset.name}
@@ -199,7 +156,7 @@
 			<div class="search-wrap">
 				<input
 					type="search"
-					placeholder="부스터 팩 검색 (예: 홍련, 메가뮤츠, 리자몽, 피카츄, 루기아...)"
+					placeholder="부스터 팩 검색 (예: 리자몽, 뮤츠, 피카츄, 디아루가...)"
 					bind:value={setSearch}
 				/>
 			</div>
@@ -217,26 +174,8 @@
 			</button>
 
 			<div bind:this={carouselEl} class="booster-carousel">
-				<!-- 모든 팩 랜덤 엔트리 -->
-				<button
-					type="button"
-					class="booster-carousel-item"
-					class:selected={selectedBoosterId === 'RANDOM_PACK'}
-					onclick={selectRandomMode}
-				>
-					<div class="booster-thumb-frame">
-						<img
-							src={cardImageUrl(RANDOM_ALL_PACKS_IMAGE_URL)}
-							alt="모든 한국 팩 랜덤"
-							loading="lazy"
-							draggable="false"
-						/>
-					</div>
-					<span class="booster-item-label">모든 팩 랜덤</span>
-				</button>
-
 				{#each allCarouselEntries as entry (entry.booster.id)}
-					{@const isSelected = selectedBoosterId === entry.booster.id}
+					{@const isSelected = activeBooster.id === entry.booster.id}
 					<button
 						type="button"
 						class="booster-carousel-item"
@@ -273,14 +212,14 @@
 
 	<!-- 중앙 선택 부스터 파우치 실물 프리뷰 스테이지 -->
 	<div class="sealed-showcase-stage">
-		{#if selectedBoosterId !== 'RANDOM_PACK' && selectedSetBoosters.length > 1}
+		{#if selectedSetBoosters.length > 1}
 			<div class="multi-booster-Row">
 				<span class="multi-label">{selectedSet.name} 파우치 선택:</span>
 				{#each selectedSetBoosters as bVariant (bVariant.id)}
 					<button
 						type="button"
 						class="variant-pill"
-						class:active={activeBooster?.id === bVariant.id}
+						class:active={activeBooster.id === bVariant.id}
 						onclick={() => {
 							selectedBoosterId = bVariant.id;
 						}}
@@ -313,11 +252,7 @@
 
 		<div class="selected-pack-meta">
 			<h3>{displayPackTitle}</h3>
-			{#if selectedBoosterId === 'RANDOM_PACK'}
-				<p>한국 정식 출시 확장팩 중 무작위 부스터 팩 1종을 뽑아 개봉합니다.</p>
-			{:else}
-				<p>{selectedSet.series} · 수록 카드 {selectedSet.total}종 · 출시일 {selectedSet.releaseDate}</p>
-			{/if}
+			<p>{selectedSet.series} · 수록 카드 {selectedSet.total}종 · 출시일 {selectedSet.releaseDate}</p>
 		</div>
 
 		<div class="open-controls">
@@ -342,6 +277,8 @@
 			</button>
 		</div>
 	</div>
+
+	<OfflineSaveButton />
 
 	{#if currentPack}
 		<PackOpeningModal
@@ -424,10 +361,6 @@
 		font-weight: 700;
 		cursor: pointer;
 		transition: all 0.18s ease;
-	}
-	.set-chip.random-chip {
-		border-color: rgba(250, 204, 21, 0.45);
-		color: #fde68a;
 	}
 	.set-chip.active,
 	.set-chip:hover {
