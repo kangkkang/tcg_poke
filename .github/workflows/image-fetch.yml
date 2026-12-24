@@ -1,0 +1,28 @@
+name: TCGdex 카드 그림 받기
+# 한 번만 쓰는 작업. 이 브랜치에 푸시하면 그림을 받아 korean-sets 브랜치에 커밋한다.
+on:
+  push:
+    branches: [image-fetch-test]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: korean-sets
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node scripts/fetch-tcgdex-images.ts
+      - run: |
+          n=$(find static/card-images/tcgdex -name high.webp | wc -l)
+          echo "RESULT files=$n size=$(du -sh static/card-images/tcgdex | cut -f1)"
+          [ "$n" = 1025 ]
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add static/card-images/tcgdex
+          git commit -qm "한국어 확장팩 6개 카드 그림 1,025장 추가 (TCGdex)"
+          git push origin HEAD:korean-sets
