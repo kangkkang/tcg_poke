@@ -13,7 +13,7 @@
 		FEATURED_KO_SET_IDS,
 		fetchSetCards
 	} from '#lib/services/tcg-catalog';
-	import { collectionStore } from '#lib/services/collection-store.svelte';
+	import { collectionStore, PACK_TICKET_DUST_COST } from '#lib/services/collection-store.svelte';
 
 	interface Props {
 		sets: TcgSet[];
@@ -96,7 +96,7 @@
 	async function handleStartOpenPack(forceGod = false) {
 		if (loadingPack || locked) return;
 		if (collectionStore.packCredits < 1) {
-			errorMsg = '부스터 팩 티켓이 부족합니다! 상단 [+5 무료 충전] 버튼을 눌러주세요.';
+			errorMsg = '부스터 팩 티켓이 부족합니다! 더스트로 티켓을 사거나 상단 [+5 무료 충전] 버튼을 눌러주세요.';
 			return;
 		}
 		errorMsg = '';
@@ -121,6 +121,12 @@
 		} finally {
 			loadingPack = false;
 		}
+	}
+
+	const canBuyTicket = $derived(collectionStore.craftDust >= PACK_TICKET_DUST_COST);
+
+	function handleBuyTicket() {
+		if (!locked && collectionStore.buyPackTicket()) errorMsg = '';
 	}
 
 	function closeOpeningModal() {
@@ -277,6 +283,19 @@
 					: `⚡ 이 부스터 팩 뜯기 (보유 티켓: ${collectionStore.packCredits})`}
 			</button>
 			{#if !locked}
+				<button
+					type="button"
+					class="btn-buy-ticket"
+					disabled={!canBuyTicket}
+					onclick={handleBuyTicket}
+				>
+					✦ 더스트로 팩 티켓 구매 ({PACK_TICKET_DUST_COST}✦)
+					<small>
+						{canBuyTicket
+							? `보유 ${collectionStore.craftDust}✦`
+							: `${PACK_TICKET_DUST_COST - collectionStore.craftDust}✦ 부족`}
+					</small>
+				</button>
 				<button
 					type="button"
 					class="btn-god-pack"
@@ -714,6 +733,25 @@
 		box-shadow: 0 10px 25px rgba(239, 68, 68, 0.35);
 	}
 
+	.btn-buy-ticket {
+		padding: 0.85rem 1.3rem;
+		border-radius: 14px;
+		border: 1px solid rgba(167, 139, 250, 0.55);
+		background: rgba(49, 46, 129, 0.55);
+		color: #ddd6fe;
+		font-size: 0.88rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.btn-buy-ticket small {
+		margin-left: 0.35rem;
+		opacity: 0.8;
+	}
+	.btn-buy-ticket:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
 	.btn-god-pack {
 		padding: 0.85rem 1.3rem;
 		border-radius: 14px;
@@ -811,6 +849,7 @@
 			gap: 0.55rem;
 		}
 		.btn-primary-open,
+		.btn-buy-ticket,
 		.btn-god-pack {
 			width: 100%;
 			padding: 0.8rem 1rem;

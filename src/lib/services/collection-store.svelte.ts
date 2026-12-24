@@ -51,6 +51,9 @@ const DISENCHANT_VALUE_BY_TIER: Record<number, number> = {
 	6: 600
 };
 
+/** 팩 티켓 1장 값. 중복 카드 분해로 얻는 더스트보다 비싸게 잡아 티켓이 무한히 늘지 않게 한다 */
+export const PACK_TICKET_DUST_COST = 300;
+
 function createInitialDecks(): Deck60[] {
 	const now = new Date().toISOString();
 	return [
@@ -563,6 +566,15 @@ class CollectionStore {
 	claimFreePacks(amount = 5) {
 		this.packCredits += amount;
 		this.persist();
+	}
+
+	/** 더스트로 팩 티켓 1장을 산다. 더스트가 모자라면 false */
+	buyPackTicket(): boolean {
+		if (this.craftDust < PACK_TICKET_DUST_COST) return false;
+		this.craftDust -= PACK_TICKET_DUST_COST;
+		this.packCredits += 1;
+		this.persist();
+		return true;
 	}
 
 	consumePackAndRegister(pack: OpenedPack): boolean {
