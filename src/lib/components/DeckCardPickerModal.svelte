@@ -2,6 +2,7 @@
 	import HoloCard from './HoloCard.svelte';
 	import type { TcgCard } from '#lib/domain/types';
 	import { isBasicEnergyCard, isUltraAceTrapCard } from '#lib/domain/deck-validator';
+	import { estimateStandardCardCp } from '#lib/domain/tactical-catalog';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
 	interface Props {
@@ -97,6 +98,7 @@
 				<span class="slot-status" class:full={remainingSlots === 0}>
 					{validation.totalCards} / {validation.targetSize}장
 					{remainingSlots > 0 ? `(남은 자리 ${remainingSlots}장)` : '(20장 완성!)'}
+					· {validation.totalCp}/{validation.cpCap} CP
 				</span>
 				<button type="button" class="btn-done" onclick={onClose}>완료</button>
 			</div>
@@ -169,7 +171,7 @@
 						<div class="picker-cell-foot">
 							<div class="picker-meta">
 								<strong>{card.name}</strong>
-								<small>{basicEnergy ? '기본 에너지 (무제한)' : `보유 ×${count}`}</small>
+								<small>{basicEnergy ? '기본 에너지 (무제한)' : `보유 ×${count} · ${estimateStandardCardCp(card)} CP`}</small>
 							</div>
 							<div class="picker-steppers">
 								<button

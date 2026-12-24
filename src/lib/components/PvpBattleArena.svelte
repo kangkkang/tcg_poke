@@ -199,7 +199,7 @@
 			<div>
 				<span class="lg-title">{LEAGUE_CONFIGS.rookie20.title}</span>
 				<small>
-					20장 고정 규격 · 프라이즈 {LEAGUE_CONFIGS.rookie20.prizeCount}장 · 승리 +{LEAGUE_CONFIGS.rookie20.winExp} EXP
+					20장 고정 규격 · 프라이즈 {LEAGUE_CONFIGS.rookie20.prizeCount}장 · {mode === 'local-pvp' ? '2인 대전은 EXP 없음' : `승리 +${LEAGUE_CONFIGS.rookie20.winExp} EXP`}
 				</small>
 			</div>
 			<div class="deck-source-btns">

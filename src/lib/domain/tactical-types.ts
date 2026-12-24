@@ -21,6 +21,7 @@ export interface TacticalMonsterSlot {
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
 	thornsDamage: number; // 피격 시 공격자에게 되돌려줄 가시 반격 피해
+	evolvedFromCards: TacticalCard[]; // 진화로 덮인 카드. 후퇴하면 함께 손패로 돌아온다
 }
 
 export interface TacticalTrapSlot {
@@ -74,6 +75,8 @@ export interface TacticalPlayerState {
 	supporterUsedThisTurn: boolean;
 	fieldPlayedThisTurn: boolean;
 	attackedThisTurn: boolean;
+	retreatedThisTurn: boolean;
+	retreatedCardIds: string[]; // 이번 차례에 후퇴해 다시 소환할 수 없는 카드
 	turnDamageBoost: number;
 	fireDamageBoost: number;
 	lastEmote?: string;

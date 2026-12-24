@@ -8,6 +8,7 @@ import { canPayAttackCost, isBasicPokemon, type PlayerId } from './battle-engine
 import {
 	attachTacticalEnergy,
 	manualFlipMonster,
+	retreatTacticalMonster,
 	playTacticalFieldOrSupporter,
 	setTacticalTrap,
 	summonTacticalMonster
@@ -760,6 +761,8 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	nextSide.supporterUsedThisTurn = false;
 	nextSide.fieldPlayedThisTurn = false;
 	nextSide.attackedThisTurn = false;
+	nextSide.retreatedThisTurn = false;
+	nextSide.retreatedCardIds = [];
 
 	if (drawCards(nextSide, 1) === 0 && nextSide.deck.length === 0) {
 		match.winner = ending.id;
@@ -771,7 +774,21 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	pushTacticalLog(match, 'system', `── 턴 ${match.turnNumber}: ${nextSide.name}의 차례 ──`, 'rule');
 }
 
+/** 체력이 이 값 이하로 남으면 AI가 후퇴를 고려한다 */
+const AI_RETREAT_HP = 30;
+
+function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null): boolean {
+	if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep') return false;
+	return (m.card.attacks ?? []).some(
+		(atk, k) =>
+			!isAttackLockedByOverheat(m, k, parseTacticalDamage(atk.damage), match.turnNumber) &&
+			canPayAttackCost(m.attachedEnergies, atk.cost)
+	);
+}
+
 export interface TacticalAiMainStepResult {
+	/** 화면에 짧게 알려 줄 문장 */
+	notice?: string;
 	vfx?: {
 		kind:
 			| 'basic-summon'
@@ -812,10 +829,24 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
+	// 쓰러지기 직전이고 대신 공격할 포켓몬이 있으면 후퇴
+	let notice: string | undefined;
+	for (let i = 0; i < 3; i += 1) {
+		const m = ai.frontRow[i];
+		if (!m || (m.card.hp ?? 70) - m.damage > AI_RETREAT_HP || m.damage === 0) continue;
+		if (!ai.frontRow.some((other, idx) => idx !== i && canAttackNow(match, other))) continue;
+		if (retreatTacticalMonster(match, i) === null) {
+			notice = `상대가 '${m.card.name}'을(를) 후퇴시켰습니다.`;
+			break;
+		}
+	}
+
 	// 2. 아직 이번 턴 소환 안 했으면 기본/플립 포켓몬 소환
 	if (!ai.summonedThisTurn) {
 		const emptySlot = ai.frontRow.findIndex((s) => s === null);
-		const monCard = ai.hand.find((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		const monCard = ai.hand.find(
+			(c) => c.supertype === 'Pokémon' && !c.evolvesFrom && !ai.retreatedCardIds.includes(c.id)
+		);
 		if (emptySlot >= 0 && monCard) {
 			const asFaceDown = monCard.tactical.kind === 'flip-monster';
 			summonTacticalMonster(match, monCard.id, emptySlot, asFaceDown);
@@ -829,7 +860,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 					targetInstanceId: placed?.instanceId
 				};
 			}
-			if (match.pendingChain) return { vfx, pausedForChain: true };
+			if (match.pendingChain) return { vfx, notice, pausedForChain: true };
 		}
 	}
 
@@ -849,7 +880,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 				headline: `🪤 함정 [${trapCard.name}] 발동!`,
 				subline: trapCard.tactical.trapEffect ?? '프리체인 함정 발동'
 			};
-			if (match.winner) return { vfx };
+			if (match.winner) return { vfx, notice };
 		}
 	}
 
@@ -910,7 +941,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
-	return { vfx };
+	return { vfx, notice };
 }
 
 export function chooseTacticalAiAttack(match: TacticalMatchState): {

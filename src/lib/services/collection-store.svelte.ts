@@ -1,10 +1,12 @@
 import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
+	DECK_CP_CAP,
 	getDeckFormatSpec,
 	isBasicEnergyCard,
 	isUltraAceTrapCard,
 	validateDeckByFormat
 } from '#lib/domain/deck-validator';
+import { estimateStandardCardCp } from '#lib/domain/tactical-catalog';
 import { localizeTcgCard } from '#lib/domain/ko-translator';
 import {
 	computeLevelFromTotalExp,
@@ -38,6 +40,8 @@ interface PersistedState {
 	owned: Record<string, OwnedCardEntry>;
 	decks: Deck60[];
 	activeDeckId: string;
+	/** 스타터 덱을 지금 구성으로 맞춘 적이 있는지. 있으면 유저가 고친 덱을 그대로 둔다 */
+	starterDecksMigrated?: boolean;
 	progression?: TrainerProgressionState;
 }
 
@@ -143,7 +147,7 @@ class CollectionStore {
 			};
 			this.progression.level = computeLevelFromTotalExp(this.progression.exp).level;
 			this.seedBasicEnergies();
-			this.migrateStarterDecksToV2();
+			this.migrateStarterDecksToV2(!parsed.starterDecksMigrated);
 			if (!this.progression.starterChosen) {
 				this.showStarterModal = true;
 			}
@@ -153,7 +157,7 @@ class CollectionStore {
 		}
 	}
 
-	private migrateStarterDecksToV2() {
+	private migrateStarterDecksToV2(resetDecks: boolean) {
 		const packages = getStarterDeckPackages();
 		const now = new Date().toISOString();
 		if (this.totalPacksOpened === 0) {
@@ -184,7 +188,7 @@ class CollectionStore {
 					};
 				}
 			}
-			if (existingIdx >= 0) {
+			if (existingIdx >= 0 && resetDecks) {
 				this.decks[existingIdx] = {
 					...this.decks[existingIdx],
 					name: pkg.deckTitle,
@@ -215,6 +219,7 @@ class CollectionStore {
 			owned: this.owned,
 			decks: this.decks,
 			activeDeckId: this.activeDeckId,
+			starterDecksMigrated: true,
 			progression: this.progression
 		};
 		try {
@@ -625,6 +630,14 @@ class CollectionStore {
 					reason: `동일 이름 카드(${card.name})는 현재 덱 규격에서 최대 ${maxSameName}장까지만 가능합니다.`
 				};
 			}
+		}
+		const cardCp = estimateStandardCardCp(card);
+		const deckCp = this.activeDeckValidation.totalCp;
+		if (cardCp > 0 && deckCp + cardCp > DECK_CP_CAP) {
+			return {
+				ok: false,
+				reason: `덱 CP는 ${DECK_CP_CAP}까지입니다. 지금 ${deckCp} CP이고 이 카드는 ${cardCp} CP입니다.`
+			};
 		}
 		deck.cards[card.id] = currentQty + 1;
 		deck.updatedAt = new Date().toISOString();

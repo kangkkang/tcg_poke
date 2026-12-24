@@ -58,7 +58,8 @@ function createMonsterSlot(
 		overheatUntilTurn: 0,
 		tempAttackPenalty: 0,
 		tempShield: 0,
-		thornsDamage: 0
+		thornsDamage: 0,
+		evolvedFromCards: []
 	};
 }
 
@@ -118,6 +119,8 @@ function setupSide(
 		supporterUsedThisTurn: false,
 		fieldPlayedThisTurn: false,
 		attackedThisTurn: false,
+		retreatedThisTurn: false,
+		retreatedCardIds: [],
 		turnDamageBoost: 0,
 		fireDamageBoost: 0
 	};
@@ -230,6 +233,9 @@ export function summonTacticalMonster(
 	const card = me.hand[cardIdx];
 	if (card.supertype !== 'Pokémon' || card.evolvesFrom) {
 		return '기본 포켓몬만 출전 존에 바로 소환할 수 있습니다.';
+	}
+	if (me.retreatedCardIds.includes(card.id)) {
+		return '이번 차례에 후퇴한 포켓몬은 다시 소환할 수 없습니다.';
 	}
 
 	me.hand.splice(cardIdx, 1);
@@ -406,7 +412,7 @@ export function playTacticalFieldOrSupporter(
 
 		if (card.name === '몬스터볼') {
 			const basicIdx = me.deck.findIndex((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
-			if (basicIdx >= 0 && me.hand.length < 10) {
+			if (basicIdx >= 0) {
 				const [found] = me.deck.splice(basicIdx, 1);
 				me.hand.push(found);
 				match.lastBanner = `🔴 아이템 '몬스터볼' 발동! ('${found.name}' 서치)`;
@@ -500,11 +506,59 @@ export function evolveTacticalMonster(
 		return `'${evoCard.name}'은(는) '${evoCard.evolvesFrom}' 위에서만 진화할 수 있습니다.`;
 	}
 	me.hand.splice(idx, 1);
+	slot.evolvedFromCards.push(slot.card);
 	slot.card = evoCard;
 	slot.status = 'normal';
 	slot.evolvedThisTurn = true;
 	match.lastBanner = `✨ ${evoCard.name}(으)로 진화 완료!`;
 	pushTacticalLog(match, me.id, `✨ ${slotIndex + 1}번 존 '${evoCard.name}' 진화!`, 'trainer');
 	applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-evolve');
+	return null;
+}
+
+export function getRetreatCost(card: TacticalCard): number {
+	return card.convertedRetreatCost ?? card.retreatCost?.length ?? 1;
+}
+
+/** 후퇴할 수 없으면 이유를, 할 수 있으면 null을 돌려준다 */
+export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: number): string | null {
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const slot = me.frontRow[slotIndex];
+	if (!slot) return '후퇴할 포켓몬이 없습니다.';
+	if (me.retreatedThisTurn) return '후퇴는 한 턴에 1번만 가능합니다.';
+	if (me.attackedThisTurn) return '공격한 뒤에는 후퇴할 수 없습니다.';
+	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
+	if (slot.status === 'asleep') return '잠듦 상태라 후퇴할 수 없습니다.';
+	if (slot.status === 'paralyzed') return '마비 상태라 후퇴할 수 없습니다.';
+	if (slot.summonedTurn >= match.turnNumber) return '이번 턴에 소환한 포켓몬은 후퇴할 수 없습니다.';
+	if (!me.frontRow.some((m, idx) => m !== null && idx !== slotIndex)) {
+		return '출전 존에 다른 포켓몬이 있어야 후퇴할 수 있습니다.';
+	}
+	const cost = getRetreatCost(slot.card);
+	if (slot.attachedEnergies.length < cost) {
+		return `후퇴하려면 붙은 에너지가 ${cost}개 필요합니다. (현재 ${slot.attachedEnergies.length}개)`;
+	}
+	return null;
+}
+
+/** 대기 자리가 없는 규칙이라 후퇴한 포켓몬은 손패로 돌아온다. 붙은 에너지는 모두 버린다 */
+export function retreatTacticalMonster(match: TacticalMatchState, slotIndex: number): string | null {
+	const blocked = getRetreatBlockReason(match, slotIndex);
+	if (blocked) return blocked;
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const slot = me.frontRow[slotIndex]!;
+	const returned = [...slot.evolvedFromCards, slot.card];
+	me.frontRow[slotIndex] = null;
+	me.hand.push(...returned);
+	me.retreatedThisTurn = true;
+	me.retreatedCardIds = returned.map((c) => c.id);
+	match.lastBanner = `↩️ ${me.name}: '${slot.card.name}' 후퇴!`;
+	pushTacticalLog(
+		match,
+		me.id,
+		`↩️ '${slot.card.name}' 후퇴! 손패로 되돌리고 에너지 ${slot.attachedEnergies.length}개를 버렸습니다.`,
+		'rule'
+	);
 	return null;
 }

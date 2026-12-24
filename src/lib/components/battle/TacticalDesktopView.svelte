@@ -9,6 +9,7 @@
 		previewTacticalDamage
 	} from '#lib/domain/tactical-combat';
 	import { TACTICAL_ARCHETYPES } from '#lib/domain/tactical-decks';
+	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
 	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
@@ -42,6 +43,7 @@
 		onSelectArchetype,
 		onOpenCatalog,
 		onOpenDeck,
+		onOpenRetreat,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
@@ -71,6 +73,7 @@
 		onSelectArchetype: (id: TacticalArchetypeId) => void;
 		onOpenCatalog: () => void;
 		onOpenDeck: () => void;
+		onOpenRetreat: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (val: boolean) => void;
 		onPlayInstantCard: () => void;
@@ -375,7 +378,18 @@
 		<!-- 하단 부채꼴 호버 손패 -->
 		<div class="tac-hand-dock">
 			<div class="tac-hand-head">
-				<span>🃏 손패 {me.hand.length}/10</span>
+				<span>🃏 손패 {me.hand.length}장</span>
+				{#if isMyTurn && activeAttacker && !activeAttacker.faceDown}
+					<button
+						type="button"
+						class="tac-retreat-btn"
+						class:blocked={getRetreatBlockReason(match, selectedAttackerSlot) !== null}
+						disabled={Boolean(attackVfx)}
+						onclick={onOpenRetreat}
+					>
+						↩ 후퇴 (에너지 {getRetreatCost(activeAttacker.card)}) {activeAttacker.card.name.replace(/\s*\[FLIP\]$/, '')}
+					</button>
+				{/if}
 				<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
 			</div>
 			<div

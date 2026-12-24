@@ -3,6 +3,7 @@
 	import TrapCardArtwork from '../TrapCardArtwork.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
+	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
 	import type { TacticalMatchState } from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
@@ -34,6 +35,7 @@
 		selectedTargetSlot,
 		onOpenCatalog,
 		onOpenDeck,
+		onOpenRetreat,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
@@ -60,6 +62,7 @@
 		selectedTargetSlot: number;
 		onOpenCatalog: () => void;
 		onOpenDeck: () => void;
+		onOpenRetreat: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (val: boolean) => void;
 		onPlayInstantCard: () => void;
@@ -313,7 +316,18 @@
 		<!-- 인라인 하단 손패 트레이 (전장 존을 가리지 않아 카드 돌출 후 존 즉시 탭 가능) -->
 		<section class="tac-m-hand-dock">
 			<div class="tac-m-hand-head">
-				<span>🃏 손패 {me.hand.length}/10</span>
+				<span>🃏 손패 {me.hand.length}장</span>
+				{#if isMyTurn && activeAttacker && !activeAttacker.faceDown}
+					<button
+						type="button"
+						class="tac-retreat-btn"
+						class:blocked={getRetreatBlockReason(match, selectedAttackerSlot) !== null}
+						disabled={Boolean(attackVfx)}
+						onclick={onOpenRetreat}
+					>
+						↩ 후퇴 (에너지 {getRetreatCost(activeAttacker.card)}) {activeAttacker.card.name.replace(/\s*\[FLIP\]$/, '')}
+					</button>
+				{/if}
 				<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
 			</div>
 			<div class="tac-m-hand-scroll" class:has-picked={selectedHandCard !== null}>

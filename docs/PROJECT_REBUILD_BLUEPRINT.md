@@ -15,6 +15,7 @@
 > - 추천 덱(`KoreanMetaDecks`, `/api/ko/decks`)은 제거했습니다. 탭은 5개입니다.
 > - 카드 제작은 없습니다. 카드는 팩으로만 얻고, 더스트 300으로 팩 티켓 1장을 삽니다.
 > - 내장 확장팩은 6개이고 최강의 유전자(A1)만 열려 있습니다. 나머지는 추후 공개입니다. 모든 팩 랜덤과 파우치 선택 줄은 없습니다.
+> - 덱 CP는 45를 넘을 수 없습니다. 후퇴하면 포켓몬이 손패로 돌아오고 붙은 에너지를 모두 버립니다. 손패 상한은 없고, 2인 대전은 EXP를 주지 않습니다.
 > - 휴대폰의 카드 목록은 움직이지 않고, 눌러서 연 상세에서만 홀로그램을 만집니다.
 
 ---
@@ -4599,6 +4600,27 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		transform: scale(1);
 	}
 }
+
+.tac-retreat-btn {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-height: 36px;
+	padding: 0 0.8rem;
+	border-radius: 999px;
+	border: 1px solid rgba(56, 189, 248, 0.6);
+	background: rgba(56, 189, 248, 0.18);
+	color: #e0f2fe;
+	font-size: 0.76rem;
+	font-weight: 800;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.tac-retreat-btn.blocked {
+	border-color: rgba(148, 163, 184, 0.35);
+	background: rgba(148, 163, 184, 0.1);
+	color: #94a3b8;
+}
 ```
 
 #### C-2. `src/lib/components/battle/BattleVfxStage.svelte`
@@ -7296,6 +7318,8 @@ export interface DeckValidationResult {
 	targetSize: number;
 	maxCopiesPerName: number;
 	totalCards: number;
+	totalCp: number;
+	cpCap: number;
 	basicPokemonCount: number;
 	pokemonCount: number;
 	trainerCount: number;
@@ -9891,10 +9915,13 @@ export function wrapAsTacticalCard(card: TcgCard): TacticalCard {
 
 #### F-1. 덱 검증기 (`src/lib/domain/deck-validator.ts`)
 ```ts
+import { estimateStandardCardCp } from './tactical-catalog';
+import { TACTICAL_CP_CAPS } from './tactical-types';
 import type { Deck60, DeckFormat, DeckValidationResult, TcgCard } from './types';
 
 export const POCKET_DECK_SIZE = 20;
 export const POCKET_MAX_COPIES_PER_NAME = 2;
+export const DECK_CP_CAP = TACTICAL_CP_CAPS.rookie20.cpCap;
 
 export function getDeckFormatSpec(_format?: DeckFormat): {
 	targetSize: number;
@@ -9949,6 +9976,7 @@ export function validateDeckByFormat(
 	const { targetSize, maxCopiesPerName } = spec;
 
 	let totalCards = 0;
+	let totalCp = 0;
 	let basicPokemonCount = 0;
 	let pokemonCount = 0;
 	let trainerCount = 0;
@@ -9965,6 +9993,7 @@ export function validateDeckByFormat(
 		const card = cardLookup.get(cardId);
 		totalCards += qty;
 		if (!card) continue;
+		totalCp += estimateStandardCardCp(card) * qty;
 
 		const isBasicEnergy = isBasicEnergyCard(card);
 
@@ -10014,6 +10043,9 @@ export function validateDeckByFormat(
 			);
 		}
 	}
+	if (totalCp > DECK_CP_CAP) {
+		errors.push(`덱 CP는 ${DECK_CP_CAP}까지입니다 (현재 ${totalCp} CP).`);
+	}
 	if (radiantCount > 1) {
 		errors.push(`찬란한 포켓몬은 덱에 1장만 포함할 수 있습니다 (현재 ${radiantCount}장).`);
 	}
@@ -10032,6 +10064,8 @@ export function validateDeckByFormat(
 		targetSize,
 		maxCopiesPerName,
 		totalCards,
+		totalCp,
+		cpCap: DECK_CP_CAP,
 		basicPokemonCount,
 		pokemonCount,
 		trainerCount,
@@ -10109,6 +10143,7 @@ export interface TacticalMonsterSlot {
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
 	thornsDamage: number; // 피격 시 공격자에게 되돌려줄 가시 반격 피해
+	evolvedFromCards: TacticalCard[]; // 진화로 덮인 카드. 후퇴하면 함께 손패로 돌아온다
 }
 
 export interface TacticalTrapSlot {
@@ -10162,6 +10197,8 @@ export interface TacticalPlayerState {
 	supporterUsedThisTurn: boolean;
 	fieldPlayedThisTurn: boolean;
 	attackedThisTurn: boolean;
+	retreatedThisTurn: boolean;
+	retreatedCardIds: string[]; // 이번 차례에 후퇴해 다시 소환할 수 없는 카드
 	turnDamageBoost: number;
 	fireDamageBoost: number;
 	lastEmote?: string;
@@ -10276,7 +10313,8 @@ function createMonsterSlot(
 		overheatUntilTurn: 0,
 		tempAttackPenalty: 0,
 		tempShield: 0,
-		thornsDamage: 0
+		thornsDamage: 0,
+		evolvedFromCards: []
 	};
 }
 
@@ -10336,6 +10374,8 @@ function setupSide(
 		supporterUsedThisTurn: false,
 		fieldPlayedThisTurn: false,
 		attackedThisTurn: false,
+		retreatedThisTurn: false,
+		retreatedCardIds: [],
 		turnDamageBoost: 0,
 		fireDamageBoost: 0
 	};
@@ -10448,6 +10488,9 @@ export function summonTacticalMonster(
 	const card = me.hand[cardIdx];
 	if (card.supertype !== 'Pokémon' || card.evolvesFrom) {
 		return '기본 포켓몬만 출전 존에 바로 소환할 수 있습니다.';
+	}
+	if (me.retreatedCardIds.includes(card.id)) {
+		return '이번 차례에 후퇴한 포켓몬은 다시 소환할 수 없습니다.';
 	}
 
 	me.hand.splice(cardIdx, 1);
@@ -10624,7 +10667,7 @@ export function playTacticalFieldOrSupporter(
 
 		if (card.name === '몬스터볼') {
 			const basicIdx = me.deck.findIndex((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
-			if (basicIdx >= 0 && me.hand.length < 10) {
+			if (basicIdx >= 0) {
 				const [found] = me.deck.splice(basicIdx, 1);
 				me.hand.push(found);
 				match.lastBanner = `🔴 아이템 '몬스터볼' 발동! ('${found.name}' 서치)`;
@@ -10718,12 +10761,60 @@ export function evolveTacticalMonster(
 		return `'${evoCard.name}'은(는) '${evoCard.evolvesFrom}' 위에서만 진화할 수 있습니다.`;
 	}
 	me.hand.splice(idx, 1);
+	slot.evolvedFromCards.push(slot.card);
 	slot.card = evoCard;
 	slot.status = 'normal';
 	slot.evolvedThisTurn = true;
 	match.lastBanner = `✨ ${evoCard.name}(으)로 진화 완료!`;
 	pushTacticalLog(match, me.id, `✨ ${slotIndex + 1}번 존 '${evoCard.name}' 진화!`, 'trainer');
 	applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-evolve');
+	return null;
+}
+
+export function getRetreatCost(card: TacticalCard): number {
+	return card.convertedRetreatCost ?? card.retreatCost?.length ?? 1;
+}
+
+/** 후퇴할 수 없으면 이유를, 할 수 있으면 null을 돌려준다 */
+export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: number): string | null {
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const slot = me.frontRow[slotIndex];
+	if (!slot) return '후퇴할 포켓몬이 없습니다.';
+	if (me.retreatedThisTurn) return '후퇴는 한 턴에 1번만 가능합니다.';
+	if (me.attackedThisTurn) return '공격한 뒤에는 후퇴할 수 없습니다.';
+	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
+	if (slot.status === 'asleep') return '잠듦 상태라 후퇴할 수 없습니다.';
+	if (slot.status === 'paralyzed') return '마비 상태라 후퇴할 수 없습니다.';
+	if (slot.summonedTurn >= match.turnNumber) return '이번 턴에 소환한 포켓몬은 후퇴할 수 없습니다.';
+	if (!me.frontRow.some((m, idx) => m !== null && idx !== slotIndex)) {
+		return '출전 존에 다른 포켓몬이 있어야 후퇴할 수 있습니다.';
+	}
+	const cost = getRetreatCost(slot.card);
+	if (slot.attachedEnergies.length < cost) {
+		return `후퇴하려면 붙은 에너지가 ${cost}개 필요합니다. (현재 ${slot.attachedEnergies.length}개)`;
+	}
+	return null;
+}
+
+/** 대기 자리가 없는 규칙이라 후퇴한 포켓몬은 손패로 돌아온다. 붙은 에너지는 모두 버린다 */
+export function retreatTacticalMonster(match: TacticalMatchState, slotIndex: number): string | null {
+	const blocked = getRetreatBlockReason(match, slotIndex);
+	if (blocked) return blocked;
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const slot = me.frontRow[slotIndex]!;
+	const returned = [...slot.evolvedFromCards, slot.card];
+	me.frontRow[slotIndex] = null;
+	me.hand.push(...returned);
+	me.retreatedThisTurn = true;
+	me.retreatedCardIds = returned.map((c) => c.id);
+	match.lastBanner = `↩️ ${me.name}: '${slot.card.name}' 후퇴!`;
+	pushTacticalLog(
+		match,
+		me.id,
+		`↩️ '${slot.card.name}' 후퇴! 손패로 되돌리고 에너지 ${slot.attachedEnergies.length}개를 버렸습니다.`,
+		'rule'
+	);
 	return null;
 }
 ```
@@ -10740,6 +10831,7 @@ import { canPayAttackCost, isBasicPokemon, type PlayerId } from './battle-engine
 import {
 	attachTacticalEnergy,
 	manualFlipMonster,
+	retreatTacticalMonster,
 	playTacticalFieldOrSupporter,
 	setTacticalTrap,
 	summonTacticalMonster
@@ -11492,6 +11584,8 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	nextSide.supporterUsedThisTurn = false;
 	nextSide.fieldPlayedThisTurn = false;
 	nextSide.attackedThisTurn = false;
+	nextSide.retreatedThisTurn = false;
+	nextSide.retreatedCardIds = [];
 
 	if (drawCards(nextSide, 1) === 0 && nextSide.deck.length === 0) {
 		match.winner = ending.id;
@@ -11503,7 +11597,21 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	pushTacticalLog(match, 'system', `── 턴 ${match.turnNumber}: ${nextSide.name}의 차례 ──`, 'rule');
 }
 
+/** 체력이 이 값 이하로 남으면 AI가 후퇴를 고려한다 */
+const AI_RETREAT_HP = 30;
+
+function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null): boolean {
+	if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep') return false;
+	return (m.card.attacks ?? []).some(
+		(atk, k) =>
+			!isAttackLockedByOverheat(m, k, parseTacticalDamage(atk.damage), match.turnNumber) &&
+			canPayAttackCost(m.attachedEnergies, atk.cost)
+	);
+}
+
 export interface TacticalAiMainStepResult {
+	/** 화면에 짧게 알려 줄 문장 */
+	notice?: string;
 	vfx?: {
 		kind:
 			| 'basic-summon'
@@ -11544,10 +11652,24 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
+	// 쓰러지기 직전이고 대신 공격할 포켓몬이 있으면 후퇴
+	let notice: string | undefined;
+	for (let i = 0; i < 3; i += 1) {
+		const m = ai.frontRow[i];
+		if (!m || (m.card.hp ?? 70) - m.damage > AI_RETREAT_HP || m.damage === 0) continue;
+		if (!ai.frontRow.some((other, idx) => idx !== i && canAttackNow(match, other))) continue;
+		if (retreatTacticalMonster(match, i) === null) {
+			notice = `상대가 '${m.card.name}'을(를) 후퇴시켰습니다.`;
+			break;
+		}
+	}
+
 	// 2. 아직 이번 턴 소환 안 했으면 기본/플립 포켓몬 소환
 	if (!ai.summonedThisTurn) {
 		const emptySlot = ai.frontRow.findIndex((s) => s === null);
-		const monCard = ai.hand.find((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		const monCard = ai.hand.find(
+			(c) => c.supertype === 'Pokémon' && !c.evolvesFrom && !ai.retreatedCardIds.includes(c.id)
+		);
 		if (emptySlot >= 0 && monCard) {
 			const asFaceDown = monCard.tactical.kind === 'flip-monster';
 			summonTacticalMonster(match, monCard.id, emptySlot, asFaceDown);
@@ -11561,7 +11683,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 					targetInstanceId: placed?.instanceId
 				};
 			}
-			if (match.pendingChain) return { vfx, pausedForChain: true };
+			if (match.pendingChain) return { vfx, notice, pausedForChain: true };
 		}
 	}
 
@@ -11581,7 +11703,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 				headline: `🪤 함정 [${trapCard.name}] 발동!`,
 				subline: trapCard.tactical.trapEffect ?? '프리체인 함정 발동'
 			};
-			if (match.winner) return { vfx };
+			if (match.winner) return { vfx, notice };
 		}
 	}
 
@@ -11642,7 +11764,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
-	return { vfx };
+	return { vfx, notice };
 }
 
 export function chooseTacticalAiAttack(match: TacticalMatchState): {
@@ -13638,11 +13760,13 @@ export function localizeTcgCard(card: TcgCard): TcgCard {
 ```ts
 import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
+	DECK_CP_CAP,
 	getDeckFormatSpec,
 	isBasicEnergyCard,
 	isUltraAceTrapCard,
 	validateDeckByFormat
 } from '#lib/domain/deck-validator';
+import { estimateStandardCardCp } from '#lib/domain/tactical-catalog';
 import { localizeTcgCard } from '#lib/domain/ko-translator';
 import {
 	computeLevelFromTotalExp,
@@ -13676,6 +13800,8 @@ interface PersistedState {
 	owned: Record<string, OwnedCardEntry>;
 	decks: Deck60[];
 	activeDeckId: string;
+	/** 스타터 덱을 지금 구성으로 맞춘 적이 있는지. 있으면 유저가 고친 덱을 그대로 둔다 */
+	starterDecksMigrated?: boolean;
 	progression?: TrainerProgressionState;
 }
 
@@ -13781,7 +13907,7 @@ class CollectionStore {
 			};
 			this.progression.level = computeLevelFromTotalExp(this.progression.exp).level;
 			this.seedBasicEnergies();
-			this.migrateStarterDecksToV2();
+			this.migrateStarterDecksToV2(!parsed.starterDecksMigrated);
 			if (!this.progression.starterChosen) {
 				this.showStarterModal = true;
 			}
@@ -13791,7 +13917,7 @@ class CollectionStore {
 		}
 	}
 
-	private migrateStarterDecksToV2() {
+	private migrateStarterDecksToV2(resetDecks: boolean) {
 		const packages = getStarterDeckPackages();
 		const now = new Date().toISOString();
 		if (this.totalPacksOpened === 0) {
@@ -13822,7 +13948,7 @@ class CollectionStore {
 					};
 				}
 			}
-			if (existingIdx >= 0) {
+			if (existingIdx >= 0 && resetDecks) {
 				this.decks[existingIdx] = {
 					...this.decks[existingIdx],
 					name: pkg.deckTitle,
@@ -13853,6 +13979,7 @@ class CollectionStore {
 			owned: this.owned,
 			decks: this.decks,
 			activeDeckId: this.activeDeckId,
+			starterDecksMigrated: true,
 			progression: this.progression
 		};
 		try {
@@ -14263,6 +14390,14 @@ class CollectionStore {
 					reason: `동일 이름 카드(${card.name})는 현재 덱 규격에서 최대 ${maxSameName}장까지만 가능합니다.`
 				};
 			}
+		}
+		const cardCp = estimateStandardCardCp(card);
+		const deckCp = this.activeDeckValidation.totalCp;
+		if (cardCp > 0 && deckCp + cardCp > DECK_CP_CAP) {
+			return {
+				ok: false,
+				reason: `덱 CP는 ${DECK_CP_CAP}까지입니다. 지금 ${deckCp} CP이고 이 카드는 ${cardCp} CP입니다.`
+			};
 		}
 		deck.cards[card.id] = currentQty + 1;
 		deck.updatedAt = new Date().toISOString();
@@ -14855,6 +14990,7 @@ export async function getKoreanCardFullDetail(cardId: string): Promise<TcgCard |
 	import HoloCard from './HoloCard.svelte';
 	import type { TcgCard } from '#lib/domain/types';
 	import { isBasicEnergyCard, isUltraAceTrapCard } from '#lib/domain/deck-validator';
+	import { estimateStandardCardCp } from '#lib/domain/tactical-catalog';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
 	interface Props {
@@ -14950,6 +15086,7 @@ export async function getKoreanCardFullDetail(cardId: string): Promise<TcgCard |
 				<span class="slot-status" class:full={remainingSlots === 0}>
 					{validation.totalCards} / {validation.targetSize}장
 					{remainingSlots > 0 ? `(남은 자리 ${remainingSlots}장)` : '(20장 완성!)'}
+					· {validation.totalCp}/{validation.cpCap} CP
 				</span>
 				<button type="button" class="btn-done" onclick={onClose}>완료</button>
 			</div>
@@ -15022,7 +15159,7 @@ export async function getKoreanCardFullDetail(cardId: string): Promise<TcgCard |
 						<div class="picker-cell-foot">
 							<div class="picker-meta">
 								<strong>{card.name}</strong>
-								<small>{basicEnergy ? '기본 에너지 (무제한)' : `보유 ×${count}`}</small>
+								<small>{basicEnergy ? '기본 에너지 (무제한)' : `보유 ×${count} · ${estimateStandardCardCp(card)} CP`}</small>
 							</div>
 							<div class="picker-steppers">
 								<button

@@ -6,8 +6,11 @@
 		attachTacticalEnergy,
 		createTacticalMatch,
 		evolveTacticalMonster,
+		getRetreatBlockReason,
+		getRetreatCost,
 		manualFlipMonster,
 		playTacticalFieldOrSupporter,
+		retreatTacticalMonster,
 		setTacticalTrap,
 		summonTacticalMonster
 	} from '#lib/domain/tactical-battle-engine';
@@ -28,6 +31,7 @@
 	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
 	import type { BattleLeagueId, TcgCard } from '#lib/domain/types';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
+	import RetreatSheet from './RetreatSheet.svelte';
 	import AttackPicker from './AttackPicker.svelte';
 	import type { AttackOption } from './battle-helpers';
 	import TacticalCatalogModal from './TacticalCatalogModal.svelte';
@@ -110,6 +114,7 @@
 	let selectedTargetSlot = $state(0);
 	let showCatalog = $state(false);
 	let attackPickerOpen = $state(false);
+	let retreatOpen = $state(false);
 	let passShield = $state(false);
 	let rewardedRoomId = $state<string | null>(null);
 	let noticeToast = $state<{ id: number; text: string } | null>(null);
@@ -166,6 +171,7 @@
 		selectedTargetSlot = 0;
 		passShield = false;
 		attackPickerOpen = false;
+		retreatOpen = false;
 		localCardVfx = null;
 		localAttackVfx = null;
 		aiRunning = false;
@@ -195,7 +201,8 @@
 	$effect(() => {
 		if (match.winner && rewardedRoomId !== match.roomId) {
 			rewardedRoomId = match.roomId;
-			onCompleteMatchReward?.(match.winner === 'p1');
+			// 한 기기 2인 대전은 혼자 반복할 수 있어 보상을 주지 않는다
+			if (match.mode === 'online-sim') onCompleteMatchReward?.(match.winner === 'p1');
 		}
 	});
 
@@ -358,6 +365,7 @@
 				return;
 			}
 			const step = runTacticalAiMainStep(match);
+			if (step.notice) showError(step.notice);
 			if (step.vfx) {
 				emitCardVfx(
 					step.vfx.kind,
@@ -619,6 +627,22 @@
 		attackPickerOpen = true;
 	}
 
+	function handleOpenRetreat() {
+		if (!canOpenAttackPicker || resolvingAttack) return;
+		const blocked = getRetreatBlockReason(match, selectedAttackerSlot);
+		if (blocked) return showError(blocked);
+		selectedHandCardId = null;
+		retreatOpen = true;
+	}
+
+	function handleRetreat() {
+		retreatOpen = false;
+		if (!canOpenAttackPicker || resolvingAttack) return;
+		const name = pickerAttacker?.card.name ?? '';
+		const err = retreatTacticalMonster(match, selectedAttackerSlot);
+		showError(err ?? `'${cleanMonName(name)}' 후퇴! 손패로 돌아왔습니다.`);
+	}
+
 	function handleClickOppFrontSlot(slotIdx: number) {
 		const opp = getTacticalPlayer(match, viewerId === 'p1' ? 'p2' : 'p1');
 		if (!opp.frontRow[slotIdx]) return;
@@ -795,6 +819,7 @@
 		onSelectArchetype={(id) => restartMatch(id)}
 		onOpenCatalog={() => (showCatalog = true)}
 		onOpenDeck={() => (showDeck = true)}
+		onOpenRetreat={handleOpenRetreat}
 		onPickHandCard={handlePickHandCard}
 		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
 		onPlayInstantCard={handlePlayInstant}
@@ -825,6 +850,7 @@
 		{selectedTargetSlot}
 		onOpenCatalog={() => (showCatalog = true)}
 		onOpenDeck={() => (showDeck = true)}
+		onOpenRetreat={handleOpenRetreat}
 		onPickHandCard={handlePickHandCard}
 		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
 		onPlayInstantCard={handlePlayInstant}
@@ -846,6 +872,16 @@
 		options={attackOptions}
 		onpick={handleAttack}
 		onclose={() => (attackPickerOpen = false)}
+	/>
+{/if}
+
+{#if retreatOpen && canOpenAttackPicker && pickerAttacker}
+	<RetreatSheet
+		name={cleanMonName(pickerAttacker.card.name)}
+		cost={getRetreatCost(pickerAttacker.card)}
+		attached={pickerAttacker.attachedEnergies.length}
+		onconfirm={handleRetreat}
+		onclose={() => (retreatOpen = false)}
 	/>
 {/if}
 

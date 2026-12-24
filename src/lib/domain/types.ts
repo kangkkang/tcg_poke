@@ -183,6 +183,8 @@ export interface DeckValidationResult {
 	targetSize: number;
 	maxCopiesPerName: number;
 	totalCards: number;
+	totalCp: number;
+	cpCap: number;
 	basicPokemonCount: number;
 	pokemonCount: number;
 	trainerCount: number;
