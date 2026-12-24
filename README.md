@@ -17,6 +17,8 @@ npm run build
 
 지금은 외부 카드 사이트의 주소를 그대로 불러옵니다. 우리 저장소로 옮길 때는 빌드할 때 `VITE_CARD_IMAGE_BASE`에 저장소 주소를 넣습니다. 폴더 구조는 `ko/tcgp/A1/033/high.webp`(카드), `global/swsh12pt5/153_hires.png`(에너지)입니다. 저장소에 없는 그림은 기존 주소에서 불러옵니다. 코드는 `src/lib/domain/card-image.ts`에 있습니다.
 
+이미지 사본은 [tcg-poke-storage](https://github.com/kangkkang/tcg-poke-storage) 레포에 있습니다. `scripts/mirror-card-images.ts`가 받는 스크립트이고, 고친 뒤에는 저장소 레포의 `tools/mirror-card-images.mjs`로 다시 묶습니다.
+
 ## 문서
 
 - `docs/PROJECT_REBUILD_BLUEPRINT.md`: 전체 설계 명세. 본문과 코드가 다르면 코드가 기준입니다.
