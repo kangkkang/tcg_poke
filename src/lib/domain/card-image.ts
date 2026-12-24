@@ -21,6 +21,9 @@ const SOURCES = [
 	{ origin: 'https://pokemontcgpocket.app/', folder: 'site/' }
 ];
 
+/** 이 주소들에서 실패하면 빈 그림으로 바꾼다 (TCGdex는 사본 없이 바로 부름) */
+const EXTERNAL_ORIGINS = [...SOURCES.map((s) => s.origin), 'https://assets.tcgdex.net/'];
+
 /** 그림을 끝내 불러오지 못했을 때 깨진 아이콘 대신 보여줄 빈 그림 */
 export const MISSING_CARD_IMAGE = `data:image/svg+xml,${encodeURIComponent(
 	'<svg xmlns="http://www.w3.org/2000/svg" width="367" height="512"><rect width="367" height="512" fill="#1e293b"/><circle cx="183" cy="160" r="60" fill="none" stroke="#64748b" stroke-width="8"/></svg>'
@@ -57,5 +60,5 @@ export function handleCardImageError(event: Event): void {
 	if (!(img instanceof HTMLImageElement) || !img.src || img.src.startsWith('data:')) return;
 	const original = originalCardImageUrl(img.src, CARD_IMAGE_BASE, location.href);
 	if (original) img.src = original;
-	else if (SOURCES.some((s) => img.src.startsWith(s.origin))) img.src = MISSING_CARD_IMAGE;
+	else if (EXTERNAL_ORIGINS.some((origin) => img.src.startsWith(origin))) img.src = MISSING_CARD_IMAGE;
 }

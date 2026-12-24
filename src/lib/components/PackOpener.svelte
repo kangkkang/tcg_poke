@@ -4,6 +4,7 @@
 	import {
 		RANDOM_ALL_PACKS_IMAGE_URL,
 		buildBoosterCarouselEntries,
+		filterCardsForBooster,
 		getBoostersForSet
 	} from '#lib/domain/booster-pack-catalog';
 	import { generateBoosterPack } from '#lib/domain/pack-engine';
@@ -137,7 +138,7 @@
 				targetBooster = bList[Math.floor(Math.random() * bList.length)];
 			}
 
-			const cards = await fetchSetCards(targetSet);
+			const cards = filterCardsForBooster(await fetchSetCards(targetSet), targetBooster.id);
 			if (cards.length === 0) {
 				throw new Error('해당 확장팩의 카드 데이터를 불러올 수 없습니다.');
 			}
