@@ -1,0 +1,200 @@
+/* Shared Elemental Attack & Hit Physical Card Motions (PC + Mobile) */
+
+.arena-impact-shake {
+	animation: arenaCameraShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+/* Attacker Card Physical Motions (Direction controlled via --atk-dir: -1 for bottom->top, 1 for top->bottom) */
+.atk-actor.motion-flame-charge {
+	z-index: 18;
+	filter: drop-shadow(0 0 26px rgba(249, 115, 22, 0.95));
+	animation: motionFlameCharge 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atk-actor.motion-volt-dash {
+	z-index: 18;
+	filter: drop-shadow(0 0 26px rgba(250, 204, 21, 0.95));
+	animation: motionVoltDash 0.62s steps(6, end);
+}
+
+.atk-actor.motion-psy-warp {
+	z-index: 18;
+	filter: drop-shadow(0 0 30px rgba(192, 132, 252, 0.95)) hue-rotate(12deg);
+	animation: motionPsyWarp 0.72s ease-in-out;
+}
+
+.atk-actor.motion-aqua-surge {
+	z-index: 18;
+	filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.95));
+	animation: motionAquaSurge 0.68s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.atk-actor.motion-blade-spin {
+	z-index: 18;
+	filter: drop-shadow(0 0 26px rgba(74, 222, 128, 0.92));
+	animation: motionBladeSpin 0.65s cubic-bezier(0.18, 1.15, 0.35, 1);
+}
+
+.atk-actor.motion-heavy-slam {
+	z-index: 18;
+	filter: drop-shadow(0 0 28px rgba(251, 146, 60, 0.95));
+	animation: motionHeavySlam 0.7s cubic-bezier(0.2, 1.3, 0.36, 1);
+}
+
+/* Defender Hit Recoil + Elemental Flash */
+.def-victim-impact {
+	filter: brightness(1.6) saturate(1.4) drop-shadow(0 0 28px var(--hit-glow, #ef4444));
+	animation: defenderHitRecoil 0.52s ease-out;
+}
+
+/* Newly Summoned / Evolved / Charged Pokemon Aura Pulse */
+.mon-aura-highlight {
+	box-shadow: 0 0 0 3px var(--buff-color, #facc15), 0 0 28px var(--buff-color, #facc15) !important;
+	animation: buffPulse 0.95s ease-out;
+}
+
+@keyframes arenaCameraShake {
+	0%,
+	100% {
+		transform: translate3d(0, 0, 0);
+	}
+	15% {
+		transform: translate3d(-7px, 5px, 0);
+	}
+	30% {
+		transform: translate3d(8px, -6px, 0);
+	}
+	45% {
+		transform: translate3d(-6px, -4px, 0);
+	}
+	65% {
+		transform: translate3d(5px, 4px, 0);
+	}
+	82% {
+		transform: translate3d(-3px, 2px, 0);
+	}
+}
+
+@keyframes motionFlameCharge {
+	0% {
+		transform: translateY(0) scale(1);
+	}
+	24% {
+		transform: translateY(calc(var(--atk-dir, -1) * -18px)) scale(0.92) rotate(-4deg);
+	}
+	55% {
+		transform: translateY(calc(var(--atk-dir, -1) * 62px)) scale(1.16) rotate(4deg);
+	}
+	100% {
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes motionVoltDash {
+	0% {
+		transform: translate(0, 0);
+	}
+	20% {
+		transform: translate(-22px, calc(var(--atk-dir, -1) * 18px)) skewX(-8deg);
+	}
+	40% {
+		transform: translate(24px, calc(var(--atk-dir, -1) * 42px)) skewX(8deg);
+	}
+	65% {
+		transform: translate(0, calc(var(--atk-dir, -1) * 68px)) scale(1.14);
+	}
+	100% {
+		transform: translate(0, 0);
+	}
+}
+
+@keyframes motionPsyWarp {
+	0% {
+		transform: scale(1) translateY(0);
+	}
+	35% {
+		transform: scale(1.16) translateY(calc(var(--atk-dir, -1) * 24px)) rotate(-3deg);
+	}
+	65% {
+		transform: scale(1.2) translateY(calc(var(--atk-dir, -1) * 32px)) rotate(3deg);
+	}
+	100% {
+		transform: scale(1) translateY(0);
+	}
+}
+
+@keyframes motionAquaSurge {
+	0% {
+		transform: translate(0, 0) rotate(0deg);
+	}
+	30% {
+		transform: translate(16px, calc(var(--atk-dir, -1) * 22px)) rotate(6deg);
+	}
+	60% {
+		transform: translate(-8px, calc(var(--atk-dir, -1) * 58px)) scale(1.12) rotate(-5deg);
+	}
+	100% {
+		transform: translate(0, 0) rotate(0deg);
+	}
+}
+
+@keyframes motionBladeSpin {
+	0% {
+		transform: rotate(0deg) scale(1);
+	}
+	30% {
+		transform: translateY(calc(var(--atk-dir, -1) * 20px)) rotate(-16deg) scale(1.06);
+	}
+	60% {
+		transform: translateY(calc(var(--atk-dir, -1) * 60px)) rotate(18deg) scale(1.15);
+	}
+	100% {
+		transform: rotate(0deg) scale(1);
+	}
+}
+
+@keyframes motionHeavySlam {
+	0% {
+		transform: translateY(0) scale(1);
+	}
+	35% {
+		transform: translateY(-34px) scale(1.22);
+	}
+	62% {
+		transform: translateY(calc(var(--atk-dir, -1) * 66px)) scale(1.14);
+	}
+	100% {
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes defenderHitRecoil {
+	0%,
+	100% {
+		transform: translate(0, 0) rotate(0deg);
+	}
+	18% {
+		transform: translate(-12px, -6px) rotate(-6deg) scale(0.94);
+	}
+	36% {
+		transform: translate(13px, 6px) rotate(6deg) scale(0.95);
+	}
+	56% {
+		transform: translate(-9px, 3px) rotate(-4deg);
+	}
+	78% {
+		transform: translate(7px, -2px) rotate(3deg);
+	}
+}
+
+@keyframes buffPulse {
+	0% {
+		transform: scale(0.92);
+	}
+	50% {
+		transform: scale(1.06);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
