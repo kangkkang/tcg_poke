@@ -1920,7 +1920,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 >
 	{#if isFullArt}
 		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
-		<div class="fullart-scrim" aria-hidden="true"></div>
+		<div
+			class="fullart-scrim"
+			class:printed-ability={abilities[0]?.type === '특성'}
+			aria-hidden="true"
+		></div>
 	{/if}
 
 	<div class="card-sheet">
@@ -2199,14 +2203,29 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 	/* 풀아트: 원본 카드에 인쇄된 이름·기술 글자를 덮되 그림은 자연스럽게 이어지게 한다 */
 	.fullart-scrim {
+		--scrim-from: 47%;
+		--scrim-mid: 56%;
+		--scrim-full: 62%;
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
 		z-index: 0;
 		background:
-			linear-gradient(180deg, rgba(10, 14, 26, 0.97) 0%, rgba(10, 14, 26, 0.96) 9%, transparent 14.5%),
-			linear-gradient(180deg, transparent 47%, rgba(10, 14, 26, 0.84) 56%, rgba(10, 14, 26, 0.97) 63%, rgba(10, 14, 26, 0.98) 100%);
+			linear-gradient(180deg, rgba(10, 14, 26, 0.98) 0%, rgba(10, 14, 26, 0.97) 9%, transparent 14.5%),
+			linear-gradient(
+				180deg,
+				transparent var(--scrim-from),
+				rgba(10, 14, 26, 0.88) var(--scrim-mid),
+				rgba(10, 14, 26, 0.985) var(--scrim-full)
+			);
 	}
+	/* 원본 카드에 특성이 인쇄된 카드는 글자가 더 위에서 시작한다 */
+	.fullart-scrim.printed-ability {
+		--scrim-from: 43%;
+		--scrim-mid: 51%;
+		--scrim-full: 54%;
+	}
+
 
 	.card-sheet {
 		position: relative;
