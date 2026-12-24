@@ -76,24 +76,24 @@ export const TACTICAL_ARCHETYPES: TacticalArchetypeMeta[] = [
 	},
 	{
 		id: 'psychic-flip',
-		name: '🔮 초능력 매복 & 성스러운 거울',
+		name: '🔮 초능력 매복 & 킹실드',
 		badge: '심리전·컨트롤',
-		summary: '고오스·윤겔라·메타몽 뒷면 플립과 울트라 함정 [성스러운 거울의 방어막]으로 역전하는 덱',
-		aceTrapName: '👑 성스러운 거울의 방어막'
+		summary: '고오스·윤겔라·메타몽 뒷면 플립과 울트라 함정 [킹실드]로 역전하는 덱',
+		aceTrapName: '👑 킹실드'
 	},
 	{
 		id: 'fire-blitz',
-		name: '🔥 화산 블리츠 & 태풍 폭풍',
+		name: '🔥 화산 블리츠 & 에어로블라스트',
 		badge: '속공·함정철거',
-		summary: '마그마 화산 필드 버프와 [태풍의 깃털 폭풍]으로 상대 후열 함정을 싹 쓸어버리는 돌파 덱',
-		aceTrapName: '👑 태풍의 깃털 폭풍'
+		summary: '홍련섬 체육관 버프와 [에어로블라스트]로 상대 후열 함정을 싹 쓸어버리는 돌파 덱',
+		aceTrapName: '👑 에어로블라스트'
 	},
 	{
 		id: 'lightning-sweep',
-		name: '⚡ 썬더 스윕 & 천벌 낙뢰',
+		name: '⚡ 썬더 스윕 & 심판의뭉치',
 		badge: '광역·즉사제압',
-		summary: '찌리리공·붐볼 감전 플립과 프리체인 울트라 함정 [심판의 천벌 낙뢰]로 에이스를 저격하는 덱',
-		aceTrapName: '👑 심판의 천벌 낙뢰'
+		summary: '찌리리공·붐볼 감전 플립과 프리체인 울트라 함정 [심판의뭉치]로 에이스를 저격하는 덱',
+		aceTrapName: '👑 심판의뭉치'
 	}
 ];
 

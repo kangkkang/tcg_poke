@@ -73,7 +73,7 @@ export function resolveTrapSlot(
 			if (altIdx >= 0 && owner.frontRow[altIdx]) {
 				outcome.redirectedTargetSlot = altIdx;
 				owner.frontRow[altIdx]!.tempShield += 20;
-				effectLog = `연막 교대! 타겟을 ${altIdx + 1}번 존으로 변경하고 피해 -20 경감!`;
+				effectLog = `순간이동! 타겟을 ${altIdx + 1}번 존으로 변경하고 피해 -20 경감!`;
 			} else if (owner.frontRow[curIdx]) {
 				owner.frontRow[curIdx]!.tempShield += 25;
 				effectLog = '연막 분신 전개! 받는 피해 -25 경감!';
@@ -95,7 +95,7 @@ export function resolveTrapSlot(
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
 				sumMon.damage += 25;
-				effectLog = `방금 출전한 상대 포켓몬에게 기습 압정 25 피해!`;
+				effectLog = `방금 출전한 상대 포켓몬에게 압정뿌리기 25 피해!`;
 			}
 			break;
 		}
@@ -155,7 +155,7 @@ export function resolveTrapSlot(
 			effectLog = `상대 공격 완전 무효화 + 공격 몬스터 즉시 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (atkIdx >= 0 && opp.frontRow[atkIdx]) {
-				destroyMonsterDirectly(match, opp, atkIdx, owner, '성스러운 거울의 방어막 반격');
+				destroyMonsterDirectly(match, opp, atkIdx, owner, '킹실드 반격');
 			}
 			if (match.sharedField?.card.tactical.fieldId === 'field-astral') drawCards(owner, 1);
 			return outcome;
@@ -198,7 +198,7 @@ export function resolveTrapSlot(
 			effectLog = `상대 몬스터 1장 플립 발동 무시 즉시 낙뢰 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (targetIdx >= 0 && opp.frontRow[targetIdx]) {
-				destroyMonsterDirectly(match, opp, targetIdx, owner, '심판의 천벌 낙뢰 즉사');
+				destroyMonsterDirectly(match, opp, targetIdx, owner, '심판의뭉치 즉사');
 			}
 			if (match.sharedField?.card.tactical.fieldId === 'field-astral') drawCards(owner, 1);
 			return outcome;
@@ -215,12 +215,12 @@ export function resolveTrapSlot(
 					}
 				}
 			}
-			effectLog = `상대 출전 존 전체(${hitTargets}마리) 강제 노출 & 각각 70 대격류 광역 피해!`;
+			effectLog = `상대 출전 존 전체(${hitTargets}마리) 강제 노출 & 각각 70 사이코브레이크 광역 피해!`;
 			break;
 		}
 	}
 
-	// 아스트랄 성소 필드 보너스: 내 함정 발동 시 1드로우
+	// 노랑시티 체육관 필드 보너스: 내 함정 발동 시 1드로우
 	if (match.sharedField?.card.tactical.fieldId === 'field-astral') {
 		if (drawCards(owner, 1) > 0) effectLog += ' (🔮성소 공명 +1드로우)';
 	}

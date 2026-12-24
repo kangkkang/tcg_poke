@@ -78,7 +78,7 @@
 					<span class="step-state">노말 함정 수록</span>
 				</div>
 				<strong>♦1 노말 함정 4종 완비</strong>
-				<small>베일 실드 · 연막 교대 · 비상 캡슐 · 기습 압정</small>
+				<small>껍질에숨기 · 순간이동 · 충전 · 압정뿌리기</small>
 			</div>
 		</section>
 

@@ -116,11 +116,11 @@
 	};
 
 	const HOLO_DEMO_FIELDS: { emoji: string; shortLabel: string; card: TacticalCard }[] = [
-		{ emoji: '🌋', shortLabel: '화산 필드', card: TACTICAL_FIELD_CARDS[0] },
-		{ emoji: '🌊', shortLabel: '심해 필드', card: TACTICAL_FIELD_CARDS[1] },
-		{ emoji: '⚡', shortLabel: '사이버돔 필드', card: TACTICAL_FIELD_CARDS[2] },
-		{ emoji: '🔮', shortLabel: '아스트랄 필드', card: TACTICAL_FIELD_CARDS[3] },
-		{ emoji: '🌿', shortLabel: '태고림 필드', card: TACTICAL_FIELD_CARDS[4] }
+		{ emoji: '🌋', shortLabel: '홍련섬 체육관', card: TACTICAL_FIELD_CARDS[0] },
+		{ emoji: '🌊', shortLabel: '블루시티 체육관', card: TACTICAL_FIELD_CARDS[1] },
+		{ emoji: '⚡', shortLabel: '갈색시티 체육관', card: TACTICAL_FIELD_CARDS[2] },
+		{ emoji: '🔮', shortLabel: '노랑시티 체육관', card: TACTICAL_FIELD_CARDS[3] },
+		{ emoji: '🌿', shortLabel: '무지개시티 체육관', card: TACTICAL_FIELD_CARDS[4] }
 	];
 
 	function triggerCardVfx(
@@ -682,11 +682,11 @@
 			<span class="strip-label">🏟️ 배경 스킨:</span>
 			{#each [
 				{ id: 'auto', label: '✨ 자동 테마' },
-				{ id: 'volcano', label: '🌋 마그마 화산' },
-				{ id: 'cyber-thunder', label: '⚡ 썬더 사이버돔' },
-				{ id: 'astral-shrine', label: '🔮 아스트랄 성소' },
-				{ id: 'emerald-grove', label: '🌿 에메랄드 수림' },
-				{ id: 'abyss-colosseum', label: '🌊 심해 콜로세움' }
+				{ id: 'volcano', label: '🌋 홍련섬 체육관' },
+				{ id: 'cyber-thunder', label: '⚡ 갈색시티 체육관' },
+				{ id: 'astral-shrine', label: '🔮 노랑시티 체육관' },
+				{ id: 'emerald-grove', label: '🌿 무지개시티 체육관' },
+				{ id: 'abyss-colosseum', label: '🌊 블루시티 체육관' }
 			] as st (st.id)}
 				<button
 					type="button"

@@ -1,13 +1,8 @@
 <script lang="ts">
 	import HoloCard from '../HoloCard.svelte';
 	import TrapCardArtwork from '../TrapCardArtwork.svelte';
-	import { canPayAttackCost, type PlayerId } from '#lib/domain/battle-engine';
+	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
-	import {
-		isAttackLockedByOverheat,
-		parseTacticalDamage,
-		previewTacticalDamage
-	} from '#lib/domain/tactical-combat';
 	import { TACTICAL_ARCHETYPES } from '#lib/domain/tactical-decks';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
 	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
@@ -15,7 +10,6 @@
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import TacticalChainModal from './TacticalChainModal.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
-	import { getEnergyMeta } from './battle-helpers';
 	import {
 		getElementVfx,
 		resolveStadiumTheme,
@@ -50,7 +44,7 @@
 		onClickOppFrontSlot,
 		onClickMyTrapSlot,
 		onFireFreeTrap,
-		onAttack,
+		onOpenAttackPicker,
 		onEndTurn,
 		onSendEmote,
 		onRespondChain,
@@ -79,14 +73,14 @@
 		onClickOppFrontSlot: (idx: number) => void;
 		onClickMyTrapSlot: (idx: number) => void;
 		onFireFreeTrap: (idx: number) => void;
-		onAttack: (atkIdx: number) => void;
+		onOpenAttackPicker: () => void;
 		onEndTurn: () => void;
 		onSendEmote: (emote: string) => void;
 		onRespondChain: (slotIdx: number | null) => void;
 		onInspect: (card: TacticalCard) => void;
 	} = $props();
 
-	let sheet = $state<'none' | 'attacks' | 'log'>('none');
+	let sheet = $state<'none' | 'log'>('none');
 	let handOpen = $state(true);
 
 	let me = $derived(getTacticalPlayer(match, viewerId));
@@ -123,7 +117,7 @@
 				(selectedHandCard.supertype === 'Trainer' && selectedHandCard.tactical.kind === 'standard'))
 	);
 
-	function toggleSheet(target: 'attacks' | 'log') {
+	function toggleSheet(target: 'log') {
 		sheet = sheet === target ? 'none' : target;
 	}
 
@@ -392,79 +386,42 @@
 			</section>
 		{/if}
 
-		<!-- 슬라이드업 원핸드 바텀시트 (기술 / 로그) -->
+		<!-- 슬라이드업 원핸드 바텀시트 (덱 / 로그) -->
 		{#if sheet !== 'none'}
 			<button type="button" class="tac-m-backdrop" aria-label="시트 닫기" onclick={() => (sheet = 'none')}></button>
 			<div class="tac-m-sheet">
 				<div class="tac-m-sheet-handle"></div>
 
-				{#if sheet === 'attacks'}
-					<div style="font-size:0.78rem; font-weight:800; color:#fff; margin-bottom:0.4rem;">
-						⚔️ 기술 선택 · 출격: {activeAttacker && !activeAttacker.faceDown ? activeAttacker.card.name : `존 ${selectedAttackerSlot + 1}`} ▶ 타겟: 존 {selectedTargetSlot + 1}
-					</div>
-					{#if activeAttacker && !activeAttacker.faceDown && activeAttacker.card.attacks?.length}
-						{#each activeAttacker.card.attacks as atk, atkIdx}
-							{@const base = parseTacticalDamage(atk.damage)}
-							{@const overheated = isAttackLockedByOverheat(activeAttacker, atkIdx, base, match.turnNumber)}
-							{@const ccLocked = activeAttacker.status === 'paralyzed' || activeAttacker.status === 'asleep'}
-							{@const payable = canPayAttackCost(activeAttacker.attachedEnergies, atk.cost)}
-							{@const firstTurnLock = match.turnNumber === 1 && match.activePlayer === match.firstPlayer}
-							{@const calc = previewTacticalDamage(match, me, activeAttacker, activeTarget, atk.damage, atk.text, atk.cost.length)}
-							<button
-								type="button"
-								style="width:100%; text-align:left; padding:0.6rem; border-radius:10px; margin-bottom:0.4rem; border:1px solid rgba(250,204,21,0.4); background:rgba(250,204,21,0.12); color:#fff; cursor:pointer;"
-								disabled={!isMyTurn || !payable || overheated || ccLocked || firstTurnLock || !activeTarget || Boolean(attackVfx)}
-								onclick={() => {
-									sheet = 'none';
-									onAttack(atkIdx);
-								}}
-							>
-								<div style="display:flex; justify-content:space-between; font-weight:800; font-size:0.82rem;">
-									<span>{atk.name}</span>
-									<span style="color:#fde047;">{calc.total} 피해{calc.hitWeakness ? ' (약점!)' : ''}</span>
-								</div>
-								<div style="display:flex; gap:4px; margin-top:3px; font-size:0.66rem; color:#cbd5e1;">
-									{#each atk.cost as c, cIdx (cIdx)}
-										<span style="width:9px; height:9px; border-radius:50%; background:{getEnergyMeta(c).color}; display:inline-block;"></span>
-									{/each}
-								</div>
-							</button>
-						{/each}
-					{:else}
-						<p style="font-size:0.75rem; color:#94a3b8;">내 앞면 출전 슬롯을 먼저 탭해주세요.</p>
-					{/if}
-				{:else}
-					<div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.5rem;">
-						{#each TACTICAL_ARCHETYPES as arch}
-							<button
-								type="button"
-								style="font-size:0.68rem; font-weight:800; padding:0.3rem 0.5rem; border-radius:8px; border:1px solid {archetypeId === arch.id ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background:rgba(255,255,255,0.06); color:#fff;"
-								onclick={() => {
-									onSelectArchetype(arch.id);
-									sheet = 'none';
-								}}
-							>
-								{arch.badge} {arch.name}
-							</button>
-						{/each}
-					</div>
-					<div style="display:flex; gap:0.3rem; flex-wrap:wrap; margin-bottom:0.5rem;">
-						{#each ['🔥 잘 부탁해!', '⚡ 멋진 수야!', '🏆 지지 않아!'] as em}
-							<button
-								type="button"
-								style="font-size:0.68rem; padding:0.28rem 0.5rem; border-radius:7px; background:rgba(255,255,255,0.08); border:none; color:#e2e8f0;"
-								onclick={() => onSendEmote(em)}
-							>
-								{em}
-							</button>
-						{/each}
-					</div>
-					<div style="display:flex; flex-direction:column; gap:0.3rem; font-size:0.72rem; color:#cbd5e1;">
-						{#each match.logs.slice(0, 10) as entry (entry.id)}
-							<div><strong>T{entry.turn}</strong> {entry.text}</div>
-						{/each}
-					</div>
-				{/if}
+				<div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+					{#each TACTICAL_ARCHETYPES as arch}
+						<button
+							type="button"
+							style="font-size:0.68rem; font-weight:800; padding:0.3rem 0.5rem; border-radius:8px; border:1px solid {archetypeId === arch.id ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background:rgba(255,255,255,0.06); color:#fff;"
+							onclick={() => {
+								onSelectArchetype(arch.id);
+								sheet = 'none';
+							}}
+						>
+							{arch.badge} {arch.name}
+						</button>
+					{/each}
+				</div>
+				<div style="display:flex; gap:0.3rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+					{#each ['🔥 잘 부탁해!', '⚡ 멋진 수야!', '🏆 지지 않아!'] as em}
+						<button
+							type="button"
+							style="font-size:0.68rem; padding:0.28rem 0.5rem; border-radius:7px; background:rgba(255,255,255,0.08); border:none; color:#e2e8f0;"
+							onclick={() => onSendEmote(em)}
+						>
+							{em}
+						</button>
+					{/each}
+				</div>
+				<div style="display:flex; flex-direction:column; gap:0.3rem; font-size:0.72rem; color:#cbd5e1;">
+					{#each match.logs.slice(0, 10) as entry (entry.id)}
+						<div><strong>T{entry.turn}</strong> {entry.text}</div>
+					{/each}
+				</div>
 			</div>
 		{/if}
 
@@ -473,7 +430,10 @@
 			<button type="button" class="tac-m-thumb-btn" class:active={handOpen} onclick={() => (handOpen = !handOpen)}>
 				🃏 손패 ({me.hand.length})
 			</button>
-			<button type="button" class="tac-m-thumb-btn primary" class:active={sheet === 'attacks'} onclick={() => toggleSheet('attacks')}>
+			<button type="button" class="tac-m-thumb-btn primary" onclick={() => {
+				sheet = 'none';
+				onOpenAttackPicker();
+			}}>
 				⚔️ 기술
 			</button>
 			<button type="button" class="tac-m-thumb-btn" class:active={sheet === 'log'} onclick={() => toggleSheet('log')}>

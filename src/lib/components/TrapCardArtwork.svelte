@@ -529,4 +529,11 @@
 	.tier-item .card-foot {
 		color: #476782;
 	}
+
+	/* 함정은 포켓몬 카드 그림을 쓰므로, 그림 아래 도감 정보 띠가 보이지 않게 위로 맞춤 */
+	.tier-normal .art-img,
+	.tier-rare .art-img,
+	.tier-ultra .art-img {
+		top: calc(var(--u) * -17);
+	}
 </style>

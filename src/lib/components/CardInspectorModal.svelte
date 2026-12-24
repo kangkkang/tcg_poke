@@ -153,7 +153,7 @@
 		if (e.target === e.currentTarget) onclose();
 	}}
 >
-	<div class="modal-dialog" role="dialog" aria-modal="true" aria-label={displayCard.name}>
+	<div class="modal-dialog" class:battle={battleMode} role="dialog" aria-modal="true" aria-label={displayCard.name}>
 		<button class="close-btn" type="button" onclick={onclose} aria-label="닫기">✕</button>
 
 		<div class="showcase-col">
@@ -353,7 +353,7 @@
 					</div>
 					<div class="action-btns">
 						<button type="button" class="btn-craft" onclick={handleCraft}>
-							✦ 카드 제작 ({craftCost} 더스트)
+							✦ 제작 ({craftCost}✦)
 						</button>
 						<button
 							type="button"
@@ -361,7 +361,7 @@
 							disabled={ownedCount === 0}
 							onclick={handleAddToDeck}
 						>
-							+ {deckFormatLabel}에 넣기
+							+ 덱에 넣기
 						</button>
 					</div>
 					{#if feedback}
@@ -399,13 +399,6 @@
 		grid-template-columns: minmax(270px, 350px) 1fr;
 		gap: 2.25rem;
 		box-shadow: 0 28px 65px rgba(0, 0, 0, 0.75);
-	}
-
-	@media (max-width: 780px) {
-		.modal-dialog {
-			grid-template-columns: minmax(0, 1fr);
-			padding: 1.25rem;
-		}
 	}
 
 	.close-btn {
@@ -708,5 +701,51 @@
 		margin: 0;
 		font-size: 0.84rem;
 		color: #6ee7b7;
+	}
+
+	/* 휴대폰: 카드에 이미 적힌 정보는 다시 보여 주지 않고 카드만 크게 표시 */
+	@media (max-width: 780px) {
+		.modal-backdrop {
+			padding: 1rem;
+		}
+		.modal-dialog {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 1rem;
+			width: auto;
+			max-width: 100%;
+			max-height: none;
+			overflow: visible;
+			padding: 0;
+			border: none;
+			background: none;
+			box-shadow: none;
+		}
+		.close-btn {
+			position: fixed;
+			top: calc(0.9rem + env(safe-area-inset-top));
+			width: 44px;
+			height: 44px;
+		}
+		.showcase-card-wrap {
+			width: min(380px, 90vw, calc((100dvh - 250px) * 0.716));
+			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
+			-webkit-touch-callout: none;
+		}
+		.battle .showcase-card-wrap {
+			width: min(400px, 92vw, calc((100dvh - 130px) * 0.716));
+		}
+		.battle .details-col {
+			display: none;
+		}
+		.details-col {
+			width: min(380px, 90vw);
+		}
+		.details-col > :not(.inventory-actions):not(.loading-detail-pill) {
+			display: none;
+		}
 	}
 </style>
