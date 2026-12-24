@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import HoloCard from '../HoloCard.svelte';
 	import {
 		OFFICIAL_CARD_BACK_URL,
@@ -86,7 +87,7 @@
 		const pulls = openedPack.pulls;
 		if (typeof window === 'undefined') return;
 		for (const p of pulls) {
-			const targetSrc = p.card.images.large || p.card.images.small;
+			const targetSrc = cardImageUrl(p.card.images.large || p.card.images.small);
 			if (targetSrc) {
 				const img = new window.Image();
 				img.src = targetSrc;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { ensurePlayableBattleCard } from '#lib/domain/attack-effects';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -76,7 +77,7 @@
 		return r.slice(0, 4);
 	});
 
-	const imgUrl = $derived(display.images.large || display.images.small);
+	const imgUrl = $derived(cardImageUrl(display.images.large || display.images.small));
 	const isGlobalSource = $derived(display.cardSource === 'global-tcg');
 
 	let faceW = $state(0);

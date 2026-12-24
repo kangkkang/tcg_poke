@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { untrack } from 'svelte';
 	import { Spring } from 'svelte/motion';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
@@ -269,9 +270,11 @@
 	});
 
 	const imgSrc = $derived(
-		useFallbackSmall
-			? card.images.small || card.images.large
-			: card.images.large || card.images.small
+		cardImageUrl(
+			useFallbackSmall
+				? card.images.small || card.images.large
+				: card.images.large || card.images.small
+		)
 	);
 </script>
 
@@ -329,7 +332,7 @@
 						loading={eagerImage || lod === 'showcase' ? 'eager' : 'lazy'}
 						onload={() => (imgLoaded = true)}
 						onerror={() => {
-							if (!useFallbackSmall && card.images.small && card.images.small !== imgSrc) {
+							if (!useFallbackSmall && card.images.small && cardImageUrl(card.images.small) !== imgSrc) {
 								useFallbackSmall = true;
 							}
 						}}

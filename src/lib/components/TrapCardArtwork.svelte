@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { getCanonicalRebalancedCard } from '#lib/domain/leveling-system';
 	import { getTacticalCanonicalCard, type TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -90,7 +91,7 @@
 	const artistLabel = $derived(
 		!isTrap ? `Illus. ${resolved.artist || 'Poké-Holo Studio'}` : 'Illus. Poké-Holo Studio'
 	);
-	const imgUrl = $derived(resolved.images.large || resolved.images.small);
+	const imgUrl = $derived(cardImageUrl(resolved.images.large || resolved.images.small));
 	let faceW = $state(0);
 	const unitPx = $derived((faceW > 20 ? faceW : 160) * 0.01);
 </script>

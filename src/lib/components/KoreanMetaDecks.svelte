@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { onMount } from 'svelte';
 	import HoloCard from './HoloCard.svelte';
 	import type {
@@ -230,7 +231,7 @@
 						<div class="rank-num">#{idx + 1}</div>
 						<div class="tier-previews">
 							{#each deck.previewImages as img}
-								<img src={img} alt={deck.nameKo} loading="lazy" />
+								<img src={cardImageUrl(img)} alt={deck.nameKo} loading="lazy" />
 							{/each}
 						</div>
 						<div class="tier-info">
@@ -271,7 +272,7 @@
 							>
 								<div class="build-mini-thumbs">
 									{#each build.previewImages.slice(0, 2) as pimg}
-										<img src={pimg} alt={build.nameKo} />
+										<img src={cardImageUrl(pimg)} alt={build.nameKo} />
 									{/each}
 								</div>
 								<div class="build-pill-text">

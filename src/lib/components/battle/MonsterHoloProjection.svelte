@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -28,7 +29,7 @@
 		card.subtypes?.some((s) => ['ex', 'v', 'vmax', 'vstar', 'gx'].includes(s.toLowerCase())) ||
 			/\b(ex|VMAX|VSTAR|GX|V)$/i.test(card.name)
 	);
-	const imgUrl = $derived(card.images.large || card.images.small);
+	const imgUrl = $derived(cardImageUrl(card.images.large || card.images.small));
 	const cleanName = $derived(card.name.replace(/\s*\[FLIP\]\s*/gi, '').trim());
 </script>
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { handleCardImageError } from '#lib/domain/card-image';
 	import favicon from '#lib/assets/favicon.svg';
 	import '#lib/styles/holo-cards.css';
 	import CardInspectorModal from '#lib/components/CardInspectorModal.svelte';
@@ -6,6 +8,12 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// img 오류는 버블링되지 않으므로 캡처 단계에서 한 번에 처리
+	onMount(() => {
+		document.addEventListener('error', handleCardImageError, true);
+		return () => document.removeEventListener('error', handleCardImageError, true);
+	});
 </script>
 
 <svelte:head>
