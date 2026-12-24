@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { holoCutoutUrl } from '#lib/domain/holo-cutouts';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -8,11 +9,14 @@
 	let {
 		card,
 		compact = false,
-		isOpponent = false
+		isOpponent = false,
+		lunge = null
 	}: {
 		card: TcgCard;
 		compact?: boolean;
 		isOpponent?: boolean;
+		/** 공격 대상까지의 거리(px). 있으면 홀로그램이 카드에서 떨어져 나가 돌진한다 */
+		lunge?: { x: number; y: number } | null;
 	} = $props();
 
 	const primaryType = $derived(normalizeEnergyType(card.types?.[0] || 'Colorless'));
@@ -28,6 +32,29 @@
 			/\b(ex|VMAX|VSTAR|GX|V)$/i.test(card.name)
 	);
 	const imgUrl = $derived(cardImageUrl(card.images.large || card.images.small));
+	const cutoutUrl = $derived(holoCutoutUrl(card.images.large || card.images.small));
+	let cutoutFailed = $state(false);
+	const showCutout = $derived(cutoutUrl !== null && !cutoutFailed);
+	/** 받침과 입자를 정하는 등급 */
+	const grade = $derived(
+		isFullArt || /색이 다른|shiny/i.test(card.rarity || '')
+			? 'prism'
+			: isEx || /♦4/.test(card.rarity || '')
+				? 'gold'
+				: /♦3/.test(card.rarity || '')
+					? 'rare'
+					: 'base'
+	);
+	// 자리와 시차를 고정해 다시 그려도 입자가 튀지 않게 한다
+	const SPARKS = [
+		{ x: 18, d: 0, s: 2.6 },
+		{ x: 34, d: 1.1, s: 3.1 },
+		{ x: 50, d: 0.5, s: 2.3 },
+		{ x: 66, d: 1.7, s: 2.9 },
+		{ x: 82, d: 0.8, s: 2.5 },
+		{ x: 42, d: 2, s: 3.3 }
+	];
+	const sparkCount = $derived(grade === 'base' ? 0 : grade === 'rare' ? 3 : 6);
 </script>
 
 <div
@@ -36,7 +63,10 @@
 	class:opp={isOpponent}
 	class:is-ex={isEx}
 	class:is-flip={isFlipMonster}
-	style="--hp-pri:{elemSpec.primary}; --hp-sec:{elemSpec.secondary}; --hp-glow:{elemSpec.glow};"
+	class:cutout={showCutout}
+	class:lunging={lunge !== null}
+	data-grade={grade}
+	style="{lunge ? `--lunge-x:${lunge.x}px; --lunge-y:${lunge.y}px; ` : ''}--hp-pri:{elemSpec.primary}; --hp-sec:{elemSpec.secondary}; --hp-glow:{elemSpec.glow};"
 	aria-hidden="true"
 >
 	<!-- 카드 그림을 어둡게 해 떠 있는 홀로그램과 구분 -->
@@ -54,38 +84,51 @@
 		<div class="beam-scan"></div>
 	</div>
 
+	{#each SPARKS.slice(0, sparkCount) as sp, i (i)}
+		<i class="spark" style="left:{sp.x}%; animation-delay:-{sp.d}s; animation-duration:{sp.s}s"></i>
+	{/each}
+
 	<!-- 3. 공중 부유 몬스터 입체 홀로그램 본체 -->
 	<div class="holo-figure-rig">
 		<div class="orbit-halo"></div>
 
-		<div class="holo-vignette-stage" class:fullart={isFullArt}>
-			<!-- 크로마틱 고스트 잔상 레이어 -->
-			<div class="art-crop ghost-layer">
-				<img
-					class:fullart-img={isFullArt}
-					class:global-crop={!isFullArt && isGlobalSource}
-					src={imgUrl}
-					alt=""
-					loading="eager"
-				/>
+		{#if showCutout}
+			<img
+				class="figure"
+				src={cutoutUrl}
+				alt=""
+				loading="eager"
+				onerror={() => (cutoutFailed = true)}
+			/>
+		{:else}
+			<div class="holo-vignette-stage" class:fullart={isFullArt}>
+				<!-- 크로마틱 고스트 잔상 레이어 -->
+				<div class="art-crop ghost-layer">
+					<img
+						class:fullart-img={isFullArt}
+						class:global-crop={!isFullArt && isGlobalSource}
+						src={imgUrl}
+						alt=""
+						loading="eager"
+					/>
+				</div>
+
+				<!-- 메인 입체 홀로그램 일러스트 레이어 -->
+				<div class="art-crop main-layer">
+					<img
+						class:fullart-img={isFullArt}
+						class:global-crop={!isFullArt && isGlobalSource}
+						src={imgUrl}
+						alt=""
+						loading="eager"
+					/>
+				</div>
+
+				<!-- 수평 홀로 스캔라인 + 프리즘 레이저 스윕 -->
+				<div class="holo-scanlines"></div>
+				<div class="holo-prism-sweep"></div>
 			</div>
-
-			<!-- 메인 입체 홀로그램 일러스트 레이어 -->
-			<div class="art-crop main-layer">
-				<img
-					class:fullart-img={isFullArt}
-					class:global-crop={!isFullArt && isGlobalSource}
-					src={imgUrl}
-					alt=""
-					loading="eager"
-				/>
-			</div>
-
-			<!-- 수평 홀로 스캔라인 + 프리즘 레이저 스윕 -->
-			<div class="holo-scanlines"></div>
-			<div class="holo-prism-sweep"></div>
-		</div>
-
+		{/if}
 	</div>
 </div>
 
@@ -202,6 +245,112 @@
 		filter:
 			drop-shadow(0 0 12px #fde047)
 			drop-shadow(0 0 20px var(--hp-pri));
+	}
+
+	/* 배경을 지운 포켓몬. 발이 받침 위에 오도록 아래를 맞춘다 */
+	.figure {
+		position: absolute;
+		left: 0;
+		bottom: -8%;
+		width: 100%;
+		height: 108%;
+		object-fit: contain;
+		object-position: center bottom;
+	}
+	.holo-projection.cutout .holo-figure-rig {
+		filter: drop-shadow(0 0 5px var(--hp-pri)) drop-shadow(0 5px 5px rgba(2, 6, 23, 0.5));
+	}
+	.holo-projection.cutout[data-grade='gold'] .holo-figure-rig {
+		filter: drop-shadow(0 0 5px #fde047) drop-shadow(0 5px 5px rgba(2, 6, 23, 0.5));
+	}
+	.holo-projection.cutout[data-grade='prism'] .holo-figure-rig {
+		filter: drop-shadow(0 0 5px #f0abfc) drop-shadow(0 5px 5px rgba(2, 6, 23, 0.5));
+	}
+
+	/* 등급별 받침 */
+	.holo-projection[data-grade='rare'] .emitter-ring.outer {
+		border-style: solid;
+	}
+	.holo-projection[data-grade='gold'] .emitter-ring.outer {
+		border: 2.5px solid #facc15;
+		box-shadow: 0 0 16px #facc15, inset 0 0 14px rgba(250, 204, 21, 0.7);
+	}
+	.holo-projection[data-grade='gold'] .emitter-ring.inner {
+		border-color: #fef9c3;
+		box-shadow: 0 0 10px #facc15;
+	}
+	.holo-projection[data-grade='gold'] .projector-beam {
+		background: linear-gradient(180deg, rgba(250, 204, 21, 0.05), rgba(253, 224, 71, 0.55));
+	}
+	.holo-projection[data-grade='prism'] .emitter-ring.outer {
+		border: none;
+		background: conic-gradient(#f87171, #fbbf24, #4ade80, #38bdf8, #c084fc, #f472b6, #f87171);
+		-webkit-mask-image: radial-gradient(closest-side, transparent 90%, #000 91%);
+		mask-image: radial-gradient(closest-side, transparent 90%, #000 91%);
+	}
+	.holo-projection[data-grade='prism'] .projector-beam {
+		background: linear-gradient(180deg, rgba(244, 114, 182, 0.06), rgba(56, 189, 248, 0.35) 55%, rgba(250, 204, 21, 0.5));
+	}
+	.spark {
+		position: absolute;
+		top: 46%;
+		width: 4px;
+		height: 4px;
+		border-radius: 50%;
+		background: var(--hp-sec);
+		animation: sparkRise 2.6s linear infinite;
+	}
+	.holo-projection[data-grade='gold'] .spark {
+		width: 5px;
+		height: 5px;
+		background: #fef08a;
+	}
+	.holo-projection[data-grade='prism'] .spark {
+		width: 5px;
+		height: 5px;
+		background: #f5d0fe;
+	}
+	.holo-projection[data-grade='prism'] .spark:nth-of-type(even) {
+		background: #a5f3fc;
+	}
+	@keyframes sparkRise {
+		0% {
+			transform: translateY(0) scale(0.6);
+			opacity: 0;
+		}
+		20% {
+			opacity: 1;
+		}
+		100% {
+			transform: translateY(-46px) scale(1);
+			opacity: 0;
+		}
+	}
+
+	/* 공격: 뒤로 웅크렸다가 대상까지 돌진하고 돌아온다 */
+	.holo-projection.lunging .holo-figure-rig {
+		animation: holoLunge 0.68s cubic-bezier(0.3, 0, 0.3, 1) both;
+	}
+	.holo-projection.lunging .orbit-halo {
+		opacity: 0;
+	}
+	@keyframes holoLunge {
+		0% {
+			transform: translateX(-50%);
+		}
+		20% {
+			transform: translateX(-50%)
+				translate(calc(var(--lunge-x) * -0.08), calc(var(--lunge-y) * -0.08)) scale(0.9);
+		}
+		44% {
+			transform: translateX(-50%) translate(var(--lunge-x), var(--lunge-y)) scale(1.3);
+		}
+		58% {
+			transform: translateX(-50%) translate(var(--lunge-x), var(--lunge-y)) scale(1.22);
+		}
+		100% {
+			transform: translateX(-50%);
+		}
 	}
 
 	.orbit-halo {
@@ -393,6 +542,8 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.holo-figure-rig,
+		.holo-projection.lunging .holo-figure-rig,
+		.spark,
 		.emitter-ring.outer,
 		.emitter-ring.inner,
 		.beam-scan,

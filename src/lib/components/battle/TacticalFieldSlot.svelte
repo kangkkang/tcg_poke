@@ -17,6 +17,7 @@
 		selected = false,
 		dropHint = false,
 		isActor = false,
+		attackTargetId = undefined,
 		atkMotionType = 'meteor-impact',
 		atkDir = -1,
 		isVictimImpact = false,
@@ -39,6 +40,7 @@
 		selected?: boolean;
 		dropHint?: boolean;
 		isActor?: boolean;
+		attackTargetId?: string;
 		atkMotionType?: string;
 		atkDir?: number;
 		isVictimImpact?: boolean;
@@ -50,10 +52,33 @@
 		onFireTrap?: () => void;
 		onInspect?: (card: TacticalMonsterSlot['card']) => void;
 	} = $props();
+
+	let slotEl = $state<HTMLElement | null>(null);
+	let lunge = $state<{ x: number; y: number } | null>(null);
+	// 공격할 때 홀로그램이 날아갈 거리를 잰다
+	$effect(() => {
+		if (!isActor || !attackTargetId || !holoProjection || !slotEl) {
+			lunge = null;
+			return;
+		}
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const target = slotEl
+			.closest('.tac-mobile-shell, .tac-pc-arena')
+			?.querySelector(`[data-mon-id="${attackTargetId}"]`);
+		if (!target) return;
+		const from = slotEl.getBoundingClientRect();
+		const to = target.getBoundingClientRect();
+		lunge = {
+			x: Math.round((to.left + to.width / 2 - from.left - from.width / 2) * 0.88),
+			y: Math.round((to.top - from.top) * 0.88)
+		};
+	});
 </script>
 
 {#if kind === 'front'}
 	<div
+		bind:this={slotEl}
+		data-mon-id={monster?.instanceId}
 		class="tslot front"
 		class:compact
 		class:selected
@@ -68,7 +93,7 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
-				class="mon-card-holder {isActor ? `atk-actor motion-${atkMotionType}` : ''}"
+				class="mon-card-holder {isActor && !lunge ? `atk-actor motion-${atkMotionType}` : ''}"
 				class:def-victim-impact={isVictimImpact}
 				class:mon-aura-highlight={isHighlighted}
 				onclick={onSlotClick}
@@ -131,6 +156,7 @@
 								card={monster.card}
 								{compact}
 								isOpponent={!isOwner}
+								{lunge}
 							/>
 						{/if}
 						{#if !compact && canInspectMonster}
@@ -272,6 +298,9 @@
 		flex-direction: column;
 		align-items: center;
 		overflow: visible;
+	}
+	.tslot:has(:global(.lunging)) {
+		z-index: 20;
 	}
 	.mon-card-holder {
 		position: relative;

@@ -213,6 +213,7 @@
 						monster={mon}
 						selected={selectedTargetSlot === idx && mon !== null}
 						isActor={attackVfx?.attacker === opp.id && attackVfx?.attackerInstanceId === mon?.instanceId}
+						attackTargetId={attackVfx?.defenderInstanceId}
 						atkMotionType={atkSpec?.motionType ?? 'heavy-slam'}
 						atkDir={1}
 						isVictimImpact={attackVfx?.phase === 'impact' && attackVfx?.attacker === me.id && attackVfx?.defenderInstanceId === mon?.instanceId}
@@ -303,6 +304,7 @@
 						selected={selectedAttackerSlot === idx && mon !== null}
 						dropHint={wantsDrop}
 						isActor={attackVfx?.attacker === me.id && attackVfx?.attackerInstanceId === mon?.instanceId}
+						attackTargetId={attackVfx?.defenderInstanceId}
 						atkMotionType={atkSpec?.motionType ?? 'heavy-slam'}
 						atkDir={-1}
 						isVictimImpact={attackVfx?.phase === 'impact' && attackVfx?.attacker === opp.id && attackVfx?.defenderInstanceId === mon?.instanceId}
