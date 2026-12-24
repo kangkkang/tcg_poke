@@ -3,9 +3,8 @@
 	import TrapCardArtwork from '../TrapCardArtwork.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
-	import { TACTICAL_ARCHETYPES } from '#lib/domain/tactical-decks';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
-	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
+	import type { TacticalMatchState } from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import TacticalChainModal from './TacticalChainModal.svelte';
@@ -24,7 +23,6 @@
 		match,
 		viewerId,
 		framed = false,
-		archetypeId,
 		stadiumId,
 		holoProjection = true,
 		previewFieldCard = null,
@@ -34,8 +32,8 @@
 		summonFaceDown,
 		selectedAttackerSlot,
 		selectedTargetSlot,
-		onSelectArchetype,
 		onOpenCatalog,
+		onOpenDeck,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
@@ -44,16 +42,13 @@
 		onClickOppFrontSlot,
 		onClickMyTrapSlot,
 		onFireFreeTrap,
-		onOpenAttackPicker,
 		onEndTurn,
-		onSendEmote,
 		onRespondChain,
 		onInspect
 	}: {
 		match: TacticalMatchState;
 		viewerId: PlayerId;
 		framed?: boolean;
-		archetypeId: TacticalArchetypeId;
 		stadiumId: StadiumThemeId;
 		holoProjection?: boolean;
 		previewFieldCard?: TacticalCard | null;
@@ -63,8 +58,8 @@
 		summonFaceDown: boolean;
 		selectedAttackerSlot: number;
 		selectedTargetSlot: number;
-		onSelectArchetype: (id: TacticalArchetypeId) => void;
 		onOpenCatalog: () => void;
+		onOpenDeck: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (val: boolean) => void;
 		onPlayInstantCard: () => void;
@@ -73,15 +68,10 @@
 		onClickOppFrontSlot: (idx: number) => void;
 		onClickMyTrapSlot: (idx: number) => void;
 		onFireFreeTrap: (idx: number) => void;
-		onOpenAttackPicker: () => void;
 		onEndTurn: () => void;
-		onSendEmote: (emote: string) => void;
 		onRespondChain: (slotIdx: number | null) => void;
 		onInspect: (card: TacticalCard) => void;
 	} = $props();
-
-	let sheet = $state<'none' | 'log'>('none');
-	let handOpen = $state(true);
 
 	let me = $derived(getTacticalPlayer(match, viewerId));
 	let opp = $derived(getTacticalOpponent(match, viewerId));
@@ -116,10 +106,6 @@
 			(selectedHandCard.tactical.kind === 'field' ||
 				(selectedHandCard.supertype === 'Trainer' && selectedHandCard.tactical.kind === 'standard'))
 	);
-
-	function toggleSheet(target: 'log') {
-		sheet = sheet === target ? 'none' : target;
-	}
 
 	let fieldPressTimer: ReturnType<typeof setTimeout> | null = null;
 	let fieldLongPressed = false;
@@ -300,10 +286,7 @@
 						impactWeakness={attackVfx?.hitWeakness ?? false}
 						isHighlighted={cardVfx?.targetInstanceId !== undefined && cardVfx?.targetInstanceId === mon?.instanceId}
 						auraColor={cardVfx ? getElementVfx(cardVfx.element).primary : '#fde047'}
-						onSlotClick={() => {
-							onClickMyFrontSlot(idx);
-							sheet = 'none';
-						}}
+						onSlotClick={() => onClickMyFrontSlot(idx)}
 						onInspect={onInspect}
 					/>
 				{/each}
@@ -319,10 +302,7 @@
 						turnNumber={match.turnNumber}
 						trap={trapSlot}
 						dropHint={isMyTurn && selectedHandCard?.tactical.kind === 'trap' && trapSlot === null}
-						onSlotClick={() => {
-							onClickMyTrapSlot(idx);
-							sheet = 'none';
-						}}
+						onSlotClick={() => onClickMyTrapSlot(idx)}
 						onFireTrap={() => onFireFreeTrap(idx)}
 						onInspect={onInspect}
 					/>
@@ -331,124 +311,69 @@
 		</section>
 
 		<!-- 인라인 하단 손패 트레이 (전장 존을 가리지 않아 카드 돌출 후 존 즉시 탭 가능) -->
-		{#if handOpen}
-			<section class="tac-m-hand-dock">
-				<div class="tac-m-hand-head">
-					<span>🃏 손패 {me.hand.length}/10</span>
-					<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
-				</div>
-				<div class="tac-m-hand-scroll" class:has-picked={selectedHandCard !== null}>
-					{#each me.hand as card (card.id)}
-						{@const picked = selectedHandCardId === card.id}
-						{@const isBasicMon = card.supertype === 'Pokémon' && !card.evolvesFrom}
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div class="tac-m-hand-item" class:picked>
-							<div class="tac-m-hand-visual">
-								<div class="tac-m-holo-wrap">
-									<HoloCard
-										{card}
-										lod="hand"
-										faceDown={false}
-										onclick={() => onPickHandCard(card)}
-										onlongpress={() => onInspect(card)}
-									/>
-								</div>
-							</div>
-							{#if picked && isBasicMon}
-								<div class="tac-m-stance-toggle">
-									<button
-										type="button"
-										class:active={!summonFaceDown}
-										onclick={(e) => {
-											e.stopPropagation();
-											onToggleSummonFaceDown(false);
-										}}
-									>
-										⚔️앞
-									</button>
-									<button
-										type="button"
-										class="ambush"
-										class:active={summonFaceDown}
-										onclick={(e) => {
-											e.stopPropagation();
-											onToggleSummonFaceDown(true);
-										}}
-									>
-										🪤뒤
-									</button>
-								</div>
-							{/if}
-						</div>
-					{/each}
-				</div>
-			</section>
-		{/if}
-
-		<!-- 슬라이드업 원핸드 바텀시트 (덱 / 로그) -->
-		{#if sheet !== 'none'}
-			<button type="button" class="tac-m-backdrop" aria-label="시트 닫기" onclick={() => (sheet = 'none')}></button>
-			<div class="tac-m-sheet">
-				<div class="tac-m-sheet-handle"></div>
-
-				<div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.5rem;">
-					{#each TACTICAL_ARCHETYPES as arch}
-						<button
-							type="button"
-							style="font-size:0.68rem; font-weight:800; padding:0.3rem 0.5rem; border-radius:8px; border:1px solid {archetypeId === arch.id ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background:rgba(255,255,255,0.06); color:#fff;"
-							onclick={() => {
-								onSelectArchetype(arch.id);
-								sheet = 'none';
-							}}
-						>
-							{arch.badge} {arch.name}
-						</button>
-					{/each}
-				</div>
-				<div style="display:flex; gap:0.3rem; flex-wrap:wrap; margin-bottom:0.5rem;">
-					{#each ['🔥 잘 부탁해!', '⚡ 멋진 수야!', '🏆 지지 않아!'] as em}
-						<button
-							type="button"
-							style="font-size:0.68rem; padding:0.28rem 0.5rem; border-radius:7px; background:rgba(255,255,255,0.08); border:none; color:#e2e8f0;"
-							onclick={() => onSendEmote(em)}
-						>
-							{em}
-						</button>
-					{/each}
-				</div>
-				<div style="display:flex; flex-direction:column; gap:0.3rem; font-size:0.72rem; color:#cbd5e1;">
-					{#each match.logs.slice(0, 10) as entry (entry.id)}
-						<div><strong>T{entry.turn}</strong> {entry.text}</div>
-					{/each}
-				</div>
+		<section class="tac-m-hand-dock">
+			<div class="tac-m-hand-head">
+				<span>🃏 손패 {me.hand.length}/10</span>
+				<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
 			</div>
-		{/if}
+			<div class="tac-m-hand-scroll" class:has-picked={selectedHandCard !== null}>
+				{#each me.hand as card (card.id)}
+					{@const picked = selectedHandCardId === card.id}
+					{@const isBasicMon = card.supertype === 'Pokémon' && !card.evolvesFrom}
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div class="tac-m-hand-item" class:picked>
+						<div class="tac-m-hand-visual">
+							<div class="tac-m-holo-wrap">
+								<HoloCard
+									{card}
+									lod="hand"
+									faceDown={false}
+									onclick={() => onPickHandCard(card)}
+									onlongpress={() => onInspect(card)}
+								/>
+							</div>
+						</div>
+						{#if picked && isBasicMon}
+							<div class="tac-m-stance-toggle">
+								<button
+									type="button"
+									class:active={!summonFaceDown}
+									onclick={(e) => {
+										e.stopPropagation();
+										onToggleSummonFaceDown(false);
+									}}
+								>
+									⚔️앞
+								</button>
+								<button
+									type="button"
+									class="ambush"
+									class:active={summonFaceDown}
+									onclick={(e) => {
+										e.stopPropagation();
+										onToggleSummonFaceDown(true);
+									}}
+								>
+									🪤뒤
+								</button>
+							</div>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		</section>
 
-		<!-- 하단 엄지 도크 (4버튼) -->
+		<!-- 하단 버튼. 기술은 상대 포켓몬을 누르면 열린다 -->
 		<nav class="tac-m-thumb-bar">
-			<button type="button" class="tac-m-thumb-btn" class:active={handOpen} onclick={() => (handOpen = !handOpen)}>
-				🃏 손패 ({me.hand.length})
-			</button>
-			<button type="button" class="tac-m-thumb-btn primary" onclick={() => {
-				sheet = 'none';
-				onOpenAttackPicker();
-			}}>
-				⚔️ 기술
-			</button>
-			<button type="button" class="tac-m-thumb-btn" class:active={sheet === 'log'} onclick={() => toggleSheet('log')}>
-				💬 덱·로그
-			</button>
+			<button type="button" class="tac-m-thumb-btn" onclick={onOpenDeck}>🎴 내 덱 보기</button>
 			<button
 				type="button"
 				class="tac-m-thumb-btn end"
 				disabled={!isMyTurn || Boolean(attackVfx)}
-				onclick={() => {
-					sheet = 'none';
-					onEndTurn();
-				}}
+				onclick={onEndTurn}
 			>
-				⏭️ 턴종료
+				⏭️ 턴 종료
 			</button>
 		</nav>
 	</div>

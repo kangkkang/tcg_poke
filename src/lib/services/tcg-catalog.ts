@@ -4,10 +4,6 @@ import {
 	type RawTcgApiCard
 } from '#lib/domain/holo-mapper';
 import type {
-	MetaDeckDetail,
-	MetaDeckSummary,
-	PokemonDeckSpeciesItem,
-	PokemonSpeciesDecksDetail,
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
@@ -65,14 +61,6 @@ const cachedSetCards = new Map<string, TcgCard[]>();
 const cachedCardDetail = new Map<string, TcgCard>();
 let cachedPokeHoloShowcase: TcgCard[] | null = null;
 let cachedCuratedMap: Map<string, PokeHoloCuratedMeta> | null = null;
-
-let cachedDeckHub: {
-	species: PokemonDeckSpeciesItem[];
-	topMetaDecks: MetaDeckSummary[];
-	periodLabel: string;
-} | null = null;
-const cachedSpeciesDecks = new Map<string, PokemonSpeciesDecksDetail>();
-const cachedMetaDeckDetails = new Map<string, MetaDeckDetail>();
 
 export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	if (cachedKoSets) return cachedKoSets;
@@ -217,49 +205,4 @@ export async function fetchKoreanCardDetail(cardId: string): Promise<TcgCard | n
 	} catch {
 		return null;
 	}
-}
-
-export async function fetchKoreanDeckHub() {
-	if (cachedDeckHub) return cachedDeckHub;
-	const res = await fetch('/api/ko/decks');
-	if (!res.ok) {
-		throw new Error('포켓몬별 한국어 추천 덱 목록을 불러오지 못했습니다.');
-	}
-	const json: {
-		data: {
-			species: PokemonDeckSpeciesItem[];
-			topMetaDecks: MetaDeckSummary[];
-			periodLabel: string;
-		};
-	} = await res.json();
-	cachedDeckHub = json.data;
-	return cachedDeckHub;
-}
-
-export async function fetchKoreanPokemonDecks(
-	speciesSlug: string
-): Promise<PokemonSpeciesDecksDetail> {
-	const hit = cachedSpeciesDecks.get(speciesSlug);
-	if (hit) return hit;
-
-	const res = await fetch(`/api/ko/decks?pokemon=${encodeURIComponent(speciesSlug)}`);
-	if (!res.ok) {
-		throw new Error('포켓몬 세부 덱 구성을 불러오지 못했습니다.');
-	}
-	const json: { data: PokemonSpeciesDecksDetail } = await res.json();
-	cachedSpeciesDecks.set(speciesSlug, json.data);
-	return json.data;
-}
-
-export async function fetchKoreanMetaDeckDetail(deckSlug: string): Promise<MetaDeckDetail> {
-	const hit = cachedMetaDeckDetails.get(deckSlug);
-	if (hit) return hit;
-
-	const res = await fetch(`/api/ko/decks?slug=${encodeURIComponent(deckSlug)}`);
-	if (!res.ok) {
-		throw new Error('대회 덱 카드 레시피를 불러오지 못했습니다.');
-	}
-	const json: { data: MetaDeckDetail } = await res.json();
-	cachedMetaDeckDetails.set(deckSlug, json.data);
-	return json.data;
 }

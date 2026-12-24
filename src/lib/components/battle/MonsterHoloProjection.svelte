@@ -8,12 +8,10 @@
 	let {
 		card,
 		compact = false,
-		scale = 'slot',
 		isOpponent = false
 	}: {
 		card: TcgCard;
 		compact?: boolean;
-		scale?: 'slot' | 'duel';
 		isOpponent?: boolean;
 	} = $props();
 
@@ -30,13 +28,11 @@
 			/\b(ex|VMAX|VSTAR|GX|V)$/i.test(card.name)
 	);
 	const imgUrl = $derived(cardImageUrl(card.images.large || card.images.small));
-	const cleanName = $derived(card.name.replace(/\s*\[FLIP\]\s*/gi, '').trim());
 </script>
 
 <div
 	class="holo-projection"
 	class:compact
-	class:duel={scale === 'duel'}
 	class:opp={isOpponent}
 	class:is-ex={isEx}
 	class:is-flip={isFlipMonster}
@@ -87,13 +83,6 @@
 			<div class="holo-prism-sweep"></div>
 		</div>
 
-		<!-- 상단 마이크로 홀로그램 시그니처 태그 -->
-		{#if !compact}
-			<div class="holo-id-tag">
-				<span class="elem-dot">{elemSpec.icon}</span>
-				<span class="mon-label">{cleanName}</span>
-			</div>
-		{/if}
 	</div>
 </div>
 
@@ -112,8 +101,8 @@
 	.emitter-pad {
 		position: absolute;
 		left: 50%;
-		top: 38%;
-		width: 78%;
+		top: 54%;
+		width: 70%;
 		aspect-ratio: 1 / 1;
 		transform: translate(-50%, -50%) rotateX(68deg);
 		display: grid;
@@ -151,9 +140,9 @@
 	.projector-beam {
 		position: absolute;
 		left: 50%;
-		top: -10%;
-		width: 88%;
-		height: 52%;
+		top: 16%;
+		width: 84%;
+		height: 40%;
 		transform: translateX(-50%);
 		clip-path: polygon(8% 0%, 92% 0%, 66% 100%, 34% 100%);
 		background: linear-gradient(
@@ -183,9 +172,10 @@
 	.holo-figure-rig {
 		position: absolute;
 		left: 50%;
-		top: -28%;
-		width: 96%;
-		aspect-ratio: 1.22 / 1;
+		/* 카드 그림 칸 위에 겹쳐 띄운다. 출전 존 밖으로 나가 함정 존을 가리지 않게 한다 */
+		top: 14%;
+		width: 86%;
+		aspect-ratio: 1.45 / 1;
 		transform: translateX(-50%);
 		display: flex;
 		align-items: center;
@@ -194,14 +184,6 @@
 		filter:
 			drop-shadow(0 0 10px var(--hp-pri))
 			drop-shadow(0 6px 14px rgba(8, 145, 178, 0.45));
-	}
-	.holo-projection.duel .holo-figure-rig {
-		top: -30%;
-		width: 102%;
-	}
-	.holo-projection.compact .holo-figure-rig {
-		top: -22%;
-		width: 92%;
 	}
 	.holo-projection.is-ex .holo-figure-rig {
 		filter:
@@ -322,41 +304,6 @@
 		animation: holoLaserSweep 2.7s ease-in-out infinite;
 	}
 
-	.holo-id-tag {
-		position: absolute;
-		top: -9px;
-		left: 50%;
-		transform: translateX(-50%);
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		padding: 1px 7px;
-		border-radius: 999px;
-		background: rgba(8, 15, 32, 0.84);
-		border: 1px solid color-mix(in srgb, var(--hp-pri) 72%, #bae6fd);
-		box-shadow: 0 0 10px var(--hp-glow);
-		white-space: nowrap;
-		max-width: 112%;
-	}
-	.elem-dot {
-		font-size: 0.58rem;
-		line-height: 1;
-	}
-	.mon-label {
-		font-size: 0.58rem;
-		font-weight: 900;
-		letter-spacing: -0.02em;
-		color: #f0f9ff;
-		text-shadow: 0 0 6px var(--hp-pri);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		max-width: 86px;
-	}
-	.holo-projection.duel .mon-label {
-		font-size: 0.64rem;
-		max-width: 108px;
-	}
-
 	@keyframes holoBootMaterialize {
 		0% {
 			opacity: 0;
@@ -380,7 +327,7 @@
 			transform: translateX(-50%) translateY(0px);
 		}
 		50% {
-			transform: translateX(-50%) translateY(-6px);
+			transform: translateX(-50%) translateY(-3px);
 		}
 	}
 

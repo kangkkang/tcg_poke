@@ -20,7 +20,6 @@ import type {
 	BattleLeagueId,
 	Deck60,
 	DeckFormat,
-	MetaDeckDetail,
 	OpenedPack,
 	OwnedCardEntry,
 	StarterArchetypeId,
@@ -501,51 +500,6 @@ class CollectionStore {
 		}
 		this.persist();
 		return true;
-	}
-
-	/**
-	 * pokemontcgpocket.app의 20장 대회 추천 덱을 바인더에 자동 지급하고 즉시 활성 덱으로 장착!
-	 */
-	importMetaDeck(detail: MetaDeckDetail): Deck60 {
-		const now = new Date().toISOString();
-		const deckCards: Record<string, number> = {};
-
-		for (const entry of detail.cards) {
-			const copies = Math.max(1, Math.min(2, entry.copies));
-			deckCards[entry.card.id] = (deckCards[entry.card.id] ?? 0) + copies;
-
-			const existing = this.owned[entry.card.id];
-			if (existing) {
-				existing.count = Math.max(existing.count, copies);
-			} else {
-				this.owned[entry.card.id] = {
-					card: entry.card,
-					count: copies,
-					firstObtainedAt: now
-				};
-			}
-		}
-
-		const deckId = `meta-${detail.slug}`;
-		const existingIdx = this.decks.findIndex((d) => d.id === deckId);
-		const importedDeck: Deck60 = {
-			id: deckId,
-			name: `[대회덱] ${detail.nameKo}`,
-			format: 'pocket20',
-			archetypeSlug: detail.slug,
-			cards: deckCards,
-			updatedAt: now
-		};
-
-		if (existingIdx >= 0) {
-			this.decks[existingIdx] = importedDeck;
-		} else {
-			this.decks = [importedDeck, ...this.decks];
-		}
-
-		this.activeDeckId = deckId;
-		this.persist();
-		return importedDeck;
 	}
 
 	enrichCardDetail(enriched: TcgCard) {

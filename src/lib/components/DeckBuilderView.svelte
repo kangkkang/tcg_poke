@@ -6,10 +6,9 @@
 
 	interface Props {
 		onGoBattle?: () => void;
-		onGoMetaDecks?: () => void;
 	}
 
-	let { onGoBattle, onGoMetaDecks }: Props = $props();
+	let { onGoBattle }: Props = $props();
 
 	let showPickerModal = $state(false);
 	let toastMsg = $state('');
@@ -149,9 +148,6 @@
 			<button type="button" class="btn-lab" onclick={() => collectionStore.openStarterLab()}>
 				🥼 오박사 스타터 팩 받기
 			</button>
-			{#if onGoMetaDecks}
-				<button type="button" class="btn-tool" onclick={onGoMetaDecks}>🏆 추천 덱 복사</button>
-			{/if}
 			{#if onGoBattle}
 				<button type="button" class="btn-battle-go" disabled={!validation.valid} onclick={onGoBattle}>
 					⚔️ 이 덱으로 배틀 출격

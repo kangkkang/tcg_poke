@@ -3,7 +3,6 @@
 	import PackOpener from '#lib/components/PackOpener.svelte';
 	import CollectionBinder from '#lib/components/CollectionBinder.svelte';
 	import DeckBuilderView from '#lib/components/DeckBuilderView.svelte';
-	import KoreanMetaDecks from '#lib/components/KoreanMetaDecks.svelte';
 	import PvpBattleArena from '#lib/components/PvpBattleArena.svelte';
 	import StarterSelectionModal from '#lib/components/StarterSelectionModal.svelte';
 	import type { TcgSet } from '#lib/domain/types';
@@ -12,7 +11,7 @@
 	import { preloadImages } from '#lib/services/image-cache';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
-	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'metadecks' | 'expansion' | 'showcase';
+	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'expansion' | 'showcase';
 
 	let activeTab = $state<TabId>('pack');
 	let sets = $state<TcgSet[]>([]);
@@ -50,7 +49,7 @@
 		<div class="orb-icon"></div>
 		<div>
 			<h1>Poké-Holo TCG Arena 🇰🇷</h1>
-			<p>한국어 공식 카드 전체 연동 · 포켓몬별 대회 추천 덱 · 3D 스프링 홀로그램 수집 & 배틀</p>
+			<p>한국어 카드 수집 · 3D 홀로그램 · 20장 택티컬 배틀</p>
 		</div>
 	</div>
 
@@ -137,13 +136,6 @@
 	</button>
 	<button
 		type="button"
-		class:active={activeTab === 'metadecks'}
-		onclick={() => (activeTab = 'metadecks')}
-	>
-		🏆 한국어 포켓몬 추천 덱
-	</button>
-	<button
-		type="button"
 		class:active={activeTab === 'expansion'}
 		onclick={() => (activeTab = 'expansion')}
 	>
@@ -160,10 +152,7 @@
 	{:else if activeTab === 'deck'}
 		<DeckBuilderView
 			onGoBattle={() => (activeTab = 'battle')}
-			onGoMetaDecks={() => (activeTab = 'metadecks')}
 		/>
-	{:else if activeTab === 'metadecks'}
-		<KoreanMetaDecks onOpenBinder={() => (activeTab = 'deck')} />
 	{:else if activeTab === 'binder'}
 		<!-- 보유 카드는 외부 카탈로그 연결과 상관없이 항상 표시 -->
 		<CollectionBinder mode="binder" {sets} {selectedSet} onSelectSet={(s) => (selectedSet = s)} />

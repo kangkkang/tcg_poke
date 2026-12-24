@@ -221,24 +221,6 @@
 
 	<!-- 중앙 선택 부스터 파우치 실물 프리뷰 스테이지 -->
 	<div class="sealed-showcase-stage">
-		{#if selectedSetBoosters.length > 1}
-			<div class="multi-booster-Row">
-				<span class="multi-label">{selectedSet.name} 파우치 선택:</span>
-				{#each selectedSetBoosters as bVariant (bVariant.id)}
-					<button
-						type="button"
-						class="variant-pill"
-						class:active={activeBooster.id === bVariant.id}
-						onclick={() => {
-							selectedBoosterId = bVariant.id;
-						}}
-					>
-						{bVariant.subLabel ?? bVariant.name}
-					</button>
-				{/each}
-			</div>
-		{/if}
-
 		<button
 			type="button"
 			class="real-pack-preview-btn"
@@ -569,38 +551,6 @@
 		align-items: center;
 		padding: 1rem 0 2.4rem;
 		gap: 1.15rem;
-	}
-
-	.multi-booster-Row {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		flex-wrap: wrap;
-		justify-content: center;
-		background: rgba(15, 23, 42, 0.75);
-		border: 1px solid rgba(148, 163, 184, 0.24);
-		padding: 0.42rem 0.85rem;
-		border-radius: 999px;
-	}
-	.multi-label {
-		font-size: 0.78rem;
-		color: #94a3b8;
-		font-weight: 700;
-	}
-	.variant-pill {
-		padding: 0.28rem 0.72rem;
-		border-radius: 999px;
-		border: 1px solid rgba(148, 163, 184, 0.28);
-		background: rgba(30, 41, 59, 0.8);
-		color: #e2e8f0;
-		font-size: 0.78rem;
-		font-weight: 700;
-		cursor: pointer;
-	}
-	.variant-pill.active {
-		background: linear-gradient(135deg, #f59e0b, #ef4444);
-		border-color: transparent;
-		color: #fff;
 	}
 
 	.real-pack-preview-btn {
