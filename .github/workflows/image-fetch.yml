@@ -16,6 +16,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+      # A3-188은 TCGdex에 WebP가 없고 PNG만 있어서 바꿔 넣는다. 나머지가 빠지면 아래 개수 검사에서 실패한다
+      - run: |
+          sudo apt-get install -y -qq webp >/dev/null
+          d=static/card-images/tcgdex/ko/tcgp/A3/188
+          mkdir -p $d
+          curl -fsS -m 30 -o /tmp/188.png https://assets.tcgdex.net/ko/tcgp/A3/188/high.png
+          cwebp -quiet -q 88 /tmp/188.png -o $d/high.webp
       - run: node scripts/fetch-tcgdex-images.ts
       - run: |
           n=$(find static/card-images/tcgdex -name high.webp | wc -l)
