@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isCardLocked } from '#lib/domain/booster-pack-catalog';
 	import HoloCard from './HoloCard.svelte';
 	import {
 		classifyPokemonArchetype,
@@ -104,6 +105,7 @@
 
 	const ownedCount = $derived(collectionStore.owned[baseCardId]?.count ?? 0);
 	const inDeckCount = $derived(collectionStore.activeDeck.cards[baseCardId] ?? 0);
+	const craftLocked = $derived(isCardLocked(displayCard));
 	const craftCost = $derived(collectionStore.getCraftCost(displayCard));
 	const deckFormatLabel = '20장 공식 덱';
 	const maxCopyPerDeck = 2;
@@ -352,8 +354,8 @@
 						<span>현재 {deckFormatLabel} 투입: <strong>{inDeckCount}장</strong></span>
 					</div>
 					<div class="action-btns">
-						<button type="button" class="btn-craft" onclick={handleCraft}>
-							✦ 제작 ({craftCost}✦)
+						<button type="button" class="btn-craft" disabled={craftLocked} onclick={handleCraft}>
+							{craftLocked ? '🔒 추후 공개' : `✦ 제작 (${craftCost}✦)`}
 						</button>
 						<button
 							type="button"
@@ -692,6 +694,7 @@
 		background: linear-gradient(135deg, #0ea5e9, #10b981);
 		color: #042f2e;
 	}
+	.btn-craft:disabled,
 	.btn-deck:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
