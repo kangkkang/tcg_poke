@@ -23,7 +23,7 @@
 			// 한국어 공식 카드팩만 로드 및 노출 (글로벌 확장팩 숨김 처리)
 			const koSets = await fetchKoreanExpansions();
 			sets = koSets;
-			selectedSet = koSets.find((s) => s.id === 'B1a') ?? koSets[0] ?? null;
+			selectedSet = koSets.find((s) => s.id === 'A1') ?? koSets[0] ?? null;
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : '확장팩 목록 초기화 실패';
 		} finally {

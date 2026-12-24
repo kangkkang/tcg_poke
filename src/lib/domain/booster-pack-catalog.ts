@@ -318,6 +318,11 @@ export function getPrimaryPackImage(setId: string, fallbackSetName?: string): st
 	return getBoostersForSet(setId, fallbackSetName)[0].packImage;
 }
 
+/** 고른 부스터 팩에서 실제로 나오는 카드만 남긴다 */
+export function filterCardsForBooster(cards: TcgCard[], boosterId: string): TcgCard[] {
+	return cards.filter((c) => !c.boosterIds || c.boosterIds.includes(boosterId));
+}
+
 export interface EnrichedBoosterCarouselEntry {
 	booster: BoosterPackVariant;
 	set: TcgSet;

@@ -81,6 +81,8 @@ export interface TcgCard {
 	artist?: string;
 	flavorText?: string;
 	regulationMark?: string;
+	/** 이 카드가 나오는 부스터 팩 id. 없으면 확장팩의 모든 팩에서 나옴 */
+	boosterIds?: string[];
 	legalities?: {
 		unlimited?: string;
 		standard?: string;
