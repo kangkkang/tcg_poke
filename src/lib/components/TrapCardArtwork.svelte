@@ -6,10 +6,11 @@
 
 	let {
 		card,
-		eager = false
+		deferImage = false
 	}: {
 		card: TcgCard;
-		eager?: boolean;
+		/** true면 아직 그림을 부르지 않는다 (화면에서 먼 카드) */
+		deferImage?: boolean;
 	} = $props();
 
 	const resolved = $derived.by(() => {
@@ -103,7 +104,7 @@
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
 		<div class="fullart-scrim" aria-hidden="true"></div>
 	{/if}
 	<div class="card-sheet">
@@ -124,7 +125,7 @@
 			<div class="fullart-spacer"></div>
 		{:else}
 			<div class="art-window">
-				<img class="art-img" src={imgUrl} alt={cleanName} loading={eager ? 'eager' : 'lazy'} />
+				<img class="art-img" src={deferImage ? undefined : imgUrl} alt={cleanName} />
 				<div class="art-inner-rim"></div>
 			</div>
 		{/if}
@@ -140,7 +141,7 @@
 				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
-					<img class="effect-crop-img" src={imgUrl} alt="" loading={eager ? 'eager' : 'lazy'} />
+					<img class="effect-crop-img" src={deferImage ? undefined : imgUrl} alt="" />
 				</div>
 			{/if}
 			<div class="rule-strip">{ruleTipText}</div>

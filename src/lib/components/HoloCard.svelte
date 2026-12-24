@@ -51,6 +51,29 @@
 	let longPressTriggered = false;
 	let pressStartPos = { x: 0, y: 0 };
 
+	/**
+	 * 그림을 언제 부를지는 카드 상자의 위치로 직접 판단한다.
+	 * 브라우저의 loading="lazy"는 그림이 잘리거나 3D로 겹친 상자 안에 있으면
+	 * 휴대폰에서 "화면 밖"으로 보고 끝내 부르지 않는 경우가 있다.
+	 */
+	let nearViewport = $state(false);
+	const showImage = $derived(eagerImage || lod !== 'hand' || nearViewport);
+	$effect(() => {
+		if (showImage || !cardEl) return;
+		if (!('IntersectionObserver' in window)) {
+			nearViewport = true;
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) nearViewport = true;
+			},
+			{ rootMargin: '900px 300px' }
+		);
+		observer.observe(cardEl);
+		return () => observer.disconnect();
+	});
+
 	const springRotate = new Spring({ x: 0, y: 0 }, { stiffness: 0.082, damping: 0.28 });
 	const springGlare = new Spring({ x: 50, y: 50, o: 0 }, { stiffness: 0.082, damping: 0.28 });
 	const springBackground = new Spring({ x: 50, y: 50 }, { stiffness: 0.082, damping: 0.28 });
@@ -312,24 +335,22 @@
 					alt="Pokémon Card Back"
 					draggable="false"
 					decoding="async"
-					loading={eagerImage || lod === 'showcase' ? 'eager' : 'lazy'}
 				/>
 				<div class="card__back-glare"></div>
 			</div>
 			{#if !concealed}
 			<div class="card__front" class:face-hidden={showingBack}>
 				{#if isPokemonArtwork}
-					<PokemonCardArtwork {card} eager={eagerImage || lod === 'showcase' || lod === 'board'} />
+					<PokemonCardArtwork {card} deferImage={!showImage} />
 				{:else if isTrapArtwork}
-					<TrapCardArtwork {card} eager={eagerImage || lod === 'showcase' || lod === 'board'} />
+					<TrapCardArtwork {card} deferImage={!showImage} />
 				{:else}
 					<img
 						class:loaded={imgLoaded}
-						src={imgSrc}
+						src={showImage ? imgSrc : undefined}
 						alt={card.name}
 						draggable="false"
 						decoding="async"
-						loading={eagerImage || lod === 'showcase' ? 'eager' : 'lazy'}
 						onload={() => (imgLoaded = true)}
 						onerror={() => {
 							if (!useFallbackSmall && card.images.small && cardImageUrl(card.images.small) !== imgSrc) {

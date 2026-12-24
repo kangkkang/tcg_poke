@@ -7,10 +7,11 @@
 
 	let {
 		card,
-		eager = false
+		deferImage = false
 	}: {
 		card: TcgCard;
-		eager?: boolean;
+		/** true면 아직 그림을 부르지 않는다 (화면에서 먼 카드) */
+		deferImage?: boolean;
 	} = $props();
 
 	const rawTac = $derived((card as Partial<TacticalCard>).tactical);
@@ -175,7 +176,7 @@
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
 		<div
 			class="fullart-scrim"
 			class:printed-ability={abilities[0]?.type === '특성'}
@@ -218,9 +219,8 @@
 				<img
 					class="art-img"
 					class:global-crop={isGlobalSource}
-					src={imgUrl}
+					src={deferImage ? undefined : imgUrl}
 					alt={display.name}
-					loading={eager ? 'eager' : 'lazy'}
 				/>
 				<div class="art-inner-rim"></div>
 				{#if display.evolvesFrom}

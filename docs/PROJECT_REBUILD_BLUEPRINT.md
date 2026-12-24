@@ -977,6 +977,18 @@ export function getPrimaryPackImage(setId: string, fallbackSetName?: string): st
 	return getBoostersForSet(setId, fallbackSetName)[0].packImage;
 }
 
+/** 지금 열 수 있는 확장팩. 나머지는 "추후 공개"로 보이고 뜯기와 제작이 막힌다 */
+const OPEN_SET_IDS = new Set(['A1']);
+
+export function isSetLocked(setId: string): boolean {
+	return !OPEN_SET_IDS.has(setId);
+}
+
+/** 추후 공개 확장팩의 카드인지. 스타터·함정·프로모처럼 팩으로 팔지 않는 카드는 잠그지 않는다 */
+export function isCardLocked(card: TcgCard): boolean {
+	return card.setId in KO_SET_BOOSTER_MAP && !card.setId.startsWith('P-') && isSetLocked(card.setId);
+}
+
 /** 고른 부스터 팩에서 실제로 나오는 카드만 남긴다 */
 export function filterCardsForBooster(cards: TcgCard[], boosterId: string): TcgCard[] {
 	return cards.filter((c) => !c.boosterIds || c.boosterIds.includes(boosterId));
@@ -1194,10 +1206,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 	let {
 		card,
-		eager = false
+		deferImage = false
 	}: {
 		card: TcgCard;
-		eager?: boolean;
+		/** true면 아직 그림을 부르지 않는다 (화면에서 먼 카드) */
+		deferImage?: boolean;
 	} = $props();
 
 	const resolved = $derived.by(() => {
@@ -1291,7 +1304,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
 		<div class="fullart-scrim" aria-hidden="true"></div>
 	{/if}
 	<div class="card-sheet">
@@ -1312,7 +1325,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			<div class="fullart-spacer"></div>
 		{:else}
 			<div class="art-window">
-				<img class="art-img" src={imgUrl} alt={cleanName} loading={eager ? 'eager' : 'lazy'} />
+				<img class="art-img" src={deferImage ? undefined : imgUrl} alt={cleanName} />
 				<div class="art-inner-rim"></div>
 			</div>
 		{/if}
@@ -1328,7 +1341,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
-					<img class="effect-crop-img" src={imgUrl} alt="" loading={eager ? 'eager' : 'lazy'} />
+					<img class="effect-crop-img" src={deferImage ? undefined : imgUrl} alt="" />
 				</div>
 			{/if}
 			<div class="rule-strip">{ruleTipText}</div>
@@ -1751,10 +1764,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 	let {
 		card,
-		eager = false
+		deferImage = false
 	}: {
 		card: TcgCard;
-		eager?: boolean;
+		/** true면 아직 그림을 부르지 않는다 (화면에서 먼 카드) */
+		deferImage?: boolean;
 	} = $props();
 
 	const rawTac = $derived((card as Partial<TacticalCard>).tactical);
@@ -1919,7 +1933,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={imgUrl} alt="" aria-hidden="true" loading={eager ? 'eager' : 'lazy'} />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
 		<div
 			class="fullart-scrim"
 			class:printed-ability={abilities[0]?.type === '특성'}
@@ -1962,9 +1976,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				<img
 					class="art-img"
 					class:global-crop={isGlobalSource}
-					src={imgUrl}
+					src={deferImage ? undefined : imgUrl}
 					alt={display.name}
-					loading={eager ? 'eager' : 'lazy'}
 				/>
 				<div class="art-inner-rim"></div>
 				{#if display.evolvesFrom}
@@ -2780,6 +2793,29 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	let longPressTriggered = false;
 	let pressStartPos = { x: 0, y: 0 };
 
+	/**
+	 * 그림을 언제 부를지는 카드 상자의 위치로 직접 판단한다.
+	 * 브라우저의 loading="lazy"는 그림이 잘리거나 3D로 겹친 상자 안에 있으면
+	 * 휴대폰에서 "화면 밖"으로 보고 끝내 부르지 않는 경우가 있다.
+	 */
+	let nearViewport = $state(false);
+	const showImage = $derived(eagerImage || lod !== 'hand' || nearViewport);
+	$effect(() => {
+		if (showImage || !cardEl) return;
+		if (!('IntersectionObserver' in window)) {
+			nearViewport = true;
+			return;
+		}
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) nearViewport = true;
+			},
+			{ rootMargin: '900px 300px' }
+		);
+		observer.observe(cardEl);
+		return () => observer.disconnect();
+	});
+
 	const springRotate = new Spring({ x: 0, y: 0 }, { stiffness: 0.082, damping: 0.28 });
 	const springGlare = new Spring({ x: 50, y: 50, o: 0 }, { stiffness: 0.082, damping: 0.28 });
 	const springBackground = new Spring({ x: 50, y: 50 }, { stiffness: 0.082, damping: 0.28 });
@@ -3041,24 +3077,22 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 					alt="Pokémon Card Back"
 					draggable="false"
 					decoding="async"
-					loading={eagerImage || lod === 'showcase' ? 'eager' : 'lazy'}
 				/>
 				<div class="card__back-glare"></div>
 			</div>
 			{#if !concealed}
 			<div class="card__front" class:face-hidden={showingBack}>
 				{#if isPokemonArtwork}
-					<PokemonCardArtwork {card} eager={eagerImage || lod === 'showcase' || lod === 'board'} />
+					<PokemonCardArtwork {card} deferImage={!showImage} />
 				{:else if isTrapArtwork}
-					<TrapCardArtwork {card} eager={eagerImage || lod === 'showcase' || lod === 'board'} />
+					<TrapCardArtwork {card} deferImage={!showImage} />
 				{:else}
 					<img
 						class:loaded={imgLoaded}
-						src={imgSrc}
+						src={showImage ? imgSrc : undefined}
 						alt={card.name}
 						draggable="false"
 						decoding="async"
-						loading={eagerImage || lod === 'showcase' ? 'eager' : 'lazy'}
 						onload={() => (imgLoaded = true)}
 						onerror={() => {
 							if (!useFallbackSmall && card.images.small && cardImageUrl(card.images.small) !== imgSrc) {
@@ -15443,6 +15477,7 @@ export function localizeTcgCard(card: TcgCard): TcgCard {
 
 #### F-12. 수집 · 경제 · 덱 스토어 (`src/lib/services/collection-store.svelte.ts`)
 ```ts
+import { isCardLocked, isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
 	getDeckFormatSpec,
 	isBasicEnergyCard,
@@ -16020,6 +16055,7 @@ class CollectionStore {
 
 	consumePackAndRegister(pack: OpenedPack): boolean {
 		if (this.packCredits < 1) return false;
+		if (isSetLocked(pack.set.id)) return false;
 		this.packCredits -= 1;
 		this.totalPacksOpened += 1;
 
@@ -16053,6 +16089,7 @@ class CollectionStore {
 	}
 
 	craftCard(card: TcgCard): boolean {
+		if (isCardLocked(card)) return false;
 		const cost = this.getCraftCost(card);
 		if (this.craftDust < cost) return false;
 		this.craftDust -= cost;

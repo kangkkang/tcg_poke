@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
-	import OfflineSaveButton from './OfflineSaveButton.svelte';
 	import PackOpeningModal from './pack/PackOpeningModal.svelte';
 	import {
 		buildBoosterCarouselEntries,
 		filterCardsForBooster,
-		getBoostersForSet
+		getBoostersForSet,
+		isSetLocked
 	} from '#lib/domain/booster-pack-catalog';
 	import { generateBoosterPack } from '#lib/domain/pack-engine';
 	import type { BoosterPackVariant, OpenedPack, TcgSet } from '#lib/domain/types';
@@ -67,6 +67,7 @@
 		return selectedSetBoosters.find((b) => b.id === selectedBoosterId) ?? selectedSetBoosters[0];
 	});
 
+	const locked = $derived(isSetLocked(selectedSet.id));
 	const displayPackImage = $derived(cardImageUrl(activeBooster.packImage));
 	const displayPackTitle = $derived(activeBooster.name);
 
@@ -93,7 +94,7 @@
 	}
 
 	async function handleStartOpenPack(forceGod = false) {
-		if (loadingPack) return;
+		if (loadingPack || locked) return;
 		if (collectionStore.packCredits < 1) {
 			errorMsg = '부스터 팩 티켓이 부족합니다! 상단 [+5 무료 충전] 버튼을 눌러주세요.';
 			return;
@@ -148,7 +149,7 @@
 						class:active={selectedSet.id === fset.id}
 						onclick={() => selectSetAndBooster(fset)}
 					>
-						{fset.name}
+						{isSetLocked(fset.id) ? '🔒 ' : ''}{fset.name}
 					</button>
 				{/each}
 			</div>
@@ -176,19 +177,21 @@
 			<div bind:this={carouselEl} class="booster-carousel">
 				{#each allCarouselEntries as entry (entry.booster.id)}
 					{@const isSelected = activeBooster.id === entry.booster.id}
+					{@const entryLocked = isSetLocked(entry.set.id)}
 					<button
 						type="button"
 						class="booster-carousel-item"
 						class:selected={isSelected}
+						class:locked={entryLocked}
 						onclick={() => selectSetAndBooster(entry.set, entry.booster)}
 					>
 						<div class="booster-thumb-frame">
 							<img
 								src={cardImageUrl(entry.booster.packImage)}
 								alt={entry.booster.name}
-								loading="lazy"
 								draggable="false"
 							/>
+							{#if entryLocked}<span class="locked-tag">추후 공개</span>{/if}
 						</div>
 						<span class="booster-item-label">{entry.booster.name}</span>
 					</button>
@@ -233,7 +236,8 @@
 		<button
 			type="button"
 			class="real-pack-preview-btn"
-			disabled={loadingPack}
+			class:locked
+			disabled={loadingPack || locked}
 			onpointermove={handleStagePointerMove}
 			onpointerleave={resetStageTilt}
 			onclick={() => handleStartOpenPack(false)}
@@ -244,9 +248,13 @@
 				<img src={displayPackImage} alt={displayPackTitle} draggable="false" />
 				<div class="real-pack-sheen"></div>
 				<!-- 상단 12% 절취선 힌트 라인 -->
-				<div class="preview-tear-hint-line" aria-hidden="true">
-					<span>✂ 클릭 후 상단 절취선 드래그 개봉</span>
-				</div>
+				{#if locked}
+					<span class="locked-seal">🔒 추후 공개</span>
+				{:else}
+					<div class="preview-tear-hint-line" aria-hidden="true">
+						<span>✂ 클릭 후 상단 절취선 드래그 개봉</span>
+					</div>
+				{/if}
 			</div>
 		</button>
 
@@ -259,26 +267,28 @@
 			<button
 				type="button"
 				class="btn-primary-open"
-				disabled={loadingPack}
+				disabled={loadingPack || locked}
 				onclick={() => handleStartOpenPack(false)}
 			>
-				{loadingPack
+				{locked
+					? '🔒 추후 공개될 팩입니다'
+					: loadingPack
 					? '부스터 팩 준비 중...'
 					: `⚡ 이 부스터 팩 뜯기 (보유 티켓: ${collectionStore.packCredits})`}
 			</button>
-			<button
-				type="button"
-				class="btn-god-pack"
-				disabled={loadingPack}
-				onclick={() => handleStartOpenPack(true)}
-				title="전 슬롯 고등급 홀로그램이 등장하는 갓팩을 체험 개봉합니다"
-			>
-				✨ 홀로그램 갓팩(God Pack) 체험 개봉
-			</button>
+			{#if !locked}
+				<button
+					type="button"
+					class="btn-god-pack"
+					disabled={loadingPack}
+					onclick={() => handleStartOpenPack(true)}
+					title="전 슬롯 고등급 홀로그램이 등장하는 갓팩을 체험 개봉합니다"
+				>
+					✨ 홀로그램 갓팩(God Pack) 체험 개봉
+				</button>
+			{/if}
 		</div>
 	</div>
-
-	<OfflineSaveButton />
 
 	{#if currentPack}
 		<PackOpeningModal
@@ -468,6 +478,47 @@
 		height: 100%;
 		object-fit: contain;
 		filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.6));
+	}
+
+	.booster-thumb-frame {
+		position: relative;
+	}
+	.booster-carousel-item.locked img,
+	.real-pack-preview-btn.locked img {
+		filter: grayscale(0.85) brightness(0.55);
+	}
+	.locked-tag {
+		position: absolute;
+		inset: auto 0 38%;
+		padding: 0.12rem 0;
+		background: rgba(2, 6, 23, 0.86);
+		color: #fde68a;
+		font-size: 0.62rem;
+		font-weight: 800;
+		text-align: center;
+		white-space: nowrap;
+	}
+	.real-pack-preview-btn.locked {
+		cursor: not-allowed;
+	}
+	.btn-primary-open:disabled {
+		background: #334155;
+		color: #cbd5e1;
+		box-shadow: none;
+		cursor: not-allowed;
+	}
+	.locked-seal {
+		position: absolute;
+		inset: 44% auto auto 50%;
+		transform: translate(-50%, -50%);
+		padding: 0.5rem 1rem;
+		border-radius: 999px;
+		border: 1px solid rgba(253, 230, 138, 0.55);
+		background: rgba(2, 6, 23, 0.88);
+		color: #fde68a;
+		font-size: 1rem;
+		font-weight: 800;
+		white-space: nowrap;
 	}
 
 	.booster-item-label {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import HoloCard from './HoloCard.svelte';
+	import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 	import type { TcgCard, TcgSet } from '#lib/domain/types';
 	import { fetchPokeHoloShowcaseCards, fetchSetCards } from '#lib/services/tcg-catalog';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
@@ -92,7 +93,7 @@
 				}}
 			>
 				{#each sets.filter((s) => (s.source ?? 'ko-pocket') === 'ko-pocket') as s (s.id)}
-					<option value={s.id}>[{s.series}] {s.name} ({s.total}장)</option>
+					<option value={s.id}>[{s.series}] {s.name} ({s.total}장){isSetLocked(s.id) ? ' · 추후 공개' : ''}</option>
 				{/each}
 			</select>
 		{/if}

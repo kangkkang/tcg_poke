@@ -1,3 +1,4 @@
+import { isCardLocked, isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
 	getDeckFormatSpec,
 	isBasicEnergyCard,
@@ -575,6 +576,7 @@ class CollectionStore {
 
 	consumePackAndRegister(pack: OpenedPack): boolean {
 		if (this.packCredits < 1) return false;
+		if (isSetLocked(pack.set.id)) return false;
 		this.packCredits -= 1;
 		this.totalPacksOpened += 1;
 
@@ -608,6 +610,7 @@ class CollectionStore {
 	}
 
 	craftCard(card: TcgCard): boolean {
+		if (isCardLocked(card)) return false;
 		const cost = this.getCraftCost(card);
 		if (this.craftDust < cost) return false;
 		this.craftDust -= cost;

@@ -4,6 +4,5 @@
 		"strict": true,
 		"paths": { "#lib/*": ["./src/lib/*"] }
 	},
-	"include": ["src", "scripts", "vite.config.ts"],
-	"exclude": ["src/service-worker"]
+	"include": ["src", "scripts", "vite.config.ts"]
 }
