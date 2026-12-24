@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
 	import { holoCutoutUrl } from '#lib/domain/holo-cutouts';
+	import { getHoloGrade, isFullArtCard, isRuleBoxCard } from '#lib/domain/holo-grade';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -10,41 +11,30 @@
 		card,
 		compact = false,
 		isOpponent = false,
-		lunge = null
+		lunge = null,
+		entering = false
 	}: {
 		card: TcgCard;
 		compact?: boolean;
 		isOpponent?: boolean;
 		/** 공격 대상까지의 거리(px). 있으면 홀로그램이 카드에서 떨어져 나가 돌진한다 */
 		lunge?: { x: number; y: number } | null;
+		/** 방금 존에 놓였으면 등장 연출을 한다 */
+		entering?: boolean;
 	} = $props();
 
 	const primaryType = $derived(normalizeEnergyType(card.types?.[0] || 'Colorless'));
 	const elemSpec = $derived(getElementVfx(primaryType));
-	const isFullArt = $derived(
-		Boolean(card.holo?.isGallery) ||
-			/^[★👑]|왕관|illustration|special art|rainbow|gold/i.test(card.rarity || '')
-	);
+	const isFullArt = $derived(isFullArtCard(card));
 	const isGlobalSource = $derived(card.cardSource === 'global-tcg');
 	const isFlipMonster = $derived((card as Partial<TacticalCard>).tactical?.kind === 'flip-monster');
-	const isEx = $derived(
-		card.subtypes?.some((s) => ['ex', 'v', 'vmax', 'vstar', 'gx'].includes(s.toLowerCase())) ||
-			/\b(ex|VMAX|VSTAR|GX|V)$/i.test(card.name)
-	);
+	const isEx = $derived(isRuleBoxCard(card));
 	const imgUrl = $derived(cardImageUrl(card.images.large || card.images.small));
 	const cutoutUrl = $derived(holoCutoutUrl(card.images.large || card.images.small));
 	let cutoutFailed = $state(false);
 	const showCutout = $derived(cutoutUrl !== null && !cutoutFailed);
 	/** 받침과 입자를 정하는 등급 */
-	const grade = $derived(
-		isFullArt || /색이 다른|shiny/i.test(card.rarity || '')
-			? 'prism'
-			: isEx || /♦4/.test(card.rarity || '')
-				? 'gold'
-				: /♦3/.test(card.rarity || '')
-					? 'rare'
-					: 'base'
-	);
+	const grade = $derived(getHoloGrade(card));
 	// 자리와 시차를 고정해 다시 그려도 입자가 튀지 않게 한다
 	const SPARKS = [
 		{ x: 18, d: 0, s: 2.6 },
@@ -65,6 +55,7 @@
 	class:is-flip={isFlipMonster}
 	class:cutout={showCutout}
 	class:lunging={lunge !== null}
+	class:entering
 	data-grade={grade}
 	style="{lunge ? `--lunge-x:${lunge.x}px; --lunge-y:${lunge.y}px; ` : ''}--hp-pri:{elemSpec.primary}; --hp-sec:{elemSpec.secondary}; --hp-glow:{elemSpec.glow};"
 	aria-hidden="true"
@@ -257,7 +248,10 @@
 		object-fit: contain;
 		object-position: center bottom;
 	}
+	/* 몸 전체가 나온 그림은 존 옆으로도 조금 나간다 */
 	.holo-projection.cutout .holo-figure-rig {
+		width: 126%;
+		aspect-ratio: 1.34 / 1;
 		filter: drop-shadow(0 0 5px var(--hp-pri)) drop-shadow(0 5px 5px rgba(2, 6, 23, 0.5));
 	}
 	.holo-projection.cutout[data-grade='gold'] .holo-figure-rig {
@@ -327,9 +321,45 @@
 		}
 	}
 
+	/* 등장: 일반은 아래에서 위로 조립되고, ex·★는 빛 속에서 솟아오른다 */
+	.holo-projection.entering .holo-figure-rig {
+		animation: holoAssemble 0.95s linear both;
+	}
+	.holo-projection.entering[data-grade='gold'] .holo-figure-rig,
+	.holo-projection.entering[data-grade='prism'] .holo-figure-rig {
+		animation: holoRise 0.95s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+	}
+	@keyframes holoAssemble {
+		0%,
+		11% {
+			transform: translateX(-50%);
+			clip-path: inset(105% -10% -10% -10%);
+		}
+		63%,
+		100% {
+			transform: translateX(-50%);
+			clip-path: inset(-15% -10% -10% -10%);
+		}
+	}
+	@keyframes holoRise {
+		0% {
+			transform: translateX(-50%) translateY(26%) scale(0.5);
+			opacity: 0;
+		}
+		18% {
+			opacity: 1;
+		}
+		55% {
+			transform: translateX(-50%) translateY(-4%) scale(1.1);
+		}
+		100% {
+			transform: translateX(-50%);
+		}
+	}
+
 	/* 공격: 뒤로 웅크렸다가 대상까지 돌진하고 돌아온다 */
 	.holo-projection.lunging .holo-figure-rig {
-		animation: holoLunge 0.68s cubic-bezier(0.3, 0, 0.3, 1) both;
+		animation: holoLunge 0.78s cubic-bezier(0.3, 0, 0.3, 1) both;
 	}
 	.holo-projection.lunging .orbit-halo {
 		opacity: 0;
@@ -543,6 +573,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.holo-figure-rig,
 		.holo-projection.lunging .holo-figure-rig,
+		.holo-projection.entering .holo-figure-rig,
 		.spark,
 		.emitter-ring.outer,
 		.emitter-ring.inner,

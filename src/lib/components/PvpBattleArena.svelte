@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import TacticalArenaController from './battle/TacticalArenaController.svelte';
+	import { ATTACK_HIT_MS } from './battle/fx/fx-presets';
 	import { BATTLE_DEMO_CARDS } from '#lib/domain/battle-demo-cards';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import { LEAGUE_CONFIGS } from '#lib/domain/leveling-system';
@@ -162,8 +163,8 @@
 			setTimeout(() => {
 				if (attackVfx?.id === eventId) attackVfx = null;
 				isAttackAnimating = false;
-			}, 740);
-		}, 260);
+			}, 860);
+		}, ATTACK_HIT_MS);
 	}
 
 	onMount(() => {
@@ -404,6 +405,12 @@
 			</button>
 			<button type="button" onclick={() => previewDemoAttack('Fighting', '메테오 정권', 160, true)}>
 				🥊 격투 강타
+			</button>
+			<button type="button" onclick={() => previewDemoAttack('Darkness', '어둠의 발톱', 120, false)}>
+				🌑 악 할퀴기
+			</button>
+			<button type="button" onclick={() => previewDemoAttack('Metal', '강철 칼날', 120, false)}>
+				⚙️ 강철 베기
 			</button>
 		</div>
 	</div>

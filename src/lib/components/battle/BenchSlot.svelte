@@ -33,7 +33,7 @@
 	const curHp = $derived(monster ? Math.max(0, maxHp - monster.damage) : 0);
 </script>
 
-<div class="bench-slot" class:selected class:drop-hint={dropHint} class:opp={!isOwner}>
+<div data-mon-id={monster?.instanceId} class="bench-slot" class:selected class:drop-hint={dropHint} class:opp={!isOwner}>
 	{#if monster}
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->

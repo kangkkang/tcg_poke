@@ -3,6 +3,7 @@
 	import { canActivateTrapNow, type TacticalMonsterSlot, type TacticalTrapSlot } from '#lib/domain/tactical-types';
 	import MonsterHoloProjection from './MonsterHoloProjection.svelte';
 	import { getEnergyMeta } from './battle-helpers';
+	import { RANGED_LUNGE, getAttackFx } from './fx/fx-presets';
 	import './battle-motions.css';
 
 	let {
@@ -18,11 +19,11 @@
 		dropHint = false,
 		isActor = false,
 		attackTargetId = undefined,
+		attackElement = 'Colorless',
+		entering = false,
 		atkMotionType = 'meteor-impact',
 		atkDir = -1,
 		isVictimImpact = false,
-		impactDamage = 0,
-		impactWeakness = false,
 		isHighlighted = false,
 		auraColor = '#fde047',
 		onSlotClick,
@@ -41,11 +42,11 @@
 		dropHint?: boolean;
 		isActor?: boolean;
 		attackTargetId?: string;
+		attackElement?: string;
+		entering?: boolean;
 		atkMotionType?: string;
 		atkDir?: number;
 		isVictimImpact?: boolean;
-		impactDamage?: number;
-		impactWeakness?: boolean;
 		isHighlighted?: boolean;
 		auraColor?: string;
 		onSlotClick: () => void;
@@ -66,11 +67,13 @@
 			.closest('.tac-mobile-shell, .tac-pc-arena')
 			?.querySelector(`[data-mon-id="${attackTargetId}"]`);
 		if (!target) return;
+		// 멀리서 쏘는 타입은 조금만 나갔다가 쏜다
+		const reach = getAttackFx(attackElement).ranged ? RANGED_LUNGE : 0.88;
 		const from = slotEl.getBoundingClientRect();
 		const to = target.getBoundingClientRect();
 		lunge = {
-			x: Math.round((to.left + to.width / 2 - from.left - from.width / 2) * 0.88),
-			y: Math.round((to.top - from.top) * 0.88)
+			x: Math.round((to.left + to.width / 2 - from.left - from.width / 2) * reach),
+			y: Math.round((to.top - from.top) * reach)
 		};
 	});
 </script>
@@ -157,6 +160,7 @@
 								{compact}
 								isOpponent={!isOwner}
 								{lunge}
+								{entering}
 							/>
 						{/if}
 						{#if !compact && canInspectMonster}
@@ -191,10 +195,6 @@
 						</div>
 						<span class="hp-txt">{curHp}/{maxHp}</span>
 					</div>
-				{/if}
-
-				{#if isVictimImpact && impactDamage > 0}
-					<div class="dmg-pop">-{impactDamage}{impactWeakness ? ' 약점!' : ''}</div>
 				{/if}
 
 				{#if !monster.faceDown}
@@ -234,7 +234,7 @@
 		isOwner && trap && trap.card.tactical.trapTrigger === 'free-chain' && readyCheck.ok}
 	{@const tier = trap?.card.tactical.trapTier ?? 'normal'}
 	{@const isSealed = Boolean(trap && trap.sealedTurn >= turnNumber)}
-	<div class="tslot trap" class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
+	<div data-mon-id={trap?.instanceId} class="tslot trap" class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
 		{#if trap}
 			{@const canInspectTrap = Boolean((isOwner || trap.revealed) && onInspect)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -535,21 +535,6 @@
 		background: rgba(15, 23, 42, 0.92);
 		border: 1px solid rgba(244, 114, 182, 0.6);
 		color: #fbcfe8;
-	}
-	.dmg-pop {
-		position: absolute;
-		top: 32%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		background: #ef4444;
-		color: #fff;
-		font-weight: 900;
-		font-size: 0.85rem;
-		padding: 0.2rem 0.5rem;
-		border-radius: 99px;
-		box-shadow: 0 6px 18px rgba(239, 68, 68, 0.65);
-		z-index: 15;
-		white-space: nowrap;
 	}
 	.slot-micro-bar {
 		display: flex;
