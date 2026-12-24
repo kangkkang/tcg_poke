@@ -1,0 +1,53 @@
+name: GitHub Pages 배포
+
+# main에 푸시하면 시연용 정적 사이트를 GitHub Pages에 올린다.
+# 정적 사이트에는 서버가 없어서 /api를 빼고 빌드하며, 게임은 내장 시연 카드로 동작한다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: 정적 사이트용으로 서버 코드 빼기
+        run: |
+          rm -rf src/routes/api src/lib/server scripts
+          echo "export const prerender = true;" > src/routes/+layout.ts
+      - name: 빌드
+        env:
+          STATIC_BUILD: '1'
+          BASE_PATH: /${{ github.event.repository.name }}
+          VITE_CARD_IMAGE_BASE: /${{ github.event.repository.name }}/card-images
+        run: |
+          npm run build
+          touch build/.nojekyll
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
