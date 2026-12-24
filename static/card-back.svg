@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 920" width="660" height="920">
+  <defs>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b6fd8" />
+      <stop offset="50%" stop-color="#1e3f8f" />
+      <stop offset="100%" stop-color="#142963" />
+    </linearGradient>
+    <radialGradient id="bgSwirl" cx="50%" cy="50%" r="62%">
+      <stop offset="0%" stop-color="#3a86ff" />
+      <stop offset="38%" stop-color="#1c4eb8" />
+      <stop offset="75%" stop-color="#0d235e" />
+      <stop offset="100%" stop-color="#071336" />
+    </radialGradient>
+    <linearGradient id="topBall" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff5964" />
+      <stop offset="55%" stop-color="#e61c2b" />
+      <stop offset="100%" stop-color="#9e0b16" />
+    </linearGradient>
+    <linearGradient id="botBall" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="70%" stop-color="#e2e8f0" />
+      <stop offset="100%" stop-color="#cbd5e1" />
+    </linearGradient>
+    <radialGradient id="energyGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.75" />
+      <stop offset="60%" stop-color="#38bdf8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldTrim" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#facc15" />
+      <stop offset="50%" stop-color="#fef08a" />
+      <stop offset="100%" stop-color="#eab308" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="0" y="0" width="660" height="920" rx="34" ry="34" fill="url(#borderGrad)" />
+  <rect x="28" y="28" width="604" height="864" rx="22" ry="22" fill="url(#bgSwirl)" stroke="#60a5fa" stroke-opacity="0.45" stroke-width="3" />
+
+  <!-- Cosmic Energy Rings -->
+  <g opacity="0.42" fill="none" stroke="#93c5fd">
+    <ellipse cx="330" cy="460" rx="245" ry="355" stroke-width="2.5" stroke-dasharray="12 10" />
+    <ellipse cx="330" cy="460" rx="210" ry="300" stroke-width="1.8" transform="rotate(-14 330 460)" />
+    <ellipse cx="330" cy="460" rx="210" ry="300" stroke-width="1.8" transform="rotate(14 330 460)" />
+    <circle cx="330" cy="460" r="225" stroke-width="1.5" stroke-opacity="0.6" />
+  </g>
+
+  <!-- Corner Ornaments -->
+  <g stroke="url(#goldTrim)" stroke-width="3" fill="none" opacity="0.65">
+    <path d="M52 96 L52 52 L96 52" />
+    <path d="M608 96 L608 52 L564 52" />
+    <path d="M52 824 L52 868 L96 868" />
+    <path d="M608 824 L608 868 L564 868" />
+  </g>
+
+  <!-- Center Glow -->
+  <circle cx="330" cy="460" r="215" fill="url(#energyGlow)" />
+
+  <!-- Top Banner -->
+  <g transform="translate(330, 165)">
+    <rect x="-175" y="-30" width="350" height="60" rx="30" fill="#0b1d4d" stroke="url(#goldTrim)" stroke-width="4" />
+    <text x="0" y="9" text-anchor="middle" fill="url(#goldTrim)" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="28" letter-spacing="5">POCKET HOLO</text>
+  </g>
+
+  <!-- Center Poké Orb -->
+  <g transform="translate(330, 460) rotate(-12)">
+    <circle cx="0" cy="0" r="144" fill="#091538" />
+    <path d="M -136 0 A 136 136 0 0 1 136 0 Z" fill="url(#topBall)" />
+    <path d="M -136 0 A 136 136 0 0 0 136 0 Z" fill="url(#botBall)" />
+    <rect x="-138" y="-13" width="276" height="26" fill="#0f172a" />
+    <circle cx="0" cy="0" r="136" fill="none" stroke="#0f172a" stroke-width="12" />
+    <circle cx="0" cy="0" r="46" fill="#0f172a" />
+    <circle cx="0" cy="0" r="32" fill="#f8fafc" />
+    <circle cx="0" cy="0" r="19" fill="none" stroke="#94a3b8" stroke-width="3" />
+    <ellipse cx="-48" cy="-68" rx="38" ry="18" transform="rotate(-28 -48 -68)" fill="#ffffff" opacity="0.32" />
+  </g>
+
+  <!-- Bottom Banner -->
+  <g transform="translate(330, 755)">
+    <rect x="-155" y="-26" width="310" height="52" rx="26" fill="#0b1d4d" stroke="#60a5fa" stroke-width="3" />
+    <text x="0" y="7" text-anchor="middle" fill="#e0f2fe" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="21" letter-spacing="4">TRADING CARD</text>
+  </g>
+</svg>
