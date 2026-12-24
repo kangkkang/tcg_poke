@@ -161,6 +161,9 @@
 			<span class="deck-count-pill" class:valid={validation.valid}>
 				{validation.totalCards} / {validation.targetSize}장
 			</span>
+			<span class="deck-count-pill" class:valid={validation.totalCp <= validation.cpCap}>
+				{validation.totalCp} / {validation.cpCap} CP
+			</span>
 			<span class="ratio-inline">
 				포켓몬 <strong>{validation.pokemonCount}</strong> · 함정/트레이너 <strong>{validation.trainerCount}</strong> · 에너지 <strong>{validation.energyCount}</strong>
 			</span>

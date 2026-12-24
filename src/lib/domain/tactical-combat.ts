@@ -7,7 +7,10 @@ import {
 import { canPayAttackCost, isBasicPokemon, type PlayerId } from './battle-engine';
 import {
 	attachTacticalEnergy,
+	deployFromBench,
 	manualFlipMonster,
+	placeOnBench,
+	retreatTacticalMonster,
 	playTacticalFieldOrSupporter,
 	setTacticalTrap,
 	summonTacticalMonster
@@ -689,6 +692,29 @@ export function commitTacticalAttack(
 	};
 }
 
+/** 빈 출전 존은 공격받지 않으므로, 비운 채로 차례를 넘기지 못하게 대기 중인 포켓몬을 내보낸다 */
+function fillEmptyFront(match: TacticalMatchState, side: TacticalPlayerState) {
+	if (side.frontRow.some(Boolean)) return;
+	const remainingHp = (m: TacticalMonsterSlot) => (m.card.hp ?? 70) - m.damage;
+	let pick = -1;
+	side.bench.forEach((m, idx) => {
+		if (m && (pick < 0 || remainingHp(m) > remainingHp(side.bench[pick]!))) pick = idx;
+	});
+	if (pick < 0) return;
+	const mon = side.bench[pick]!;
+	side.bench[pick] = null;
+	mon.slotIndex = 0;
+	mon.enteredFront = true;
+	side.frontRow[0] = mon;
+	const text = `출전 존이 비어 대기하던 '${mon.card.name}'이(가) 출전했습니다.`;
+	pushTacticalLog(match, side.id, text, 'rule');
+	setNotice(match, text);
+}
+
+function setNotice(match: TacticalMatchState, text: string) {
+	match.notice = { id: `${match.roomId}-${match.turnNumber}-${Math.random().toString(36).slice(2, 8)}`, text };
+}
+
 export function endTacticalTurn(match: TacticalMatchState) {
 	if (match.winner || match.pendingChain) return;
 	const ending = getTacticalPlayer(match, match.activePlayer);
@@ -702,7 +728,7 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	}
 
 	// 1. 턴을 마치는 진영의 마비 자동 해제 및 임시 버프 초기화
-	ending.frontRow.forEach((m) => {
+	[...ending.frontRow, ...ending.bench].forEach((m) => {
 		if (m) {
 			if (m.status === 'paralyzed') {
 				m.status = 'normal';
@@ -743,13 +769,14 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	}
 	sweepKnockouts(match);
 	if (match.winner) return;
+	fillEmptyFront(match, ending);
 
 	const nextId = match.activePlayer === 'p1' ? 'p2' : 'p1';
 	match.activePlayer = nextId;
 	match.turnNumber += 1;
 
 	const nextSide = getTacticalPlayer(match, nextId);
-	nextSide.frontRow.forEach((m) => {
+	[...nextSide.frontRow, ...nextSide.bench].forEach((m) => {
 		if (m) {
 			m.tempShield = 0;
 			m.thornsDamage = 0;
@@ -760,6 +787,8 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	nextSide.supporterUsedThisTurn = false;
 	nextSide.fieldPlayedThisTurn = false;
 	nextSide.attackedThisTurn = false;
+	nextSide.retreatedThisTurn = false;
+	nextSide.retreatedInstanceId = null;
 
 	if (drawCards(nextSide, 1) === 0 && nextSide.deck.length === 0) {
 		match.winner = ending.id;
@@ -769,6 +798,18 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	}
 
 	pushTacticalLog(match, 'system', `── 턴 ${match.turnNumber}: ${nextSide.name}의 차례 ──`, 'rule');
+}
+
+/** 체력이 이 값 이하로 남으면 AI가 후퇴를 고려한다 */
+const AI_RETREAT_HP = 30;
+
+function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null): boolean {
+	if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep') return false;
+	return (m.card.attacks ?? []).some(
+		(atk, k) =>
+			!isAttackLockedByOverheat(m, k, parseTacticalDamage(atk.damage), match.turnNumber) &&
+			canPayAttackCost(m.attachedEnergies, atk.cost)
+	);
 }
 
 export interface TacticalAiMainStepResult {
@@ -812,10 +853,42 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		}
 	}
 
+	const hpLeft = (m: TacticalMonsterSlot) => (m.card.hp ?? 70) - m.damage;
+
+	// 쓰러지기 직전이고 대신 공격할 포켓몬이 있으면 후퇴
+	for (let i = 0; i < 3; i += 1) {
+		const m = ai.frontRow[i];
+		if (!m || m.damage === 0 || hpLeft(m) > AI_RETREAT_HP) continue;
+		const relief = ai.bench.findIndex((b) => b && hpLeft(b) > AI_RETREAT_HP && canAttackNow(match, b));
+		const otherReady = ai.frontRow.some((other, idx) => idx !== i && canAttackNow(match, other));
+		const target = relief >= 0 ? relief : otherReady ? ai.bench.findIndex((b) => b === null) : -1;
+		if (target >= 0 && retreatTacticalMonster(match, i, target) === null) {
+			setNotice(match, `상대가 '${m.card.name}'을(를) 후퇴시켰습니다.`);
+			if (match.winner) return { vfx };
+			if (match.pendingChain) return { vfx, pausedForChain: true };
+			break;
+		}
+	}
+
+	// 빈 출전 존에 대기 중인 포켓몬 내보내기. 지친 포켓몬은 출전 존이 비었을 때만 나간다
+	for (let i = 0; i < 3; i += 1) {
+		if (ai.frontRow[i]) continue;
+		const frontEmpty = !ai.frontRow.some(Boolean);
+		const pick = ai.bench.findIndex(
+			(b) =>
+				b && b.instanceId !== ai.retreatedInstanceId && (frontEmpty || hpLeft(b) > AI_RETREAT_HP)
+		);
+		if (pick < 0) break;
+		if (deployFromBench(match, pick, i) !== null) break;
+		if (match.winner) return { vfx };
+		if (match.pendingChain) return { vfx, pausedForChain: true };
+	}
+
 	// 2. 아직 이번 턴 소환 안 했으면 기본/플립 포켓몬 소환
 	if (!ai.summonedThisTurn) {
 		const emptySlot = ai.frontRow.findIndex((s) => s === null);
 		const monCard = ai.hand.find((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		const emptyBench = ai.bench.findIndex((s) => s === null);
 		if (emptySlot >= 0 && monCard) {
 			const asFaceDown = monCard.tactical.kind === 'flip-monster';
 			summonTacticalMonster(match, monCard.id, emptySlot, asFaceDown);
@@ -830,6 +903,8 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 				};
 			}
 			if (match.pendingChain) return { vfx, pausedForChain: true };
+		} else if (monCard && emptyBench >= 0) {
+			placeOnBench(match, monCard.id, emptyBench);
 		}
 	}
 

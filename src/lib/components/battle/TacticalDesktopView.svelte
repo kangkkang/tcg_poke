@@ -9,11 +9,13 @@
 		previewTacticalDamage
 	} from '#lib/domain/tactical-combat';
 	import { TACTICAL_ARCHETYPES } from '#lib/domain/tactical-decks';
+	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
-	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
+	import type { TacticalArchetypeId, TacticalMatchState, TacticalMonsterSlot } from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import TacticalChainModal from './TacticalChainModal.svelte';
+	import BenchSlot from './BenchSlot.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
 	import { getEnergyMeta } from './battle-helpers';
 	import {
@@ -39,15 +41,18 @@
 		summonFaceDown,
 		selectedAttackerSlot,
 		selectedTargetSlot,
+		selectedBenchSlot,
 		onSelectArchetype,
 		onOpenCatalog,
 		onOpenDeck,
+		onOpenRetreat,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
 		onSetTrapCard,
 		onClickMyFrontSlot,
 		onClickOppFrontSlot,
+		onClickMyBenchSlot,
 		onClickMyTrapSlot,
 		onFireFreeTrap,
 		onAttack,
@@ -68,15 +73,18 @@
 		summonFaceDown: boolean;
 		selectedAttackerSlot: number;
 		selectedTargetSlot: number;
+		selectedBenchSlot: number | null;
 		onSelectArchetype: (id: TacticalArchetypeId) => void;
 		onOpenCatalog: () => void;
 		onOpenDeck: () => void;
+		onOpenRetreat: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (val: boolean) => void;
 		onPlayInstantCard: () => void;
 		onSetTrapCard: () => void;
 		onClickMyFrontSlot: (idx: number) => void;
 		onClickOppFrontSlot: (idx: number) => void;
+		onClickMyBenchSlot: (idx: number) => void;
 		onClickMyTrapSlot: (idx: number) => void;
 		onFireFreeTrap: (idx: number) => void;
 		onAttack: (atkIdx: number) => void;
@@ -115,6 +123,12 @@
 	let chainDefender = $derived(
 		match.pendingChain ? getTacticalPlayer(match, match.pendingChain.defender) : null
 	);
+	function canUseOnBench(card: TacticalCard | null, mon: TacticalMonsterSlot | null): boolean {
+		if (!card) return false;
+		if (card.supertype === 'Energy') return mon !== null;
+		if (card.supertype !== 'Pokémon') return false;
+		return card.evolvesFrom ? mon?.card.name === card.evolvesFrom : mon === null;
+	}
 	let wantsFieldDrop = $derived(
 		isMyTurn &&
 			selectedHandCard !== null &&
@@ -190,7 +204,7 @@
 			</div>
 
 			<div class="tac-zone-rows">
-				<div class="tac-slot-strip traps">
+				<div class="tac-slot-strip back">
 					{#each opp.trapRow as trapSlot, idx (idx)}
 						<TacticalFieldSlot
 							kind="trap"
@@ -202,8 +216,17 @@
 							onInspect={onInspect}
 						/>
 					{/each}
+					{#each opp.bench as mon, idx (idx)}
+						<BenchSlot
+							index={idx}
+							monster={mon}
+							isOwner={false}
+							onSlotClick={() => {}}
+							onInspect={onInspect}
+						/>
+					{/each}
 				</div>
-				<div class="tac-slot-strip">
+				<div class="tac-slot-strip fronts">
 					{#each opp.frontRow as mon, idx (idx)}
 						<TacticalFieldSlot
 							kind="front"
@@ -317,15 +340,16 @@
 			</div>
 
 			<div class="tac-zone-rows">
-				<div class="tac-slot-strip">
+				<div class="tac-slot-strip fronts">
 					{#each me.frontRow as mon, idx (idx)}
 						{@const wantsDrop =
-							isMyTurn &&
+							(isMyTurn && selectedBenchSlot !== null && mon === null) ||
+							(isMyTurn &&
 							selectedHandCard !== null &&
 							((selectedHandCard.supertype === 'Pokémon' && !selectedHandCard.evolvesFrom && mon === null) ||
 								(selectedHandCard.supertype === 'Energy' && mon !== null) ||
 								(selectedHandCard.supertype === 'Trainer' && selectedHandCard.tactical.kind === 'standard') ||
-								Boolean(selectedHandCard.evolvesFrom && mon && !mon.faceDown && mon.card.name === selectedHandCard.evolvesFrom))}
+								Boolean(selectedHandCard.evolvesFrom && mon && !mon.faceDown && mon.card.name === selectedHandCard.evolvesFrom)))}
 						<TacticalFieldSlot
 							kind="front"
 							index={idx}
@@ -349,7 +373,7 @@
 					{/each}
 				</div>
 
-				<div class="tac-slot-strip traps">
+				<div class="tac-slot-strip back">
 					{#each me.trapRow as trapSlot, idx (idx)}
 						<TacticalFieldSlot
 							kind="trap"
@@ -360,6 +384,17 @@
 							dropHint={isMyTurn && selectedHandCard?.tactical.kind === 'trap' && trapSlot === null}
 							onSlotClick={() => onClickMyTrapSlot(idx)}
 							onFireTrap={() => onFireFreeTrap(idx)}
+							onInspect={onInspect}
+						/>
+					{/each}
+					{#each me.bench as mon, idx (idx)}
+						<BenchSlot
+							index={idx}
+							monster={mon}
+							isOwner={true}
+							selected={selectedBenchSlot === idx}
+							dropHint={isMyTurn && canUseOnBench(selectedHandCard, mon)}
+							onSlotClick={() => onClickMyBenchSlot(idx)}
 							onInspect={onInspect}
 						/>
 					{/each}
@@ -375,7 +410,18 @@
 		<!-- 하단 부채꼴 호버 손패 -->
 		<div class="tac-hand-dock">
 			<div class="tac-hand-head">
-				<span>🃏 손패 {me.hand.length}/10</span>
+				<span>🃏 손패 {me.hand.length}장</span>
+				{#if isMyTurn && activeAttacker && !activeAttacker.faceDown}
+					<button
+						type="button"
+						class="tac-retreat-btn"
+						class:blocked={getRetreatBlockReason(match, selectedAttackerSlot) !== null}
+						disabled={Boolean(attackVfx)}
+						onclick={onOpenRetreat}
+					>
+						↩ 후퇴 (에너지 {getRetreatCost(activeAttacker.card)}) {activeAttacker.card.name.replace(/\s*\[FLIP\]$/, '')}
+					</button>
+				{/if}
 				<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
 			</div>
 			<div

@@ -6,8 +6,14 @@
 		attachTacticalEnergy,
 		createTacticalMatch,
 		evolveTacticalMonster,
+		canRetreatTo,
+		deployFromBench,
+		getDeployBlockReason,
+		getRetreatBlockReason,
+		placeOnBench,
 		manualFlipMonster,
 		playTacticalFieldOrSupporter,
+		retreatTacticalMonster,
 		setTacticalTrap,
 		summonTacticalMonster
 	} from '#lib/domain/tactical-battle-engine';
@@ -28,6 +34,7 @@
 	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
 	import type { BattleLeagueId, TcgCard } from '#lib/domain/types';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
+	import RetreatSheet, { type RetreatOption } from './RetreatSheet.svelte';
 	import AttackPicker from './AttackPicker.svelte';
 	import type { AttackOption } from './battle-helpers';
 	import TacticalCatalogModal from './TacticalCatalogModal.svelte';
@@ -110,6 +117,8 @@
 	let selectedTargetSlot = $state(0);
 	let showCatalog = $state(false);
 	let attackPickerOpen = $state(false);
+	let retreatOpen = $state(false);
+	let selectedBenchSlot = $state<number | null>(null);
 	let passShield = $state(false);
 	let rewardedRoomId = $state<string | null>(null);
 	let noticeToast = $state<{ id: number; text: string } | null>(null);
@@ -166,6 +175,8 @@
 		selectedTargetSlot = 0;
 		passShield = false;
 		attackPickerOpen = false;
+		retreatOpen = false;
+		selectedBenchSlot = null;
 		localCardVfx = null;
 		localAttackVfx = null;
 		aiRunning = false;
@@ -195,8 +206,14 @@
 	$effect(() => {
 		if (match.winner && rewardedRoomId !== match.roomId) {
 			rewardedRoomId = match.roomId;
-			onCompleteMatchReward?.(match.winner === 'p1');
+			// 한 기기 2인 대전은 혼자 반복할 수 있어 보상을 주지 않는다
+			if (match.mode === 'online-sim') onCompleteMatchReward?.(match.winner === 'p1');
 		}
+	});
+
+	$effect(() => {
+		const notice = match.notice;
+		if (notice) untrack(() => showError(notice.text));
 	});
 
 	// 슬롯 포커스 자동 보정
@@ -404,6 +421,7 @@
 	});
 
 	function handlePickHandCard(card: TacticalCard) {
+		selectedBenchSlot = null;
 		if (selectedHandCardId === card.id) {
 			selectedHandCardId = null;
 			return;
@@ -417,6 +435,10 @@
 		const card = me.hand.find((c) => c.id === selectedHandCardId);
 		if (!card) {
 			const mon = me.frontRow[slotIdx];
+			if (selectedBenchSlot !== null && match.activePlayer === viewerId) {
+				if (!mon) return handleDeploy(selectedBenchSlot, slotIdx);
+				selectedBenchSlot = null;
+			}
 			if (!mon) return;
 			if (mon.faceDown) {
 				if (match.activePlayer === viewerId) {
@@ -435,19 +457,8 @@
 				if (me.summonedThisTurn) selectedHandCardId = null;
 				return showError(err);
 			}
-			const firedAiTrap = oppTrapsBefore.find(
-				(prevCard, idx) => prevCard && match.p2.trapRow[idx] === null
-			);
 			const placed = me.frontRow[slotIdx];
-			if (firedAiTrap) {
-				emitCardVfx(
-					'trap-activate',
-					firedAiTrap,
-					'p2',
-					`🪤 상대 함정 [${firedAiTrap.name}] 발동!`,
-					firedAiTrap.tactical.trapEffect ?? '소환 반응 함정 발동!'
-				);
-			} else {
+			if (!showFiredOppTrap(oppTrapsBefore, match.p2.trapRow)) {
 				emitCardVfx(
 					summonFaceDown ? 'trap-set' : 'basic-summon',
 					card,
@@ -619,6 +630,103 @@
 		attackPickerOpen = true;
 	}
 
+	/** 행동 중에 사라진 상대 함정이 있으면 발동 연출을 띄운다 */
+	function showFiredOppTrap(before: (TacticalCard | undefined)[], after: (unknown | null)[]) {
+		const fired = before.find((card, idx) => card && after[idx] === null);
+		if (!fired) return false;
+		emitCardVfx(
+			'trap-activate',
+			fired,
+			'p2',
+			`🪤 상대 함정 [${fired.name}] 발동!`,
+			fired.tactical.trapEffect ?? '소환 반응 함정 발동!'
+		);
+		return true;
+	}
+
+	function handleDeploy(benchIdx: number, slotIdx: number) {
+		const before = match.p2.trapRow.map((t) => t?.card);
+		const mon = getTacticalPlayer(match, viewerId).bench[benchIdx];
+		const err = deployFromBench(match, benchIdx, slotIdx);
+		selectedBenchSlot = null;
+		if (err || !mon) return showError(err);
+		selectedAttackerSlot = slotIdx;
+		if (showFiredOppTrap(before, match.p2.trapRow)) return;
+		emitCardVfx('basic-summon', mon.card, viewerId, `${mon.card.name} 출전!`, `출전 ${slotIdx + 1}`, mon.instanceId);
+	}
+
+	function handleClickMyBenchSlot(benchIdx: number) {
+		if (match.activePlayer !== viewerId) return;
+		const me = getTacticalPlayer(match, viewerId);
+		const mon = me.bench[benchIdx];
+		const card = me.hand.find((c) => c.id === selectedHandCardId);
+		if (!card) {
+			if (!mon) return;
+			if (selectedBenchSlot === benchIdx) {
+				selectedBenchSlot = null;
+				return;
+			}
+			const blocked = getDeployBlockReason(match, benchIdx);
+			if (blocked) return showError(blocked);
+			if (!me.frontRow.includes(null)) {
+				return showError('출전 존이 가득 찼습니다. 출전 중인 포켓몬을 후퇴시켜 교대하세요.');
+			}
+			selectedBenchSlot = benchIdx;
+			return showError('빈 출전 존을 누르면 출전합니다.');
+		}
+		if (card.supertype === 'Pokémon' && !card.evolvesFrom) {
+			const err = placeOnBench(match, card.id, benchIdx);
+			if (err) return showError(err);
+		} else if (card.supertype === 'Pokémon') {
+			const err = evolveTacticalMonster(match, card.id, benchIdx, 'bench');
+			if (err) return showError(err);
+			showError(`대기 중인 포켓몬이 '${card.name}'(으)로 진화했습니다.`);
+		} else if (card.supertype === 'Energy') {
+			const err = attachTacticalEnergy(match, card.id, benchIdx, 'bench');
+			if (err) return showError(err);
+		} else {
+			return showError('이 카드는 대기 자리에 쓸 수 없습니다.');
+		}
+		selectedHandCardId = null;
+	}
+
+	function handleOpenRetreat() {
+		if (!canOpenAttackPicker || resolvingAttack) return;
+		const blocked = getRetreatBlockReason(match, selectedAttackerSlot);
+		if (blocked) return showError(blocked);
+		selectedHandCardId = null;
+		selectedBenchSlot = null;
+		retreatOpen = true;
+	}
+
+	const retreatOptions = $derived.by<RetreatOption[]>(() => {
+		const me = getTacticalPlayer(match, viewerId);
+		return me.bench.map((mon, index) => {
+			const possible = canRetreatTo(me, selectedAttackerSlot, index);
+			return {
+				index,
+				label: mon ? `교대 · ${cleanMonName(mon.card.name)}` : `대기 ${index + 1} 빈자리로`,
+				note: mon
+					? `HP ${Math.max(0, (mon.card.hp ?? 70) - mon.damage)}/${mon.card.hp ?? 70} · 에너지 ${mon.attachedEnergies.length}개`
+					: possible
+						? '출전 존을 비웁니다'
+						: '출전 존이 비게 되어 고를 수 없습니다',
+				disabled: !possible
+			};
+		});
+	});
+
+	function handleRetreat(benchIdx: number) {
+		retreatOpen = false;
+		if (!canOpenAttackPicker || resolvingAttack) return;
+		const before = match.p2.trapRow.map((t) => t?.card);
+		const name = cleanMonName(pickerAttacker?.card.name ?? '');
+		const err = retreatTacticalMonster(match, selectedAttackerSlot, benchIdx);
+		if (err) return showError(err);
+		showFiredOppTrap(before, match.p2.trapRow);
+		showError(`'${name}' 후퇴! 대기 ${benchIdx + 1}로 옮겼습니다.`);
+	}
+
 	function handleClickOppFrontSlot(slotIdx: number) {
 		const opp = getTacticalPlayer(match, viewerId === 'p1' ? 'p2' : 'p1');
 		if (!opp.frontRow[slotIdx]) return;
@@ -741,6 +849,7 @@
 		const prev = match.activePlayer;
 		endTacticalTurn(match);
 		selectedHandCardId = null;
+		selectedBenchSlot = null;
 		if (match.mode === 'local-pvp' && !match.winner && match.activePlayer !== prev) {
 			passShield = true;
 		}
@@ -792,15 +901,18 @@
 		{summonFaceDown}
 		{selectedAttackerSlot}
 		{selectedTargetSlot}
+		{selectedBenchSlot}
 		onSelectArchetype={(id) => restartMatch(id)}
 		onOpenCatalog={() => (showCatalog = true)}
 		onOpenDeck={() => (showDeck = true)}
+		onOpenRetreat={handleOpenRetreat}
 		onPickHandCard={handlePickHandCard}
 		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
 		onPlayInstantCard={handlePlayInstant}
 		onSetTrapCard={() => handleSetTrap()}
 		onClickMyFrontSlot={handleClickMyFrontSlot}
 		onClickOppFrontSlot={handleClickOppFrontSlot}
+		onClickMyBenchSlot={handleClickMyBenchSlot}
 		onClickMyTrapSlot={handleClickMyTrapSlot}
 		onFireFreeTrap={handleFireFreeTrap}
 		onAttack={handleAttack}
@@ -823,14 +935,17 @@
 		{summonFaceDown}
 		{selectedAttackerSlot}
 		{selectedTargetSlot}
+		{selectedBenchSlot}
 		onOpenCatalog={() => (showCatalog = true)}
 		onOpenDeck={() => (showDeck = true)}
+		onOpenRetreat={handleOpenRetreat}
 		onPickHandCard={handlePickHandCard}
 		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
 		onPlayInstantCard={handlePlayInstant}
 		onSetTrapCard={() => handleSetTrap()}
 		onClickMyFrontSlot={handleClickMyFrontSlot}
 		onClickOppFrontSlot={handleClickOppFrontSlot}
+		onClickMyBenchSlot={handleClickMyBenchSlot}
 		onClickMyTrapSlot={handleClickMyTrapSlot}
 		onFireFreeTrap={handleFireFreeTrap}
 		onEndTurn={handleEndTurn}
@@ -846,6 +961,15 @@
 		options={attackOptions}
 		onpick={handleAttack}
 		onclose={() => (attackPickerOpen = false)}
+	/>
+{/if}
+
+{#if retreatOpen && canOpenAttackPicker && pickerAttacker}
+	<RetreatSheet
+		name={cleanMonName(pickerAttacker.card.name)}
+		options={retreatOptions}
+		onpick={handleRetreat}
+		onclose={() => (retreatOpen = false)}
 	/>
 {/if}
 

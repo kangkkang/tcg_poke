@@ -21,6 +21,7 @@ export interface TacticalMonsterSlot {
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
 	thornsDamage: number; // 피격 시 공격자에게 되돌려줄 가시 반격 피해
+	enteredFront: boolean; // 출전 존에 나온 적이 있는지. 등장 효과는 처음 한 번만
 }
 
 export interface TacticalTrapSlot {
@@ -64,6 +65,7 @@ export interface TacticalPlayerState {
 	knockoutsScored: number;
 	targetKnockouts: number;
 	frontRow: (TacticalMonsterSlot | null)[]; // 고정 길이 3
+	bench: (TacticalMonsterSlot | null)[]; // 대기 자리. 고정 길이 3
 	trapRow: (TacticalTrapSlot | null)[]; // 고정 길이 3
 	hand: TacticalCard[];
 	deck: TacticalCard[];
@@ -74,6 +76,8 @@ export interface TacticalPlayerState {
 	supporterUsedThisTurn: boolean;
 	fieldPlayedThisTurn: boolean;
 	attackedThisTurn: boolean;
+	retreatedThisTurn: boolean;
+	retreatedInstanceId: string | null; // 이번 차례에 후퇴해 다시 출전할 수 없는 포켓몬
 	turnDamageBoost: number;
 	fireDamageBoost: number;
 	lastEmote?: string;
@@ -95,6 +99,7 @@ export interface TacticalMatchState {
 	winner: PlayerId | null;
 	winReason: string | null;
 	lastBanner: string | null;
+	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	rewardGranted: boolean;
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;

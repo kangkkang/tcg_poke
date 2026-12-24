@@ -92,11 +92,17 @@
 	align-items: start;
 	gap: 0.38rem;
 }
-.tac-m-grid3.traps {
-	grid-template-columns: repeat(3, minmax(0, 74px));
-	justify-content: center;
-	align-items: start;
-	gap: 0.45rem;
+/* 왼쪽 함정 3칸, 오른쪽 대기 3칸 */
+.tac-m-grid3.back {
+	grid-template-columns: repeat(3, minmax(0, 1fr)) 4px repeat(3, minmax(0, 1fr));
+	gap: 0.3rem;
+}
+.tac-m-grid3.back > :nth-child(4) {
+	grid-column: 5;
+}
+/* 카드 위로 떠오른 홀로그램이 윗줄을 가리지 않게 비워 둔다 */
+.tac-m-grid3.fronts {
+	padding-top: 12px;
 }
 
 .tac-m-shared-field {
@@ -156,10 +162,16 @@
 }
 .tac-m-hand-head {
 	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 36px;
 	justify-content: space-between;
 	font-size: 0.65rem;
 	color: #94a3b8;
 	margin-bottom: 0.1rem;
+}
+.tac-m-hand-head > span {
+	flex-shrink: 0;
 }
 .tac-m-hand-scroll {
 	display: flex;

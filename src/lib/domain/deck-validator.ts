@@ -1,7 +1,10 @@
+import { estimateStandardCardCp } from './tactical-catalog';
+import { TACTICAL_CP_CAPS } from './tactical-types';
 import type { Deck60, DeckFormat, DeckValidationResult, TcgCard } from './types';
 
 export const POCKET_DECK_SIZE = 20;
 export const POCKET_MAX_COPIES_PER_NAME = 2;
+export const DECK_CP_CAP = TACTICAL_CP_CAPS.rookie20.cpCap;
 
 export function getDeckFormatSpec(_format?: DeckFormat): {
 	targetSize: number;
@@ -56,6 +59,7 @@ export function validateDeckByFormat(
 	const { targetSize, maxCopiesPerName } = spec;
 
 	let totalCards = 0;
+	let totalCp = 0;
 	let basicPokemonCount = 0;
 	let pokemonCount = 0;
 	let trainerCount = 0;
@@ -72,6 +76,7 @@ export function validateDeckByFormat(
 		const card = cardLookup.get(cardId);
 		totalCards += qty;
 		if (!card) continue;
+		totalCp += estimateStandardCardCp(card) * qty;
 
 		const isBasicEnergy = isBasicEnergyCard(card);
 
@@ -121,6 +126,9 @@ export function validateDeckByFormat(
 			);
 		}
 	}
+	if (totalCp > DECK_CP_CAP) {
+		errors.push(`덱 CP는 ${DECK_CP_CAP}까지입니다 (현재 ${totalCp} CP).`);
+	}
 	if (radiantCount > 1) {
 		errors.push(`찬란한 포켓몬은 덱에 1장만 포함할 수 있습니다 (현재 ${radiantCount}장).`);
 	}
@@ -139,6 +147,8 @@ export function validateDeckByFormat(
 		targetSize,
 		maxCopiesPerName,
 		totalCards,
+		totalCp,
+		cpCap: DECK_CP_CAP,
 		basicPokemonCount,
 		pokemonCount,
 		trainerCount,
