@@ -1,4 +1,4 @@
-import { isCardLocked, isSetLocked } from '#lib/domain/booster-pack-catalog';
+import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
 	getDeckFormatSpec,
 	isBasicEnergyCard,
@@ -42,15 +42,6 @@ interface PersistedState {
 	progression?: TrainerProgressionState;
 }
 
-const CRAFT_COST_BY_TIER: Record<number, number> = {
-	1: 40,
-	2: 80,
-	3: 200,
-	4: 500,
-	5: 1000,
-	6: 1800
-};
-
 const DISENCHANT_VALUE_BY_TIER: Record<number, number> = {
 	1: 10,
 	2: 20,
@@ -93,7 +84,7 @@ class CollectionStore {
 	decks = $state<Deck60[]>(createInitialDecks());
 	activeDeckId = $state('deck-pocket-starter');
 	inspectedCard = $state<TcgCard | null>(null);
-	inspectedContext = $state<'collection' | 'battle'>('collection');
+	inspectedContext = $state<'collection' | 'battle' | 'deck'>('collection');
 	progression = $state<TrainerProgressionState>(createDefaultProgression());
 	showStarterModal = $state(false);
 	levelUpBanner = $state<string | null>(null);
@@ -275,7 +266,7 @@ class CollectionStore {
 			const levelsGained = newLevel - prevLevel;
 			this.packCredits += levelsGained;
 			this.craftDust += levelsGained * 50;
-			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 제작 가루 +${levelsGained * 50}✦ 획득!`;
+			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 더스트 +${levelsGained * 50}✦ 획득!`;
 			this.levelUpBanner = milestoneNotice;
 		} else if (reasonLabel) {
 			// Keep silent or lightweight
@@ -601,31 +592,8 @@ class CollectionStore {
 		return true;
 	}
 
-	getCraftCost(card: TcgCard): number {
-		return CRAFT_COST_BY_TIER[card.holo.tier] ?? 200;
-	}
-
 	getDisenchantValue(card: TcgCard): number {
 		return DISENCHANT_VALUE_BY_TIER[card.holo.tier] ?? 20;
-	}
-
-	craftCard(card: TcgCard): boolean {
-		if (isCardLocked(card)) return false;
-		const cost = this.getCraftCost(card);
-		if (this.craftDust < cost) return false;
-		this.craftDust -= cost;
-		const existing = this.owned[card.id];
-		if (existing) {
-			existing.count += 1;
-		} else {
-			this.owned[card.id] = {
-				card,
-				count: 1,
-				firstObtainedAt: new Date().toISOString()
-			};
-		}
-		this.persist();
-		return true;
 	}
 
 	disenchantExtras(): number {
@@ -716,7 +684,7 @@ class CollectionStore {
 		this.persist();
 	}
 
-	inspect(card: TcgCard | null, context: 'collection' | 'battle' = 'collection') {
+	inspect(card: TcgCard | null, context: 'collection' | 'battle' | 'deck' = 'collection') {
 		this.inspectedCard = card;
 		if (card) {
 			this.inspectedContext = context;

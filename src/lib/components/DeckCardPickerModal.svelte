@@ -148,7 +148,7 @@
 						remainingSlots === 0}
 					<div class="picker-cell" class:selected={inDeck > 0} class:maxed>
 						<div class="picker-card-wrap">
-							<HoloCard {card} lod="hand" onclick={() => handleAdd(card)} />
+							<HoloCard {card} lod="hand" listItem onclick={() => handleAdd(card)} />
 							<button
 								type="button"
 								class="btn-inspect-mini"

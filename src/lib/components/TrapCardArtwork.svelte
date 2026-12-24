@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { isImageLoaded, markImageLoaded } from '#lib/services/image-cache';
 	import { getCanonicalRebalancedCard } from '#lib/domain/leveling-system';
 	import { getTacticalCanonicalCard, type TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -93,6 +94,14 @@
 		!isTrap ? `Illus. ${resolved.artist || 'Poké-Holo Studio'}` : 'Illus. Poké-Holo Studio'
 	);
 	const imgUrl = $derived(cardImageUrl(resolved.images.large || resolved.images.small));
+	// 그림이 준비되기 전에는 어두운 빈칸 대신 카드 색을 보여 주고, 준비되면 부드럽게 바꾼다
+	let readyUrl = $state('');
+	const knownImage = $derived(isImageLoaded(imgUrl));
+	const imgReady = $derived(knownImage || readyUrl === imgUrl);
+	function handleImageLoad() {
+		markImageLoaded(imgUrl);
+		readyUrl = imgUrl;
+	}
 	let faceW = $state(0);
 	const unitPx = $derived((faceW > 20 ? faceW : 160) * 0.01);
 </script>
@@ -100,11 +109,14 @@
 <div
 	class="trap-face tier-{tier}"
 	class:is-fullart={isFullArt}
+	class:img-pending={!imgReady}
 	bind:clientWidth={faceW}
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt="" aria-hidden="true" />
 		<div class="fullart-scrim" aria-hidden="true"></div>
 	{/if}
 	<div class="card-sheet">
@@ -125,7 +137,9 @@
 			<div class="fullart-spacer"></div>
 		{:else}
 			<div class="art-window">
-				<img class="art-img" src={deferImage ? undefined : imgUrl} alt={cleanName} />
+				<img class="art-img" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt={cleanName} />
 				<div class="art-inner-rim"></div>
 			</div>
 		{/if}
@@ -141,7 +155,9 @@
 				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
-					<img class="effect-crop-img" src={deferImage ? undefined : imgUrl} alt="" />
+					<img class="effect-crop-img" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt="" />
 				</div>
 			{/if}
 			<div class="rule-strip">{ruleTipText}</div>
@@ -221,6 +237,20 @@
 			linear-gradient(180deg, #ddd6fe 0%, #f5f3ff 42%, #ede9fe 78%, #c4b5fd 100%);
 		border-color: rgba(109, 40, 217, 0.3);
 	}
+	.fullart-bg,
+	.fullart-scrim,
+	.art-img {
+		transition: opacity 0.16s ease-out;
+	}
+	.img-pending .fullart-bg,
+	.img-pending .fullart-scrim,
+	.img-pending .art-img {
+		opacity: 0;
+	}
+	.img-pending.is-fullart {
+		background: linear-gradient(160deg, #94a3b8, #475569 55%, #334155);
+	}
+
 	.fullart-bg {
 		position: absolute;
 		inset: 0;
@@ -377,7 +407,7 @@
 		flex-shrink: 0;
 		border-radius: calc(var(--u) * 1.8);
 		overflow: hidden;
-		background: #1e1b2e;
+		background: #cbd5e1;
 		border: calc(var(--u) * 0.9) solid #cbd5e1;
 		box-shadow:
 			0 calc(var(--u) * 0.6) calc(var(--u) * 1.5) rgba(30, 20, 50, 0.22),

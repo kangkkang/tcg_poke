@@ -8,6 +8,8 @@
 	import StarterSelectionModal from '#lib/components/StarterSelectionModal.svelte';
 	import type { TcgSet } from '#lib/domain/types';
 	import { fetchKoreanExpansions } from '#lib/services/tcg-catalog';
+	import { cardImageUrl } from '#lib/domain/card-image';
+	import { preloadImages } from '#lib/services/image-cache';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
 	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'metadecks' | 'expansion' | 'showcase';
@@ -29,6 +31,17 @@
 		} finally {
 			loadingSets = false;
 		}
+		// 덱 구성과 바인더를 처음 열 때 빈칸이 보이지 않게 앞쪽 카드 그림을 미리 받는다
+		const binderTop = collectionStore.ownedCardList
+			.map((e) => e.card)
+			.filter((c) => !c.id.startsWith('basic-energy-'))
+			.slice(0, 16);
+		const deckCards = Object.keys(collectionStore.activeDeck.cards).flatMap(
+			(id) => collectionStore.owned[id]?.card ?? []
+		);
+		preloadImages(
+			[...deckCards, ...binderTop].map((c) => cardImageUrl(c.images.large || c.images.small))
+		);
 	});
 </script>
 

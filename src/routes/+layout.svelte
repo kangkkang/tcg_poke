@@ -44,6 +44,7 @@
 	<CardInspectorModal
 		card={collectionStore.inspectedCard}
 		battleMode={collectionStore.inspectedContext === 'battle'}
+		fromDeck={collectionStore.inspectedContext === 'deck'}
 		onclose={() => collectionStore.inspect(null)}
 	/>
 {/if}

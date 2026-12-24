@@ -39,7 +39,7 @@ npm run build
 - 스타터 덱에 쓰는 17장은 게임에서 조정한 능력치를 씁니다.
 - 추천 덱은 카드 사이트에 연결되어야 쓸 수 있습니다.
 
-지금은 A1만 열려 있습니다. 나머지는 "추후 공개"로 보이고 팩 뜯기와 카드 제작이 막힙니다. 공개할 때는 `src/lib/domain/booster-pack-catalog.ts`의 `OPEN_SET_IDS`에 확장팩 ID를 넣습니다.
+지금은 A1만 열려 있습니다. 나머지는 "추후 공개"로 보이고 팩을 뜯을 수 없습니다. 카드는 팩으로만 얻습니다(제작 없음). 공개할 때는 `src/lib/domain/booster-pack-catalog.ts`의 `OPEN_SET_IDS`에 확장팩 ID를 넣습니다.
 
 ## 시연 주소 (GitHub Pages)
 

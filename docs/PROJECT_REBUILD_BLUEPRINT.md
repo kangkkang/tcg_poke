@@ -977,16 +977,11 @@ export function getPrimaryPackImage(setId: string, fallbackSetName?: string): st
 	return getBoostersForSet(setId, fallbackSetName)[0].packImage;
 }
 
-/** 지금 열 수 있는 확장팩. 나머지는 "추후 공개"로 보이고 뜯기와 제작이 막힌다 */
+/** 지금 열 수 있는 확장팩. 나머지는 "추후 공개"로 보이고 뜯기가 막힌다 */
 const OPEN_SET_IDS = new Set(['A1']);
 
 export function isSetLocked(setId: string): boolean {
 	return !OPEN_SET_IDS.has(setId);
-}
-
-/** 추후 공개 확장팩의 카드인지. 스타터·함정·프로모처럼 팩으로 팔지 않는 카드는 잠그지 않는다 */
-export function isCardLocked(card: TcgCard): boolean {
-	return card.setId in KO_SET_BOOSTER_MAP && !card.setId.startsWith('P-') && isSetLocked(card.setId);
 }
 
 /** 고른 부스터 팩에서 실제로 나오는 카드만 남긴다 */
@@ -1200,6 +1195,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 ```svelte
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { isImageLoaded, markImageLoaded } from '#lib/services/image-cache';
 	import { getCanonicalRebalancedCard } from '#lib/domain/leveling-system';
 	import { getTacticalCanonicalCard, type TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -1293,6 +1289,14 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		!isTrap ? `Illus. ${resolved.artist || 'Poké-Holo Studio'}` : 'Illus. Poké-Holo Studio'
 	);
 	const imgUrl = $derived(cardImageUrl(resolved.images.large || resolved.images.small));
+	// 그림이 준비되기 전에는 어두운 빈칸 대신 카드 색을 보여 주고, 준비되면 부드럽게 바꾼다
+	let readyUrl = $state('');
+	const knownImage = $derived(isImageLoaded(imgUrl));
+	const imgReady = $derived(knownImage || readyUrl === imgUrl);
+	function handleImageLoad() {
+		markImageLoaded(imgUrl);
+		readyUrl = imgUrl;
+	}
 	let faceW = $state(0);
 	const unitPx = $derived((faceW > 20 ? faceW : 160) * 0.01);
 </script>
@@ -1300,11 +1304,14 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 <div
 	class="trap-face tier-{tier}"
 	class:is-fullart={isFullArt}
+	class:img-pending={!imgReady}
 	bind:clientWidth={faceW}
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt="" aria-hidden="true" />
 		<div class="fullart-scrim" aria-hidden="true"></div>
 	{/if}
 	<div class="card-sheet">
@@ -1325,7 +1332,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			<div class="fullart-spacer"></div>
 		{:else}
 			<div class="art-window">
-				<img class="art-img" src={deferImage ? undefined : imgUrl} alt={cleanName} />
+				<img class="art-img" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt={cleanName} />
 				<div class="art-inner-rim"></div>
 			</div>
 		{/if}
@@ -1341,7 +1350,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
-					<img class="effect-crop-img" src={deferImage ? undefined : imgUrl} alt="" />
+					<img class="effect-crop-img" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt="" />
 				</div>
 			{/if}
 			<div class="rule-strip">{ruleTipText}</div>
@@ -1421,6 +1432,20 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			linear-gradient(180deg, #ddd6fe 0%, #f5f3ff 42%, #ede9fe 78%, #c4b5fd 100%);
 		border-color: rgba(109, 40, 217, 0.3);
 	}
+	.fullart-bg,
+	.fullart-scrim,
+	.art-img {
+		transition: opacity 0.16s ease-out;
+	}
+	.img-pending .fullart-bg,
+	.img-pending .fullart-scrim,
+	.img-pending .art-img {
+		opacity: 0;
+	}
+	.img-pending.is-fullart {
+		background: linear-gradient(160deg, #94a3b8, #475569 55%, #334155);
+	}
+
 	.fullart-bg {
 		position: absolute;
 		inset: 0;
@@ -1577,7 +1602,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		flex-shrink: 0;
 		border-radius: calc(var(--u) * 1.8);
 		overflow: hidden;
-		background: #1e1b2e;
+		background: #cbd5e1;
 		border: calc(var(--u) * 0.9) solid #cbd5e1;
 		box-shadow:
 			0 calc(var(--u) * 0.6) calc(var(--u) * 1.5) rgba(30, 20, 50, 0.22),
@@ -1757,6 +1782,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 ```svelte
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { isImageLoaded, markImageLoaded } from '#lib/services/image-cache';
 	import { ensurePlayableBattleCard } from '#lib/domain/attack-effects';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -1836,6 +1862,14 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	});
 
 	const imgUrl = $derived(cardImageUrl(display.images.large || display.images.small));
+	// 그림이 준비되기 전에는 어두운 빈칸 대신 카드 색을 보여 주고, 준비되면 부드럽게 바꾼다
+	let readyUrl = $state('');
+	const knownImage = $derived(isImageLoaded(imgUrl));
+	const imgReady = $derived(knownImage || readyUrl === imgUrl);
+	function handleImageLoad() {
+		markImageLoaded(imgUrl);
+		readyUrl = imgUrl;
+	}
 	const isGlobalSource = $derived(display.cardSource === 'global-tcg');
 
 	let faceW = $state(0);
@@ -1928,12 +1962,15 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	class="poke-face type-{typeKey}"
 	class:is-ex={isExCard}
 	class:is-fullart={isFullArt}
+	class:img-pending={!imgReady}
 	class:is-flip={isFlipMonster}
 	bind:clientWidth={faceW}
 	style="--u:{unitPx}px;"
 >
 	{#if isFullArt}
-		<img class="fullart-bg" src={deferImage ? undefined : imgUrl} alt="" aria-hidden="true" />
+		<img class="fullart-bg" src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad} alt="" aria-hidden="true" />
 		<div
 			class="fullart-scrim"
 			class:printed-ability={abilities[0]?.type === '특성'}
@@ -1977,6 +2014,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 					class="art-img"
 					class:global-crop={isGlobalSource}
 					src={deferImage ? undefined : imgUrl}
+				decoding={knownImage ? 'sync' : 'async'}
+				onload={handleImageLoad}
 					alt={display.name}
 				/>
 				<div class="art-inner-rim"></div>
@@ -2204,6 +2243,20 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		--accent: #92400e;
 	}
 
+	.fullart-bg,
+	.fullart-scrim,
+	.art-img {
+		transition: opacity 0.16s ease-out;
+	}
+	.img-pending .fullart-bg,
+	.img-pending .fullart-scrim,
+	.img-pending .art-img {
+		opacity: 0;
+	}
+	.img-pending.is-fullart {
+		background: linear-gradient(160deg, #94a3b8, #475569 55%, #334155);
+	}
+
 	.fullart-bg {
 		position: absolute;
 		inset: 0;
@@ -2359,7 +2412,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		flex-shrink: 0;
 		border-radius: calc(var(--u) * 1.6);
 		overflow: hidden;
-		background: #1a202c;
+		background: var(--sheet-bot);
 		border: calc(var(--u) * 0.8) solid #d4dde8;
 		box-shadow:
 			0 calc(var(--u) * 0.5) calc(var(--u) * 1.3) rgba(15, 23, 42, 0.2),
@@ -2409,7 +2462,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		background: rgba(15, 23, 42, 0.78);
 		color: #f8fafc;
 		border: calc(var(--u) * 0.22) solid rgba(255, 255, 255, 0.38);
-		backdrop-filter: blur(4px);
 	}
 	.cp-chip {
 		position: absolute;
@@ -2742,6 +2794,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 ```svelte
 <script lang="ts">
 	import { cardImageUrl } from '#lib/domain/card-image';
+	import { isTouchDevice } from '#lib/services/device';
 	import { untrack } from 'svelte';
 	import { Spring } from 'svelte/motion';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
@@ -2759,6 +2812,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		concealBackAura?: boolean;
 		idleShimmer?: boolean;
 		eagerImage?: boolean;
+		/** 카드를 모아 보는 목록. 휴대폰에서는 움직이지 않고 누르기만 받는다 */
+		listItem?: boolean;
 		backImage?: string;
 		onclick?: (card: TcgCard) => void;
 		onlongpress?: (card: TcgCard) => void;
@@ -2771,6 +2826,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		concealBackAura = false,
 		idleShimmer = false,
 		eagerImage = false,
+		listItem = false,
 		backImage = OFFICIAL_CARD_BACK_URL,
 		onclick,
 		onlongpress
@@ -2783,6 +2839,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				(card as Partial<TacticalCard>).tactical?.kind === 'trap' ||
 				(card as Partial<TacticalCard>).tactical?.kind === 'field')
 	);
+
+	/** 휴대폰 목록 카드: 3D와 홀로그램 층을 아예 만들지 않아 스크롤이 가볍다 */
+	const flat = $derived(listItem && isTouchDevice && !faceDown);
 
 	let cardEl = $state<HTMLElement | null>(null);
 	let interacting = $state(false);
@@ -2810,7 +2869,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) nearViewport = true;
 			},
-			{ rootMargin: '900px 300px' }
+			{ rootMargin: '1400px 300px' }
 		);
 		observer.observe(cardEl);
 		return () => observer.disconnect();
@@ -2928,7 +2987,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			const moved = Math.hypot(e.clientX - pressStartPos.x, e.clientY - pressStartPos.y);
 			if (moved > 12) clearLongPress();
 		}
-		if (!cardEl) return;
+		if (!cardEl || flat) return;
 		const rect = cardEl.getBoundingClientRect();
 		if (rect.width === 0 || rect.height === 0) return;
 
@@ -3008,24 +3067,34 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		(Math.atan2(springGlare.current.y - 50, springGlare.current.x - 50) * 180) / Math.PI + 90
 	);
 
-	const dynamicStyles = $derived.by(() => {
+	// 움직이는 동안 매 프레임 바뀌는 값은 꼭 필요한 요소에만 넣는다.
+	// 카드 전체에 넣으면 그 안의 글자와 아이콘까지 매번 다시 계산된다.
+	const liftTransform = $derived(
+		flat ? undefined : `translate3d(0, 0, 0.1px) scale(${interacting && lod === 'hand' ? 1.045 : 1})`
+	);
+	const tiltTransform = $derived(
+		flat
+			? undefined
+			: `rotateY(${(springRotate.current.x + springFlip.current).toFixed(2)}deg) rotateX(${springRotate.current.y.toFixed(2)}deg)`
+	);
+	const opticStyles = $derived.by(() => {
 		const parts = [
-			`--pointer-x: ${springGlare.current.x.toFixed(2)}%`,
-			`--pointer-y: ${springGlare.current.y.toFixed(2)}%`,
+			`--pointer-x: ${springGlare.current.x.toFixed(1)}%`,
+			`--pointer-y: ${springGlare.current.y.toFixed(1)}%`,
 			`--pointer-from-center: ${pointerFromCenter.toFixed(3)}`,
 			`--pointer-from-top: ${(springGlare.current.y / 100).toFixed(3)}`,
 			`--pointer-from-left: ${(springGlare.current.x / 100).toFixed(3)}`,
-			`--pointer-angle: ${pointerAngle.toFixed(1)}deg`,
-			`--rotate-x: ${springRotate.current.x.toFixed(2)}deg`,
-			`--rotate-y: ${springRotate.current.y.toFixed(2)}deg`,
-			`--flip-deg: ${springFlip.current.toFixed(2)}deg`,
-			`--card-scale: ${interacting && lod === 'hand' ? 1.045 : 1}`
+			`--pointer-angle: ${pointerAngle.toFixed(1)}deg`
 		];
 		// 배틀판 대기 상태에서는 인라인 값을 넣지 않아 holo-cards.css의 .lod-board 기본 광택(0.16)이 적용되게 함
 		if (lod !== 'board' || interacting) {
 			parts.push(`--card-opacity: ${springGlare.current.o.toFixed(3)}`);
-			parts.push(`--background-x: ${springBackground.current.x.toFixed(2)}%`);
-			parts.push(`--background-y: ${springBackground.current.y.toFixed(2)}%`);
+			parts.push(`--background-x: ${springBackground.current.x.toFixed(1)}%`);
+			parts.push(`--background-y: ${springBackground.current.y.toFixed(1)}%`);
+			// 이 값은 위 두 값으로 계산되므로 같은 요소에서 다시 정해야 따라 움직인다
+			if (!maskVerified) {
+				parts.push('--etch-pos: calc(var(--background-x) * 0.55) calc(var(--background-y) * 0.55)');
+			}
 		}
 		if (maskVerified && card.holo.foilUrl && card.holo.maskUrl) {
 			parts.push(`--foil: url('${card.holo.foilUrl}')`);
@@ -3047,6 +3116,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	bind:this={cardEl}
 	class="holo-card lod-{lod}"
 	class:interacting
+	class:flat
 	class:masked={maskVerified}
 	class:face-down={faceDown}
 	data-id={concealed ? undefined : card.id}
@@ -3056,12 +3126,12 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	data-supertype={concealed ? undefined : card.holo.dataSupertype}
 	data-gallery={!concealed && card.holo.isGallery ? 'true' : 'false'}
 	data-tier={concealed ? 1 : card.holo.tier}
-	style={dynamicStyles}
 >
-	<div class="card__translater">
+	<div class="card__translater" style:transform={liftTransform}>
 		<button
 			type="button"
 			class="card__rotator"
+			style:transform={tiltTransform}
 			aria-label={concealed ? '세트된 뒷면 카드' : `${card.name} (${card.rarity})`}
 			onpointerdown={handlePointerDown}
 			onpointerup={handlePointerUp}
@@ -3071,6 +3141,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			oncontextmenu={handleContextMenu}
 			onclick={handleClick}
 		>
+			{#if !flat}
 			<div class="card__back" class:face-hidden={!showingBack}>
 				<img
 					src={backImage}
@@ -3078,8 +3149,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 					draggable="false"
 					decoding="async"
 				/>
-				<div class="card__back-glare"></div>
+				<div class="card__back-glare" style={opticStyles}></div>
 			</div>
+			{/if}
 			{#if !concealed}
 			<div class="card__front" class:face-hidden={showingBack}>
 				{#if isPokemonArtwork}
@@ -3101,10 +3173,12 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 						}}
 					/>
 				{/if}
-				<div class="card__shine"></div>
-				<div class="card__sparkle"></div>
-				<div class="card__glare"></div>
-				<div class="card__bevel"></div>
+				{#if !flat}
+					<div class="card__shine" style={opticStyles}></div>
+					<div class="card__sparkle" style={opticStyles}></div>
+					<div class="card__glare" style={opticStyles}></div>
+					<div class="card__bevel" style={opticStyles}></div>
+				{/if}
 			</div>
 			{/if}
 		</button>
@@ -3410,7 +3484,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 .card__shine,
 .card__sparkle,
 .card__glare {
-	will-change: transform, opacity, background-position;
 	opacity: var(--card-opacity);
 }
 
@@ -3674,41 +3747,42 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	display: none;
 }
 
+/* 무지개 홀로그램 없이, 코팅된 종이처럼 흰 빛줄기가 손을 따라 지나간다 */
 .holo-card[data-rarity='common'] .card__shine,
 .holo-card[data-rarity='uncommon'] .card__shine,
 .holo-card[data-rarity='rare'] .card__shine {
-	--holo-cap: 0.16;
+	--holo-cap: 0.8;
 	background-image:
 		linear-gradient(
-			calc(var(--pointer-angle) + 22deg),
-			transparent 22%,
-			hsla(210, 40%, 92%, 0.42) 46%,
-			hsla(0, 0%, 100%, 0.64) 50%,
-			hsla(48, 55%, 90%, 0.34) 54%,
-			transparent 78%
+			112deg,
+			transparent 38%,
+			hsla(0, 0%, 100%, 0.16) 43%,
+			hsla(0, 0%, 100%, 0.7) 49%,
+			hsla(0, 0%, 100%, 0.78) 51%,
+			hsla(0, 0%, 100%, 0.16) 57%,
+			transparent 62%
 		),
 		radial-gradient(
 			circle at var(--pointer-x) var(--pointer-y),
-			hsla(0, 0%, 100%, 0.48) 0%,
-			transparent 56%
+			hsla(0, 0%, 100%, 0.42) 0%,
+			transparent 46%
 		);
-	background-size: 220% 220%, 150% 150%;
-	background-position:
-		var(--background-x) var(--background-y),
-		var(--pointer-x) var(--pointer-y);
-	mix-blend-mode: soft-light;
-	filter: brightness(1.03) contrast(1.08) saturate(1.04);
+	background-size: 260% 100%, 100% 100%;
+	background-position: calc(100% - var(--pointer-x)) 0, center;
+	background-repeat: no-repeat;
+	mix-blend-mode: normal;
+	filter: none;
 }
 
 .holo-card[data-rarity='uncommon'] .card__shine,
 .holo-card[data-rarity='rare'] .card__shine {
-	--holo-cap: 0.24;
+	--holo-cap: 1;
 }
 
 .holo-card[data-rarity='common'] .card__glare,
 .holo-card[data-rarity='uncommon'] .card__glare,
 .holo-card[data-rarity='rare'] .card__glare {
-	opacity: calc(var(--card-opacity) * 0.44);
+	opacity: calc(var(--card-opacity) * 0.6);
 }
 
 /* ==========================================================================
@@ -4265,6 +4339,26 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	--card-opacity: 0.16;
 	--background-x: 42%;
 	--background-y: 36%;
+}
+
+/* 휴대폰 목록 카드: 3D 공간과 별도 그래픽 층을 만들지 않는다 */
+.holo-card.flat,
+.holo-card.flat .card__translater,
+.holo-card.flat .card__rotator,
+.holo-card.flat .card__rotator > *,
+.holo-card.flat .card__front > * {
+	transform: none;
+	transform-style: flat;
+	perspective: none;
+	backface-visibility: visible;
+	-webkit-backface-visibility: visible;
+}
+.holo-card.flat .card__rotator {
+	box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.6);
+	transition: none;
+}
+.holo-card.flat .card__rotator:active {
+	opacity: 0.85;
 }
 
 /* 크게 보는 카드(상세, 팩 공개)는 효과 글씨를 키우고 자르지 않음.
@@ -15477,7 +15571,7 @@ export function localizeTcgCard(card: TcgCard): TcgCard {
 
 #### F-12. 수집 · 경제 · 덱 스토어 (`src/lib/services/collection-store.svelte.ts`)
 ```ts
-import { isCardLocked, isSetLocked } from '#lib/domain/booster-pack-catalog';
+import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 import {
 	getDeckFormatSpec,
 	isBasicEnergyCard,
@@ -15521,15 +15615,6 @@ interface PersistedState {
 	progression?: TrainerProgressionState;
 }
 
-const CRAFT_COST_BY_TIER: Record<number, number> = {
-	1: 40,
-	2: 80,
-	3: 200,
-	4: 500,
-	5: 1000,
-	6: 1800
-};
-
 const DISENCHANT_VALUE_BY_TIER: Record<number, number> = {
 	1: 10,
 	2: 20,
@@ -15572,7 +15657,7 @@ class CollectionStore {
 	decks = $state<Deck60[]>(createInitialDecks());
 	activeDeckId = $state('deck-pocket-starter');
 	inspectedCard = $state<TcgCard | null>(null);
-	inspectedContext = $state<'collection' | 'battle'>('collection');
+	inspectedContext = $state<'collection' | 'battle' | 'deck'>('collection');
 	progression = $state<TrainerProgressionState>(createDefaultProgression());
 	showStarterModal = $state(false);
 	levelUpBanner = $state<string | null>(null);
@@ -15754,7 +15839,7 @@ class CollectionStore {
 			const levelsGained = newLevel - prevLevel;
 			this.packCredits += levelsGained;
 			this.craftDust += levelsGained * 50;
-			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 제작 가루 +${levelsGained * 50}✦ 획득!`;
+			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 더스트 +${levelsGained * 50}✦ 획득!`;
 			this.levelUpBanner = milestoneNotice;
 		} else if (reasonLabel) {
 			// Keep silent or lightweight
@@ -16080,31 +16165,8 @@ class CollectionStore {
 		return true;
 	}
 
-	getCraftCost(card: TcgCard): number {
-		return CRAFT_COST_BY_TIER[card.holo.tier] ?? 200;
-	}
-
 	getDisenchantValue(card: TcgCard): number {
 		return DISENCHANT_VALUE_BY_TIER[card.holo.tier] ?? 20;
-	}
-
-	craftCard(card: TcgCard): boolean {
-		if (isCardLocked(card)) return false;
-		const cost = this.getCraftCost(card);
-		if (this.craftDust < cost) return false;
-		this.craftDust -= cost;
-		const existing = this.owned[card.id];
-		if (existing) {
-			existing.count += 1;
-		} else {
-			this.owned[card.id] = {
-				card,
-				count: 1,
-				firstObtainedAt: new Date().toISOString()
-			};
-		}
-		this.persist();
-		return true;
 	}
 
 	disenchantExtras(): number {
@@ -16195,7 +16257,7 @@ class CollectionStore {
 		this.persist();
 	}
 
-	inspect(card: TcgCard | null, context: 'collection' | 'battle' = 'collection') {
+	inspect(card: TcgCard | null, context: 'collection' | 'battle' | 'deck' = 'collection') {
 		this.inspectedCard = card;
 		if (card) {
 			this.inspectedContext = context;
@@ -17184,7 +17246,7 @@ export async function getKoreanMetaDeckDetail(deckSlug: string): Promise<MetaDec
 						remainingSlots === 0}
 					<div class="picker-cell" class:selected={inDeck > 0} class:maxed>
 						<div class="picker-card-wrap">
-							<HoloCard {card} lod="hand" onclick={() => handleAdd(card)} />
+							<HoloCard {card} lod="hand" listItem onclick={() => handleAdd(card)} />
 							<button
 								type="button"
 								class="btn-inspect-mini"

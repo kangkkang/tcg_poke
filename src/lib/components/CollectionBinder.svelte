@@ -155,7 +155,7 @@
 					</span>
 				{:else}
 					<span>
-						<strong>📖 내 바인더 수집 앨범</strong> · 수집 <strong>{collectionStore.uniqueOwnedCount}종</strong> (총 {collectionStore.totalOwnedCopies}장 · 크래프팅 더스트 <strong>{collectionStore.craftDust}✦</strong>) — 카드를 클릭하면 홀로그램 상세 감상 및 제작이 가능합니다.
+						<strong>📖 내 바인더 수집 앨범</strong> · 수집 <strong>{collectionStore.uniqueOwnedCount}종</strong> (총 {collectionStore.totalOwnedCopies}장 · 크래프팅 더스트 <strong>{collectionStore.craftDust}✦</strong>) — 카드를 클릭하면 홀로그램을 자세히 볼 수 있습니다.
 					</span>
 				{/if}
 			</div>
@@ -169,7 +169,7 @@
 					{#each filteredCards as card (card.id)}
 						{@const ownedQty = collectionStore.owned[card.id]?.count ?? 0}
 						<div class="grid-item" class:unowned={mode === 'expansion' && ownedQty === 0}>
-							<HoloCard {card} lod="hand" onclick={(c) => collectionStore.inspect(c)} />
+							<HoloCard {card} lod="hand" listItem onclick={(c) => collectionStore.inspect(c)} />
 							<div class="item-footer">
 								<div class="item-title-row">
 									<strong>{card.name}</strong>
@@ -210,6 +210,9 @@
 		padding: 0.55rem 0.8rem;
 		border-radius: 10px;
 		font-size: 0.86rem;
+	}
+	.filter-bar select {
+		max-width: 100%;
 	}
 	.filter-bar input {
 		flex: 1;
