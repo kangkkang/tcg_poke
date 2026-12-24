@@ -62,8 +62,22 @@ const need = <T>(value: T | undefined, what: string): T => {
 	if (value === undefined || value === null || value === '') problems.push(what);
 	return value as T;
 };
-const text = (value: any) =>
-	value?.ko?.replace(/\{([A-Z])\}/g, (_: string, k: string) => `[${need(TYPE[k], `기호 ${k}`)}]`).replace(/\s*\n\s*/g, ' ');
+/** 원본 글에 섞여 있는 게임 내부 코드 조각을 사람이 읽는 글로 바꾼다 */
+const tidy = (t: string) =>
+	t
+		.replace(/\[Text:AdditionalName v="ADDITIONAL_NAME_Alora"[^\]]*\](\[Text:Char [^\]]*\])?/g, '알로라')
+		// 줄바꿈 방지 구간 앞에는 태그 값이 한 번 더 적혀 있다: "50× 50데미지를[/Ctrl:NoBreak]"
+		.replace(/(?:\{[A-Z]\}|\d+|[A-Za-z]+)([×+-]\s?\d+[^[\]\s]*)\[\/Ctrl:NoBreak\]/g, '$1')
+		.replace(/\{ex\}/g, 'ex')
+		.replace(/eul_reul/g, '을')
+		.replace(/Basic Pokémon(?=기본)/g, '');
+const text = (value: any) => {
+	const ko = value?.ko && tidy(value.ko)
+		.replace(/\{([A-Z])\}/g, (_: string, k: string) => `[${need(TYPE[k], `기호 ${k}`)}]`)
+		.replace(/\s*\n\s*/g, ' ');
+	if (ko && /\[\/?[A-Za-z]|\{|_|v="/.test(ko)) problems.push(`코드 조각이 남음: ${ko}`);
+	return ko;
+};
 
 const cards = raw.map(({ num, card }) => {
 	const evolveEn = card.evolveFrom?.en;

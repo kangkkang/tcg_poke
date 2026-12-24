@@ -197,7 +197,7 @@ src/
 
 ### 4.2 부스터 선택 스테이지 & 4단계 개봉 모달 (`PackOpener.svelte` + `PackOpeningModal.svelte`)
 - **파우치 스냅 캐러셀 · 랜덤 추출 · 즉시 지급 시점 (`PackOpener.svelte`)**:
-  - 좌우 `‹`/`›` 버튼(`460px` 스무스 스크롤), 첫 슬롯에 **전체 랜덤 팩(`RANDOM_ALL_PACKS_IMAGE_URL`)** 배치 후 33종 파우치 나열. 랜덤 모드 개봉 시 **프로모(`P-A/B/C`)를 제외한 일반 세트 중 균등 랜덤 → 해당 세트 파우치 균등 랜덤**으로 선택하며, 멀티 파우치 세트의 각 파우치는 동일한 세트 카드 풀을 공유합니다.
+  - 좌우 `‹`/`›` 버튼(`460px` 스무스 스크롤), 파우치를 나열합니다. 전체 랜덤 팩은 제거했습니다. 파우치가 여러 종류인 내장 확장팩은 파우치마다 실제 수록 카드만 나옵니다(`filterCardsForBooster`).
   - 중앙 파우치 3D 틸트(`rx = -ny * 13deg`, `ry = nx * 15deg`). 일반 개봉 및 **갓팩 체험(`forceGod = true`) 모두 최소 1장의 팩 티켓이 필요하며, 버튼 클릭 즉시(모달 진입 전) 동일하게 티켓 1장을 차감**(`forceGod`는 추첨 결과만 변경)하고 10장 컬렉션 지급·EXP 정산을 완료합니다.
 - **개봉 모달 4단계 상태 머신 (`sealed → dealing → revealing → summary`)**:
   1. **`sealed` (상단 12% 지그재그 절취선 `computePackTearGeometry(seed, progress)`)**:
@@ -1325,7 +1325,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				{/if}
 			</div>
 			{#if cleanEffect}
-				<p class="effect-body">{cleanEffect}</p>
+				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
 					<img class="effect-crop-img" src={imgUrl} alt="" loading={eager ? 'eager' : 'lazy'} />
@@ -1652,6 +1652,13 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		line-clamp: 4;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	/* 웅, 키아웨처럼 효과 글이 긴 카드 */
+	.effect-body.long {
+		font-size: calc(var(--u) * 2.75);
+		line-height: 1.36;
+		-webkit-line-clamp: 8;
+		line-clamp: 8;
 	}
 	.effect-crop-box {
 		position: relative;

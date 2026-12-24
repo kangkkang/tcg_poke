@@ -137,7 +137,7 @@
 				{/if}
 			</div>
 			{#if cleanEffect}
-				<p class="effect-body">{cleanEffect}</p>
+				<p class="effect-body" class:long={cleanEffect.length > 100}>{cleanEffect}</p>
 			{:else}
 				<div class="effect-crop-box">
 					<img class="effect-crop-img" src={imgUrl} alt="" loading={eager ? 'eager' : 'lazy'} />
@@ -464,6 +464,13 @@
 		line-clamp: 4;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	/* 웅, 키아웨처럼 효과 글이 긴 카드 */
+	.effect-body.long {
+		font-size: calc(var(--u) * 2.75);
+		line-height: 1.36;
+		-webkit-line-clamp: 8;
+		line-clamp: 8;
 	}
 	.effect-crop-box {
 		position: relative;
