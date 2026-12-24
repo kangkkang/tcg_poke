@@ -130,13 +130,6 @@
 	background: rgba(255, 255, 255, 0.12);
 }
 
-.tac-log-card {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	min-height: 220px;
-	max-height: 360px;
-}
 .tac-rail-title {
 	font-size: 0.76rem;
 	font-weight: 800;
@@ -144,47 +137,6 @@
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
 }
-.tac-log-scroll {
-	margin-top: 0.5rem;
-	overflow-y: auto;
-	display: flex;
-	flex-direction: column;
-	gap: 0.35rem;
-	font-size: 0.75rem;
-}
-.tac-log-line {
-	padding: 0.32rem 0.45rem;
-	border-radius: 6px;
-	background: rgba(255, 255, 255, 0.03);
-	color: #cbd5e1;
-	line-height: 1.35;
-}
-.tac-log-line.kind-attack {
-	border-left: 3px solid #f97316;
-}
-.tac-log-line.kind-trap {
-	border-left: 3px solid #e879f9;
-	color: #f5d0fe;
-}
-.tac-log-line.kind-flip {
-	border-left: 3px solid #38bdf8;
-	color: #bae6fd;
-}
-.tac-log-line.kind-field {
-	border-left: 3px solid #34d399;
-	color: #a7f3d0;
-}
-.tac-log-line.kind-ko {
-	border-left: 3px solid #ef4444;
-	color: #fecaca;
-	font-weight: 700;
-}
-.tac-log-turn {
-	color: #64748b;
-	font-weight: 700;
-	margin-right: 0.25rem;
-}
-
 /* 중앙 스타디움 플레이매트 */
 .tac-playmat {
 	position: relative;
@@ -647,4 +599,15 @@
 .tac-end-btn:disabled {
 	opacity: 0.4;
 	cursor: not-allowed;
+}
+
+.tac-deck-btn {
+	width: 100%;
+	padding: 0.75rem;
+	border-radius: 14px;
+	border: 1px solid rgba(56, 189, 248, 0.45);
+	background: rgba(14, 116, 144, 0.28);
+	color: #e0f2fe;
+	font-weight: 800;
+	cursor: pointer;
 }

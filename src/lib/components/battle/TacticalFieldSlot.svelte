@@ -59,7 +59,6 @@
 		class:selected
 		class:drop-hint={dropHint}
 		class:opp={!isOwner}
-		class:has-holo={Boolean(holoProjection && monster && !monster.faceDown)}
 		style="--atk-dir: {atkDir}; --aura-color: {auraColor}"
 	>
 		{#if monster}
@@ -274,12 +273,6 @@
 		align-items: center;
 		overflow: visible;
 	}
-	.tslot.front.has-holo {
-		padding-top: 24px;
-	}
-	.tslot.front.compact.has-holo {
-		padding-top: 12px;
-	}
 	.mon-card-holder {
 		position: relative;
 		width: 100%;
@@ -317,8 +310,8 @@
 		transition: transform 0.28s cubic-bezier(0.2, 0.85, 0.3, 1);
 	}
 	.card-face-visual.holo-projected .holo-scale {
-		transform: perspective(520px) rotateX(18deg) scale(0.96);
-		transform-origin: center 78%;
+		transform: perspective(620px) rotateX(9deg) scale(0.985);
+		transform-origin: center bottom;
 	}
 	.facedown-card-wrap {
 		position: relative;
@@ -579,6 +572,17 @@
 	.pad-idx {
 		font-size: 0.66rem;
 		font-weight: 800;
+	}
+	/* 카드가 놓인 출전 존도 빈 존과 같은 크기의 테두리로 보이게 한다 */
+	.tslot.front .mon-card-holder {
+		padding: 3px;
+		background: rgba(15, 23, 42, 0.42);
+	}
+	.tslot.front:not(.selected):not(.drop-hint) .mon-card-holder {
+		border-color: rgba(148, 163, 184, 0.32);
+	}
+	.tslot.front .empty-pad {
+		aspect-ratio: 0.645;
 	}
 	.trap-card-holder {
 		border-color: rgba(148, 163, 184, 0.24);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { canPayAttackCost, type PlayerId } from '#lib/domain/battle-engine';
 	import {
 		activateFreeChainTrap,
@@ -30,6 +31,7 @@
 	import AttackPicker from './AttackPicker.svelte';
 	import type { AttackOption } from './battle-helpers';
 	import TacticalCatalogModal from './TacticalCatalogModal.svelte';
+	import MyDeckSheet from './MyDeckSheet.svelte';
 	import TacticalDesktopView from './TacticalDesktopView.svelte';
 	import TacticalMobileView from './TacticalMobileView.svelte';
 	import {
@@ -87,6 +89,21 @@
 				: undefined
 		)
 	);
+	/** 매치를 시작할 때의 내 덱 전체. 진행 중에 카드가 어디로 가도 그대로 보여 준다 */
+	function listDeck(state: TacticalMatchState, id: PlayerId): TacticalCard[] {
+		const p = getTacticalPlayer(state, id);
+		return [
+			...p.deck,
+			...p.hand,
+			...p.prizes,
+			...p.frontRow.flatMap((m) => m?.card ?? []),
+			...p.trapRow.flatMap((t) => t?.card ?? [])
+		];
+	}
+	let startingDecks = $state.raw(
+		untrack(() => ({ p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') }))
+	);
+	let showDeck = $state(false);
 	let selectedHandCardId = $state<string | null>(null);
 	let summonFaceDown = $state(false);
 	let selectedAttackerSlot = $state(0);
@@ -126,6 +143,9 @@
 		return {
 			...showcaseAttackVfx,
 			attacker: viewerId,
+			attackerName: meMon?.card.name ?? showcaseAttackVfx.attackerName,
+			defenderName:
+				oppMon && !oppMon.faceDown ? oppMon.card.name : showcaseAttackVfx.defenderName,
 			attackerInstanceId: meMon?.instanceId ?? showcaseAttackVfx.attackerInstanceId,
 			defenderInstanceId: oppMon?.instanceId ?? showcaseAttackVfx.defenderInstanceId
 		};
@@ -138,6 +158,8 @@
 		}
 		archetypeId = nextArch;
 		match = createTacticalMatch(mode, leagueId, nextArch, resolveCustomDeck(nextArch));
+		startingDecks = { p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') };
+		showDeck = false;
 		selectedHandCardId = null;
 		summonFaceDown = false;
 		selectedAttackerSlot = 0;
@@ -772,6 +794,7 @@
 		{selectedTargetSlot}
 		onSelectArchetype={(id) => restartMatch(id)}
 		onOpenCatalog={() => (showCatalog = true)}
+		onOpenDeck={() => (showDeck = true)}
 		onPickHandCard={handlePickHandCard}
 		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
 		onPlayInstantCard={handlePlayInstant}
@@ -791,7 +814,6 @@
 		{match}
 		{viewerId}
 		framed={framedMobile}
-		{archetypeId}
 		{stadiumId}
 		{holoProjection}
 		{previewFieldCard}
@@ -801,8 +823,8 @@
 		{summonFaceDown}
 		{selectedAttackerSlot}
 		{selectedTargetSlot}
-		onSelectArchetype={(id) => restartMatch(id)}
 		onOpenCatalog={() => (showCatalog = true)}
+		onOpenDeck={() => (showDeck = true)}
 		onPickHandCard={handlePickHandCard}
 		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
 		onPlayInstantCard={handlePlayInstant}
@@ -811,9 +833,7 @@
 		onClickOppFrontSlot={handleClickOppFrontSlot}
 		onClickMyTrapSlot={handleClickMyTrapSlot}
 		onFireFreeTrap={handleFireFreeTrap}
-		onOpenAttackPicker={openAttackPicker}
 		onEndTurn={handleEndTurn}
-		onSendEmote={handleSendEmote}
 		onRespondChain={handleRespondChain}
 		onInspect={onInspectCard}
 	/>
@@ -826,6 +846,15 @@
 		options={attackOptions}
 		onpick={handleAttack}
 		onclose={() => (attackPickerOpen = false)}
+	/>
+{/if}
+
+{#if showDeck}
+	<MyDeckSheet
+		cards={startingDecks[viewerId]}
+		remaining={getTacticalPlayer(match, viewerId).deck.length}
+		onclose={() => (showDeck = false)}
+		oninspect={onInspectCard}
 	/>
 {/if}
 

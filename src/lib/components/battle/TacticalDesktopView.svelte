@@ -41,6 +41,7 @@
 		selectedTargetSlot,
 		onSelectArchetype,
 		onOpenCatalog,
+		onOpenDeck,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
@@ -69,6 +70,7 @@
 		selectedTargetSlot: number;
 		onSelectArchetype: (id: TacticalArchetypeId) => void;
 		onOpenCatalog: () => void;
+		onOpenDeck: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (val: boolean) => void;
 		onPlayInstantCard: () => void;
@@ -131,7 +133,7 @@
 />
 
 <div class="tac-pc-arena">
-	<!-- 좌측: 방 정보, 상대 아바타, 실시간 스탬프, 배틀 로그 -->
+	<!-- 좌측: 방 정보, 상대 아바타, 실시간 스탬프, 내 덱 보기 -->
 	<aside class="tac-left-rail">
 		<div class="tac-rail-card">
 			<div class="tac-room-row">
@@ -168,17 +170,7 @@
 			</div>
 		</div>
 
-		<div class="tac-rail-card tac-log-card">
-			<div class="tac-rail-title">실시간 전술 로그</div>
-			<div class="tac-log-scroll">
-				{#each match.logs.slice(0, 18) as entry (entry.id)}
-					<div class="tac-log-line kind-{entry.highlight ?? 'rule'}">
-						<span class="tac-log-turn">T{entry.turn}</span>
-						<span>{entry.text}</span>
-					</div>
-				{/each}
-			</div>
-		</div>
+		<button type="button" class="tac-deck-btn" onclick={onOpenDeck}>🎴 내 덱 보기</button>
 	</aside>
 
 	<!-- 중앙: 스타디움 배경 + BattleVfxStage + 프라이즈/덱 + 3출전존/3함정존 + 부채꼴 손패 -->
