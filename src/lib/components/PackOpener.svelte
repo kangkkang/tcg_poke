@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import PackOpeningModal from './pack/PackOpeningModal.svelte';
 	import {
 		RANDOM_ALL_PACKS_IMAGE_URL,
@@ -80,8 +81,8 @@
 
 	const displayPackImage = $derived(
 		selectedBoosterId === 'RANDOM_PACK'
-			? RANDOM_ALL_PACKS_IMAGE_URL
-			: (activeBooster?.packImage ?? RANDOM_ALL_PACKS_IMAGE_URL)
+			? cardImageUrl(RANDOM_ALL_PACKS_IMAGE_URL)
+			: cardImageUrl(activeBooster?.packImage ?? RANDOM_ALL_PACKS_IMAGE_URL)
 	);
 
 	const displayPackTitle = $derived(
@@ -145,7 +146,7 @@
 			pack.booster = targetBooster;
 			collectionStore.consumePackAndRegister(pack);
 
-			activeModalPackImage = targetBooster.packImage;
+			activeModalPackImage = cardImageUrl(targetBooster.packImage);
 			activeModalPackName = targetBooster.name;
 			currentPack = pack;
 		} catch (e) {
@@ -224,7 +225,7 @@
 				>
 					<div class="booster-thumb-frame">
 						<img
-							src={RANDOM_ALL_PACKS_IMAGE_URL}
+							src={cardImageUrl(RANDOM_ALL_PACKS_IMAGE_URL)}
 							alt="모든 한국 팩 랜덤"
 							loading="lazy"
 							draggable="false"
@@ -243,7 +244,7 @@
 					>
 						<div class="booster-thumb-frame">
 							<img
-								src={entry.booster.packImage}
+								src={cardImageUrl(entry.booster.packImage)}
 								alt={entry.booster.name}
 								loading="lazy"
 								draggable="false"

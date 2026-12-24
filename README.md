@@ -15,9 +15,13 @@ npm run build
 
 ## 카드 이미지
 
-지금은 외부 카드 사이트의 주소를 그대로 불러옵니다. 우리 저장소로 옮길 때는 빌드할 때 `VITE_CARD_IMAGE_BASE`에 저장소 주소를 넣습니다. 폴더 구조는 `ko/tcgp/A1/033/high.webp`(카드), `global/swsh12pt5/153_hires.png`(에너지)입니다. 저장소에 없는 그림은 기존 주소에서 불러옵니다. 코드는 `src/lib/domain/card-image.ts`에 있습니다.
+게임은 `static/card-images` 폴더(배포 후 `/card-images`)의 그림을 먼저 쓰고, 없는 그림만 원래 카드 사이트에서 불러옵니다. 폴더 구조는 원래 주소 뒤의 경로와 같습니다(`ko/tcgp/A1/033/high.webp`, 에너지는 `global/...`, 팩 그림은 `site/...`). 다른 저장소를 쓸 때는 빌드할 때 `VITE_CARD_IMAGE_BASE`에 주소를 넣습니다. 코드는 `src/lib/domain/card-image.ts`에 있습니다.
 
-이미지 사본은 [tcg-poke-storage](https://github.com/kangkkang/tcg-poke-storage) 레포에 있습니다. `scripts/mirror-card-images.ts`가 받는 스크립트이고, 고친 뒤에는 저장소 레포의 `tools/mirror-card-images.mjs`로 다시 묶습니다.
+들어 있는 그림: 게임 기본 카드 96장, 시연용 고등급 카드 41장(홍련 블레이즈 73~103번, 왕관 10장), 팩 그림 2장. 원본은 [tcg-poke-storage](https://github.com/kangkkang/tcg-poke-storage) 레포에도 있습니다.
+
+## 시연 모드
+
+카드 사이트에 연결되지 않으면 팩 개봉과 도감이 `src/lib/domain/showcase-cards.ts`의 시연용 카드(고등급 41장 + 스타터 카드)로 동작합니다. 시연용 카드 데이터는 카드 그림에 적힌 내용을 옮긴 것이라 효과 문구를 줄인 곳이 있습니다. 추천 덱은 시연 모드에서 쓸 수 없습니다.
 
 ## 문서
 

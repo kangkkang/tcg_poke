@@ -11,6 +11,7 @@ import type {
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
+import { getShowcaseSetCards, SHOWCASE_SET } from '#lib/domain/showcase-cards';
 
 const TCG_DATA_CDN = 'https://cdn.jsdelivr.net/gh/PokemonTCG/pokemon-tcg-data@master';
 
@@ -83,12 +84,16 @@ const cachedMetaDeckDetails = new Map<string, MetaDeckDetail>();
 
 export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	if (cachedKoSets) return cachedKoSets;
-	const res = await fetch('/api/ko/sets');
-	if (!res.ok) {
-		throw new Error(`한국어 확장팩 목록을 불러오지 못했습니다 (${res.status})`);
+	try {
+		const res = await fetch('/api/ko/sets');
+		if (!res.ok) throw new Error(String(res.status));
+		const json: { data: TcgSet[] } = await res.json();
+		if (!json.data?.length) throw new Error('empty');
+		cachedKoSets = json.data;
+	} catch {
+		// 카드 사이트에 연결되지 않으면 게임에 들어 있는 시연용 팩으로 진행
+		cachedKoSets = [SHOWCASE_SET];
 	}
-	const json: { data: TcgSet[] } = await res.json();
-	cachedKoSets = json.data ?? [];
 	return cachedKoSets;
 }
 
@@ -153,6 +158,13 @@ export async function fetchSetCards(set: TcgSet): Promise<TcgCard[]> {
 	const cacheKey = `${set.source ?? 'ko'}:${set.id}`;
 	const existing = cachedSetCards.get(cacheKey);
 	if (existing) return existing;
+
+	// 팩 화면은 확장팩 정보를 복사해서 넘기므로 객체가 아닌 값으로 비교
+	if (set.id === SHOWCASE_SET.id && set.series === SHOWCASE_SET.series) {
+		const cards = getShowcaseSetCards();
+		cachedSetCards.set(cacheKey, cards);
+		return cards;
+	}
 
 	if (set.source === 'ko-pocket') {
 		const res = await fetch(`/api/ko/sets/${encodeURIComponent(set.id)}`);
