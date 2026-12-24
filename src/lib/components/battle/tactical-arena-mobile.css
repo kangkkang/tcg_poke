@@ -41,6 +41,11 @@
 	z-index: 3;
 }
 
+/* 돌진하는 홀로그램이 상대 진영 위로 지나가게 한다 */
+.tac-m-field:has(.lunging) {
+	z-index: 8;
+}
+
 .tac-m-hud {
 	display: flex;
 	justify-content: space-between;

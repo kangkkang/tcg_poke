@@ -743,7 +743,9 @@ export function endTacticalTurn(match: TacticalMatchState) {
 
 	// 2. 포켓몬 체크업 (양 진영 독 / 화상 / 잠듦 판정)
 	for (const side of [match.p1, match.p2]) {
-		for (const m of side.frontRow) {
+		// 대기 중인 포켓몬은 자기 차례가 끝날 때만 피해를 받는다(출전 중의 절반)
+		const affected = side === ending ? [...side.frontRow, ...side.bench] : side.frontRow;
+		for (const m of affected) {
 			if (!m || m.faceDown || m.status === 'normal') continue;
 			if (m.status === 'poisoned') {
 				m.damage += 10;

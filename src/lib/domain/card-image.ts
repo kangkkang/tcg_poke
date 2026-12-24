@@ -10,7 +10,7 @@
  *   {BASE}/site/images/pack/...            팩 그림
  * 저장된 바인더에는 원래 주소가 들어 있으므로 저장할 때가 아니라 화면에 그릴 때 바꾼다.
  */
-const CARD_IMAGE_BASE = (String(import.meta.env.VITE_CARD_IMAGE_BASE ?? '').trim() || '/card-images').replace(
+export const CARD_IMAGE_BASE = (String(import.meta.env.VITE_CARD_IMAGE_BASE ?? '').trim() || '/card-images').replace(
 	/\/+$/,
 	''
 );

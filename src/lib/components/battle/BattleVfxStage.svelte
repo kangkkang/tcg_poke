@@ -35,7 +35,7 @@
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
-	{#if cardVfx && cardElem}
+	{#if cardVfx && cardElem && !cardVfx.quiet}
 		{#key cardVfx.id}
 			<div
 				class="card-play-fx kind-{cardVfx.kind}"

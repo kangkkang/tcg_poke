@@ -43,6 +43,7 @@
 	import TacticalMobileView from './TacticalMobileView.svelte';
 	import {
 		getCardVfxDurationMs,
+		PLACEMENT_VFX_KINDS,
 		resolveCardElement,
 		type AttackMotionVfxEvent,
 		type CardPlayVfxEvent,
@@ -132,7 +133,10 @@
 	// 함정 연출 대기 중 재공격·턴 종료로 상대 턴에 공격이 실행되는 것을 막음
 	let resolvingAttack = false;
 
-	let viewerId = $derived<PlayerId>(mode === 'online-sim' ? 'p1' : match.activePlayer);
+	let viewerId = $derived<PlayerId>(
+		// 2인 대전은 공격 연출이 끝난 뒤에 화면을 돌린다
+		mode === 'online-sim' ? 'p1' : (localAttackVfx?.attacker ?? match.activePlayer)
+	);
 	let mergedCardVfx = $derived.by(() => {
 		if (localCardVfx) return localCardVfx;
 		if (!showcaseCardVfx) return null;
@@ -275,7 +279,8 @@
 			trapTier,
 			trapTriggerLabel,
 			stadiumTheme: card.tactical.stadiumTheme,
-			durationMs
+			durationMs,
+			quiet: PLACEMENT_VFX_KINDS.has(kind)
 		};
 		setTimeout(() => {
 			if (localCardVfx?.id === id) localCardVfx = null;
