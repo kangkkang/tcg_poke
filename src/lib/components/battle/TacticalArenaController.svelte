@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { PlayerId } from '#lib/domain/battle-engine';
+	import { canPayAttackCost, type PlayerId } from '#lib/domain/battle-engine';
 	import {
 		activateFreeChainTrap,
 		attachTacticalEnergy,
@@ -15,7 +15,10 @@
 		chooseTacticalAiAttack,
 		commitTacticalAttack,
 		endTacticalTurn,
+		isAttackLockedByOverheat,
+		parseTacticalDamage,
 		prepareTacticalAttack,
+		previewTacticalDamage,
 		runTacticalAiMainStep,
 		type PreparedTacticalAttack
 	} from '#lib/domain/tactical-combat';
@@ -24,6 +27,8 @@
 	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
 	import type { BattleLeagueId, TcgCard } from '#lib/domain/types';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
+	import AttackPicker from './AttackPicker.svelte';
+	import type { AttackOption } from './battle-helpers';
 	import TacticalCatalogModal from './TacticalCatalogModal.svelte';
 	import TacticalDesktopView from './TacticalDesktopView.svelte';
 	import TacticalMobileView from './TacticalMobileView.svelte';
@@ -87,6 +92,7 @@
 	let selectedAttackerSlot = $state(0);
 	let selectedTargetSlot = $state(0);
 	let showCatalog = $state(false);
+	let attackPickerOpen = $state(false);
 	let passShield = $state(false);
 	let rewardedRoomId = $state<string | null>(null);
 	let noticeToast = $state<{ id: number; text: string } | null>(null);
@@ -137,6 +143,7 @@
 		selectedAttackerSlot = 0;
 		selectedTargetSlot = 0;
 		passShield = false;
+		attackPickerOpen = false;
 		localCardVfx = null;
 		localAttackVfx = null;
 		aiRunning = false;
@@ -543,7 +550,62 @@
 		}
 	}
 
+	const cleanMonName = (name: string) => name.replace(/\s*\[FLIP\]$/, '');
+	const pickerAttacker = $derived(getTacticalPlayer(match, viewerId).frontRow[selectedAttackerSlot]);
+	const pickerTarget = $derived(
+		getTacticalPlayer(match, viewerId === 'p1' ? 'p2' : 'p1').frontRow[selectedTargetSlot]
+	);
+	const canOpenAttackPicker = $derived(
+		match.activePlayer === viewerId && !match.winner && !match.pendingChain && !localAttackVfx
+	);
+	const attackOptions = $derived.by<AttackOption[]>(() => {
+		const attacker = pickerAttacker;
+		if (!attacker || attacker.faceDown || !pickerTarget) return [];
+		const me = getTacticalPlayer(match, viewerId);
+		return (attacker.card.attacks ?? []).map((atk, index) => {
+			const calc = previewTacticalDamage(match, me, attacker, pickerTarget, atk.damage, atk.text, atk.cost.length);
+			return {
+				index,
+				name: atk.name,
+				cost: atk.cost,
+				damage: String(calc.total),
+				hitWeakness: calc.hitWeakness,
+				disabledReason:
+					match.turnNumber === 1 && match.activePlayer === match.firstPlayer
+						? '선공 첫 턴에는 공격할 수 없습니다.'
+						: attacker.status === 'paralyzed'
+							? '마비 상태라 공격할 수 없습니다.'
+							: attacker.status === 'asleep'
+								? '잠듦 상태라 공격할 수 없습니다.'
+								: isAttackLockedByOverheat(attacker, index, parseTacticalDamage(atk.damage), match.turnNumber)
+									? '이번 턴에는 쓸 수 없는 기술입니다. (예열)'
+									: !canPayAttackCost(attacker.attachedEnergies, atk.cost)
+										? '에너지가 부족합니다.'
+										: undefined
+			};
+		});
+	});
+
+	/** 공격할 내 포켓몬과 상대가 정해졌으면 기술 선택창을 연다 */
+	function openAttackPicker() {
+		if (!canOpenAttackPicker || resolvingAttack) return;
+		if (!pickerAttacker || pickerAttacker.faceDown) {
+			return showError('공격할 내 포켓몬(앞면)을 먼저 선택하세요.');
+		}
+		if (!pickerTarget) return showError('공격할 상대 포켓몬이 없습니다.');
+		selectedHandCardId = null;
+		attackPickerOpen = true;
+	}
+
+	function handleClickOppFrontSlot(slotIdx: number) {
+		const opp = getTacticalPlayer(match, viewerId === 'p1' ? 'p2' : 'p1');
+		if (!opp.frontRow[slotIdx]) return;
+		selectedTargetSlot = slotIdx;
+		openAttackPicker();
+	}
+
 	function handleAttack(atkIdx: number) {
+		attackPickerOpen = false;
 		if (resolvingAttack) return;
 		const prep = prepareTacticalAttack(match, selectedAttackerSlot, atkIdx, selectedTargetSlot);
 		if (prep.error) return showError(prep.error);
@@ -715,7 +777,7 @@
 		onPlayInstantCard={handlePlayInstant}
 		onSetTrapCard={() => handleSetTrap()}
 		onClickMyFrontSlot={handleClickMyFrontSlot}
-		onClickOppFrontSlot={(idx) => (selectedTargetSlot = idx)}
+		onClickOppFrontSlot={handleClickOppFrontSlot}
 		onClickMyTrapSlot={handleClickMyTrapSlot}
 		onFireFreeTrap={handleFireFreeTrap}
 		onAttack={handleAttack}
@@ -746,14 +808,24 @@
 		onPlayInstantCard={handlePlayInstant}
 		onSetTrapCard={() => handleSetTrap()}
 		onClickMyFrontSlot={handleClickMyFrontSlot}
-		onClickOppFrontSlot={(idx) => (selectedTargetSlot = idx)}
+		onClickOppFrontSlot={handleClickOppFrontSlot}
 		onClickMyTrapSlot={handleClickMyTrapSlot}
 		onFireFreeTrap={handleFireFreeTrap}
-		onAttack={handleAttack}
+		onOpenAttackPicker={openAttackPicker}
 		onEndTurn={handleEndTurn}
 		onSendEmote={handleSendEmote}
 		onRespondChain={handleRespondChain}
 		onInspect={onInspectCard}
+	/>
+{/if}
+
+{#if attackPickerOpen && canOpenAttackPicker && pickerAttacker && pickerTarget}
+	<AttackPicker
+		attackerName={cleanMonName(pickerAttacker.card.name)}
+		targetName={pickerTarget.faceDown ? '뒷면 포켓몬' : cleanMonName(pickerTarget.card.name)}
+		options={attackOptions}
+		onpick={handleAttack}
+		onclose={() => (attackPickerOpen = false)}
 	/>
 {/if}
 

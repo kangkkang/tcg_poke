@@ -1,4 +1,10 @@
-import type { BattlePlayerState, FieldPokemon } from '#lib/domain/battle-engine';
+import {
+	canPayAttackCost,
+	computeAttackDamage,
+	type BattleMatchState,
+	type BattlePlayerState,
+	type FieldPokemon
+} from '#lib/domain/battle-engine';
 import type { TcgCard } from '#lib/domain/types';
 
 export const ENERGY_BADGE: Record<string, { icon: string; color: string; label: string }> = {
@@ -92,6 +98,46 @@ export interface BattleActionCallbacks {
 	onEndTurn: () => void;
 	onSendEmote: (emote: string) => void;
 	onInspectCard: (card: TcgCard) => void;
+}
+
+/** 기술 선택창의 한 줄 */
+export interface AttackOption {
+	index: number;
+	name: string;
+	cost: string[];
+	damage: string;
+	hitWeakness: boolean;
+	/** 비어 있으면 바로 쓸 수 있는 기술 */
+	disabledReason?: string;
+}
+
+/** 클래식 룰의 기술 선택창 목록 */
+export function buildClassicAttackOptions(
+	match: BattleMatchState,
+	view: BattlePerspective
+): AttackOption[] {
+	const { me, opp } = view;
+	const attacker = me.active;
+	if (!attacker) return [];
+	return (attacker.card.attacks ?? []).map((atk, index) => {
+		const calc = opp.active
+			? computeAttackDamage(attacker, opp.active, atk.damage, me, atk.text, atk.cost.length, match.stadiumTheme)
+			: { total: Number.parseInt(atk.damage, 10) || 0, hitWeakness: false };
+		return {
+			index,
+			name: atk.name,
+			cost: atk.cost,
+			damage: String(calc.total || atk.damage || '-'),
+			hitWeakness: calc.hitWeakness,
+			disabledReason: !view.isMyTurn
+				? '내 차례에만 공격할 수 있습니다.'
+				: view.isFirstTurnRestricted
+					? '선공 첫 턴에는 공격할 수 없습니다.'
+					: !canPayAttackCost(attacker.attachedEnergies, atk.cost)
+						? '에너지가 부족합니다.'
+						: undefined
+		};
+	});
 }
 
 export interface BattlePerspective {

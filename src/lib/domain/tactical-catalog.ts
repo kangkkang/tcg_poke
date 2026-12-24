@@ -488,123 +488,123 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 	makeTrapCard({
 		id: 'trap-veil-shield',
 		code: 'TR-01',
-		imgPath: 'P-A/001/5b835e9c4a067eff',
-		name: '방어 베일 실드',
-		englishName: 'Aegis Veil Shield',
+		imgPath: 'B1a/093',
+		name: '껍질에숨기',
+		englishName: 'Withdraw',
 		tier: 'normal',
 		trigger: 'on-attack',
 		rarity: '♦1 노말 함정',
 		cpCost: 3,
 		effect: '[노말 함정 · 공격 선언 시] 이번 전투에서 내 포켓몬이 받는 피해를 -30 경감한다.',
-		flavorText: '보이지 않는 빛의 장막이 결정적인 일격의 예봉을 꺾어낸다.'
+		flavorText: '단단한 껍질 속으로 몸을 숨기면 어떤 기술도 쉽게 통하지 않는다.'
 	}),
 	makeTrapCard({
 		id: 'trap-smoke-swap',
 		code: 'TR-02',
-		imgPath: 'P-A/002/c0ce49ff4fb1d575',
-		name: '연막 교대 장치',
-		englishName: 'Mirage Smoke Switch',
+		imgPath: 'A1/115',
+		name: '순간이동',
+		englishName: 'Teleport',
 		tier: 'normal',
 		trigger: 'on-attack',
 		rarity: '♦1 노말 함정',
 		cpCost: 4,
 		effect:
 			'[노말 함정 · 공격 선언 시] 피격 대상을 내 다른 출전 존 포켓몬으로 교대시키고 받는 피해를 -20 경감한다.',
-		flavorText: '자욱한 환영 연막 속에서 상대의 조준은 허공을 가른다.'
+		flavorText: '위험을 느끼면 자면서도 순간이동해 다른 포켓몬과 자리를 바꾼다.'
 	}),
 	makeTrapCard({
 		id: 'trap-emergency-capsule',
 		code: 'TR-03',
-		imgPath: 'A1/218',
-		name: '비상 에너지 캡슐',
-		englishName: 'Emergency Energy Capsule',
+		imgPath: 'A1/094',
+		name: '충전',
+		englishName: 'Charge',
 		tier: 'normal',
 		trigger: 'free-chain',
 		rarity: '♦1 노말 함정',
 		cpCost: 4,
 		effect:
 			'[노말 함정 · 프리체인] 내 출전 존 포켓몬(뒷면 포함) 1마리에게 주력 기본 에너지 1개를 즉시 부착한다.',
-		flavorText: '압축된 원소 코어가 절체절명의 순간 반격의 시동을 건다.'
+		flavorText: '볼의 전기 주머니에 모아 둔 에너지를 필요한 순간에 나눠 준다.'
 	}),
 	makeTrapCard({
 		id: 'trap-spike-snare',
 		code: 'TR-04',
-		imgPath: 'A1/217',
-		name: '기습 압정 함정',
-		englishName: 'Ambush Spike Snare',
+		imgPath: 'B1a/095',
+		name: '압정뿌리기',
+		englishName: 'Spikes',
 		tier: 'normal',
 		trigger: 'on-summon',
 		rarity: '♦1 노말 함정',
 		cpCost: 3,
 		effect: '[노말 함정 · 상대 소환 시] 방금 출전 존에 소환된 상대 포켓몬에게 즉시 25 피해를 준다.',
-		flavorText: '전장에 발을 딛는 순간, 숨겨진 강철 쐐기가 발목을 노린다.'
+		flavorText: '발밑에 뿌려 둔 날카로운 압정이 막 나온 포켓몬을 맞이한다.'
 	}),
 
 	// === RARE TRAPS (레어 등급 · 8~9 CP) ===
 	makeTrapCard({
 		id: 'trap-mirror-coat-prism',
 		code: 'TR-05',
-		imgPath: 'A1/220',
-		name: '미러코트 프리즘',
-		englishName: 'Mirror Coat Prism',
+		imgPath: 'B1a/084',
+		name: '미러코트',
+		englishName: 'Mirror Coat',
 		tier: 'rare',
 		trigger: 'on-attack',
 		rarity: '★1 레어 함정',
 		cpCost: 9,
 		effect:
 			'[레어 함정 · 공격 선언 시] 이번 전투에서 받는 피해를 절반(50%)으로 줄이고, 공격한 상대 포켓몬에게 50 반사 피해를 입힌다!',
-		flavorText: '일곱 빛깔 굴절 수정이 적의 살의를 두 배의 섬광으로 되돌린다.'
+		flavorText: '빛나는 등껍질이 상대의 기술을 그대로 되받아친다.'
 	}),
 	makeTrapCard({
 		id: 'trap-gravity-chain',
 		code: 'TR-06',
-		imgPath: 'A1/222',
-		name: '중력 사슬 봉인진',
-		englishName: 'Gravity Chain Seal',
+		imgPath: 'A1/124',
+		name: '사슬묶기',
+		englishName: 'Disable',
 		tier: 'rare',
 		trigger: 'on-summon',
 		rarity: '★1 레어 함정',
 		cpCost: 8,
 		effect:
 			'[레어 함정 · 상대 소환 시] 소환된 상대 포켓몬의 에너지 1개를 파괴하고 주력 기술을 1턴 오버히트 봉인한다!',
-		flavorText: '초중력 마법진이 강림한 에이스의 기세를 대지 아래로 짓누른다.'
+		flavorText: '최면에 걸린 포켓몬은 방금 쓰려던 기술조차 떠올리지 못한다.'
 	}),
 	makeTrapCard({
 		id: 'trap-trap-jammer',
 		code: 'TR-07',
-		imgPath: 'P-A/003/e50b105f98b77f90',
-		name: '함정 교란 재머',
-		englishName: 'Tactical Trap Jammer',
+		imgPath: 'A1/074',
+		name: '고속스핀',
+		englishName: 'Rapid Spin',
 		tier: 'rare',
 		trigger: 'free-chain',
 		rarity: '★1 레어 함정',
 		cpCost: 8,
 		effect:
 			'[레어 함정 · 프리체인] 상대 함정 존에 세트된 카드 1장을 즉시 파괴하고 내 덱에서 카드를 1장 뽑는다.',
-		flavorText: '고주파 전자기 파동이 후열에 숨겨진 상대의 함정 회로를 태워버린다.'
+		flavorText: '빠르게 회전하며 필드에 깔린 함정을 모조리 튕겨 낸다.'
 	}),
 	makeTrapCard({
 		id: 'trap-lunar-cloak',
 		code: 'TR-08',
-		imgPath: 'P-A/006/d097bb6ea4fe5b0c',
-		name: '달의 은신술',
-		englishName: 'Lunar Eclipse Cloak',
+		imgPath: 'B1a/099',
+		name: '달의불빛',
+		englishName: 'Moonlight',
 		tier: 'rare',
 		trigger: 'free-chain',
 		rarity: '★1 레어 함정',
 		cpCost: 9,
 		effect:
 			'[레어 함정 · 프리체인] 내 앞면 포켓몬 1마리의 HP를 30 회복하고 다시 뒷면 매복 상태로 덮어 플립 효과를 재장전한다!',
-		flavorText: '초승달 그림자가 내려앉으면 상처 입은 전사는 다시 어둠 속 매복자로 돌아간다.'
+		flavorText: '달빛을 받으며 상처를 치유하고 다시 어둠 속으로 모습을 감춘다.'
 	}),
 
 	// === ULTRA TRAPS (울트라 등급 · 18~22 CP · 에이스 1장 제한) ===
 	makeTrapCard({
 		id: 'trap-ultra-mirror-force',
 		code: 'TR-09',
-		imgPath: 'A1/275',
-		name: '👑 성스러운 거울의 방어막',
-		englishName: 'Sacred Mirror Force',
+		imgPath: 'B1a/102',
+		name: '👑 킹실드',
+		englishName: "King's Shield",
 		tier: 'ultra',
 		trigger: 'on-attack',
 		rarity: '★2 울트라 에이스',
@@ -612,14 +612,14 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 공격 선언 시] 상대의 공격을 완전 무효화(피해 0)하고, 공격해온 상대 포켓몬을 즉시 파괴(기절)한다!',
-		flavorText: '무모한 돌격 앞에 성스러운 거울이 깨어날 때, 승패는 단숨에 뒤집힌다.'
+		flavorText: '왕의 방패에 닿은 공격은 그대로 상대에게 되돌아간다.'
 	}),
 	makeTrapCard({
 		id: 'trap-ultra-feather-storm',
 		code: 'TR-10',
-		imgPath: 'A1/274',
-		name: '👑 태풍의 깃털 폭풍',
-		englishName: 'Tempest Feather Duster',
+		imgPath: 'A4/241',
+		name: '👑 에어로블라스트',
+		englishName: 'Aeroblast',
 		tier: 'ultra',
 		trigger: 'free-chain',
 		rarity: '★2 울트라 에이스',
@@ -627,14 +627,14 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 프리체인] 상대 함정 존의 모든 카드와 상대가 발동한 필드 카드를 싹 다 파괴하고, 파괴한 장수당 상대 주력 몬스터에 15 피해를 준다!',
-		flavorText: '전설의 폭풍익이 몰아치며 상대가 설계한 모든 진영과 마법진을 일소한다.'
+		flavorText: '깊은 바다에서 날아오른 날갯짓 한 번에 상대의 필드가 텅 빈다.'
 	}),
 	makeTrapCard({
 		id: 'trap-ultra-judgment-bolt',
 		code: 'TR-11',
-		imgPath: 'A1/276',
-		name: '👑 심판의 천벌 낙뢰',
-		englishName: 'Bolt of Divine Judgment',
+		imgPath: 'A2a/096',
+		name: '👑 심판의뭉치',
+		englishName: 'Judgment',
 		tier: 'ultra',
 		trigger: 'free-chain',
 		rarity: '★2 울트라 에이스',
@@ -642,14 +642,14 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 프리체인] 상대 출전 존의 포켓몬 1마리를 지정하여 플립 발동 없이 즉시 파괴(기절)한다!',
-		flavorText: '창공을 가르는 황금빛 뇌격 앞에서는 그 어떤 매복도 저항도 무의미하다.'
+		flavorText: '하늘에서 쏟아지는 무수한 빛의 구슬은 누구도 피할 수 없다.'
 	}),
 	makeTrapCard({
 		id: 'trap-ultra-torrential-cataclysm',
 		code: 'TR-12',
 		imgPath: 'A1/286',
-		name: '👑 시공의 대격류',
-		englishName: 'Chrono Torrential Tribute',
+		name: '👑 사이코브레이크',
+		englishName: 'Psystrike',
 		tier: 'ultra',
 		trigger: 'on-summon',
 		rarity: '왕관',
@@ -657,7 +657,7 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 상대 소환 시] 상대 출전 존의 모든 포켓몬을 앞면 노출시키고 각각 70 광역 피해를 입힌다!',
-		flavorText: '차원의 해일이 전열 전체를 집어삼켜 숨어 있던 모든 적을 수면 위로 끌어올린다.'
+		flavorText: '실체가 된 염파가 숨어 있던 포켓몬까지 모두 찾아내 공격한다.'
 	})
 ];
 
@@ -669,7 +669,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-volcano-zone',
 		fieldId: 'field-volcano',
 		imgPath: 'A1/268',
-		name: '🌋 마그마 화산 지대',
+		name: '🌋 홍련섬 체육관',
 		element: 'Fire',
 		stadiumTheme: 'volcano',
 		cpCost: 5,
@@ -679,7 +679,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-abyss-zone',
 		fieldId: 'field-abyss',
 		imgPath: 'A1/267',
-		name: '🌊 심해 아비스 해구',
+		name: '🌊 블루시티 체육관',
 		element: 'Water',
 		stadiumTheme: 'abyss-colosseum',
 		cpCost: 5,
@@ -689,7 +689,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-cyber-zone',
 		fieldId: 'field-cyber',
 		imgPath: 'A1/273',
-		name: '⚡ 썬더 사이버돔',
+		name: '⚡ 갈색시티 체육관',
 		element: 'Lightning',
 		stadiumTheme: 'cyber-thunder',
 		cpCost: 5,
@@ -699,7 +699,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-astral-zone',
 		fieldId: 'field-astral',
 		imgPath: 'A1/272',
-		name: '🔮 아스트랄 성소',
+		name: '🔮 노랑시티 체육관',
 		element: 'Psychic',
 		stadiumTheme: 'astral-shrine',
 		cpCost: 5,
@@ -709,7 +709,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-emerald-zone',
 		fieldId: 'field-emerald',
 		imgPath: 'A1/266',
-		name: '🌿 에메랄드 태고림',
+		name: '🌿 무지개시티 체육관',
 		element: 'Grass',
 		stadiumTheme: 'emerald-grove',
 		cpCost: 5,

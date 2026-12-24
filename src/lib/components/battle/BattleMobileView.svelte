@@ -2,16 +2,14 @@
 	import './battle-motions.css';
 	import HoloCard from '../HoloCard.svelte';
 	import PokemonCardArtwork from '../PokemonCardArtwork.svelte';
+	import AttackPicker from './AttackPicker.svelte';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import MonsterHoloProjection from './MonsterHoloProjection.svelte';
-	import {
-		canPayAttackCost,
-		computeAttackDamage,
-		type BattleMatchState
-	} from '#lib/domain/battle-engine';
+	import type { BattleMatchState } from '#lib/domain/battle-engine';
 	import type { TcgCard } from '#lib/domain/types';
 	import {
+		buildClassicAttackOptions,
 		describeCardPreview,
 		getEnergyMeta,
 		getHandActionHint,
@@ -74,8 +72,14 @@
 		return false;
 	});
 
-	type SheetKind = 'none' | 'attacks' | 'hand' | 'retreat' | 'logs';
+	type SheetKind = 'none' | 'hand' | 'retreat' | 'logs';
 	let openSheet = $state<SheetKind>('none');
+	let attackPickerOpen = $state(false);
+
+	function openAttackPicker() {
+		openSheet = 'none';
+		if (view.me.active && view.opp.active && !attackVfx) attackPickerOpen = true;
+	}
 
 	function toggleSheet(target: SheetKind) {
 		openSheet = openSheet === target ? 'none' : target;
@@ -166,7 +170,10 @@
 							card={view.opp.active.card}
 							lod="board"
 							onlongpress={(c) => actions.onInspectCard(c)}
-							onclick={() => actions.onInspectCard(view.opp.active!.card)}
+							onclick={() => {
+								if (view.isMyTurn) openAttackPicker();
+								else actions.onInspectCard(view.opp.active!.card);
+							}}
 						/>
 					</div>
 					{#if holoProjection}
@@ -224,7 +231,7 @@
 							onlongpress={(c) => actions.onInspectCard(c)}
 							onclick={() => {
 								if (isTargetCardSelected) actions.onSelectFieldTarget(view.me.active!);
-								else toggleSheet('attacks');
+								else openAttackPicker();
 							}}
 						/>
 					</div>
@@ -256,7 +263,7 @@
 							여기에 '{pendingHandCard.name}' 적용
 						</button>
 					{:else if view.isMyTurn}
-						<button type="button" class="m-quick-atk" onclick={() => toggleSheet('attacks')}>
+						<button type="button" class="m-quick-atk" onclick={openAttackPicker}>
 							⚔️ 터치하여 기술 선택
 						</button>
 					{/if}
@@ -341,7 +348,6 @@
 			<div class="sheet-header">
 				<strong>
 					{#if openSheet === 'hand'}🃏 내 손패 ({view.me.hand.length}장 · 길게 눌러 상세보기)
-					{:else if openSheet === 'attacks'}⚔️ 배틀 기술 발동
 					{:else if openSheet === 'retreat'}🔄 교체할 벤치 포켓몬 선택
 					{:else}📜 배틀 진행 로그{/if}
 				</strong>
@@ -382,34 +388,6 @@
 						</div>
 					{/each}
 				</div>
-			{:else if openSheet === 'attacks'}
-				<div class="m-sheet-list">
-					{#each view.me.active?.card.attacks ?? [] as atk, idx (atk.name)}
-						{@const ok =
-							view.isMyTurn &&
-							!view.isFirstTurnRestricted &&
-							canPayAttackCost(view.me.active?.attachedEnergies ?? [], atk.cost)}
-						{@const preview =
-							view.me.active && view.opp.active
-								? computeAttackDamage(view.me.active, view.opp.active, atk.damage, view.me, atk.text, atk.cost.length, match.stadiumTheme)
-								: { total: Number.parseInt(atk.damage, 10) || 0, hitWeakness: false }}
-						<button
-							type="button"
-							class="m-atk-row"
-							disabled={!ok}
-							onclick={() => {
-								actions.onAttack(idx);
-								openSheet = 'none';
-							}}
-						>
-							<span>
-								{#each atk.cost as c, ci (`${c}-${ci}`)}{getEnergyMeta(c).icon}{/each}
-								<strong>{atk.name}</strong>
-							</span>
-							<span class="m-dmg">{preview.total || atk.damage}{preview.hitWeakness ? ' (+20)' : ''}</span>
-						</button>
-					{/each}
-				</div>
 			{:else if openSheet === 'retreat'}
 				<div class="m-sheet-list">
 					{#each view.me.bench as bm (bm.instanceId)}
@@ -440,8 +418,7 @@
 	<nav class="m-thumb-bar" aria-label="모바일 배틀 조작 바">
 		<button
 			type="button"
-			class:active={openSheet === 'attacks'}
-			onclick={() => toggleSheet('attacks')}
+			onclick={openAttackPicker}
 		>
 			⚔️ 기술
 		</button>
@@ -473,6 +450,19 @@
 		</button>
 	</nav>
 </div>
+
+{#if attackPickerOpen && view.isMyTurn && !attackVfx && view.me.active && view.opp.active}
+	<AttackPicker
+		attackerName={view.me.active.card.name}
+		targetName={view.opp.active.card.name}
+		options={buildClassicAttackOptions(match, view)}
+		onpick={(idx) => {
+			attackPickerOpen = false;
+			actions.onAttack(idx);
+		}}
+		onclose={() => (attackPickerOpen = false)}
+	/>
+{/if}
 
 <style>
 	.mobile-shell {

@@ -242,19 +242,29 @@
 		stage = 'summary';
 	}
 
+	// 뒷면: 탭하거나 밀어서 뒤집기
+	// 앞면: 문지르면 HoloCard가 기울며 홀로그램이 움직이고, 짧게 톡 눌러야만 다음 카드로 넘어감
+	const TAP_MAX_MOVE_PX = 10;
+	const TAP_MAX_MS = 280;
+	let cardPressStartedAt = 0;
+	let cardPressMaxMove = 0;
+
 	function handleCardStackPointerDown(e: PointerEvent) {
 		if (cardExiting) return;
 		isSwipingCard = true;
 		cardSwipeStartX = e.clientX;
 		cardSwipeStartY = e.clientY;
 		cardSwipeDeltaX = 0;
+		cardPressStartedAt = performance.now();
+		cardPressMaxMove = 0;
 	}
 
 	function handleCardStackPointerMove(e: PointerEvent) {
 		if (!isSwipingCard || cardExiting) return;
 		const dx = e.clientX - cardSwipeStartX;
 		const dy = e.clientY - cardSwipeStartY;
-		if (Math.abs(dx) > Math.abs(dy)) {
+		cardPressMaxMove = Math.max(cardPressMaxMove, Math.hypot(dx, dy));
+		if (!cardFlipped && Math.abs(dx) > Math.abs(dy)) {
 			cardSwipeDeltaX = Math.max(-140, Math.min(140, dx));
 		}
 	}
@@ -262,26 +272,18 @@
 	function handleCardStackPointerUp(e: PointerEvent) {
 		if (!isSwipingCard) return;
 		isSwipingCard = false;
-		const dx = e.clientX - cardSwipeStartX;
-		const dy = e.clientY - cardSwipeStartY;
 		cardSwipeDeltaX = 0;
-
-		if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
-			if (!cardFlipped) {
-				flipCurrentCard();
-			} else {
-				advanceToNextCard(dx < 0 ? 'left' : 'right');
-			}
+		const isTap = cardPressMaxMove < TAP_MAX_MOVE_PX;
+		if (!cardFlipped) {
+			if (isTap || Math.abs(e.clientX - cardSwipeStartX) >= 48) flipCurrentCard();
 			return;
 		}
+		if (isTap && performance.now() - cardPressStartedAt < TAP_MAX_MS) advanceToNextCard('right');
+	}
 
-		if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-			if (!cardFlipped) {
-				flipCurrentCard();
-			} else {
-				advanceToNextCard('right');
-			}
-		}
+	function handleCardStackPointerCancel() {
+		isSwipingCard = false;
+		cardSwipeDeltaX = 0;
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -524,7 +526,8 @@
 						onpointerdown={handleCardStackPointerDown}
 						onpointermove={handleCardStackPointerMove}
 						onpointerup={handleCardStackPointerUp}
-						onpointercancel={handleCardStackPointerUp}
+						onpointercancel={handleCardStackPointerCancel}
+						oncontextmenu={(e) => e.preventDefault()}
 					>
 						<HoloCard
 							card={currentPull.card}
@@ -545,6 +548,7 @@
 						</button>
 					{:else}
 						<div class="revealed-meta-bar">
+							<p class="holo-hint">✨ 문지르면 홀로그램, 톡 누르면 다음 카드</p>
 							<div class="revealed-badges">
 								{#if currentPull.isNew}
 									<span class="badge-new">NEW 첫 획득</span>
@@ -1190,7 +1194,11 @@
 		aspect-ratio: 0.716;
 		border-radius: 14px;
 		cursor: pointer;
-		touch-action: pan-y;
+		/* 손가락 움직임을 스크롤이 가로채지 않고 홀로그램에 그대로 전달 */
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 		transition:
 			transform 0.24s ease,
 			opacity 0.24s ease,
@@ -1203,6 +1211,13 @@
 	.active-card-stage.exit-left {
 		transform: translateX(-155px) rotate(-12deg) scale(0.94);
 		opacity: 0;
+	}
+
+	.holo-hint {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
+		color: #cbd5e1;
+		text-align: center;
 	}
 
 	.reveal-card-caption {

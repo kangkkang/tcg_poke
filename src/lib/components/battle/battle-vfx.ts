@@ -24,8 +24,8 @@ export interface StadiumThemeSpec {
 export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThemeSpec> = {
 	volcano: {
 		id: 'volcano',
-		label: '홍련 마그마 화산',
-		badge: '🌋 마그마 화산',
+		label: '홍련섬 체육관',
+		badge: '🌋 홍련섬 체육관',
 		skyTop: '#1c0608',
 		skyMid: '#471014',
 		floorGlow: 'rgba(249, 115, 22, 0.36)',
@@ -35,8 +35,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'cyber-thunder': {
 		id: 'cyber-thunder',
-		label: '네온 썬더 사이버돔',
-		badge: '⚡ 썬더 사이버돔',
+		label: '갈색시티 체육관',
+		badge: '⚡ 갈색시티 체육관',
 		skyTop: '#081126',
 		skyMid: '#1c2559',
 		floorGlow: 'rgba(250, 204, 21, 0.32)',
@@ -46,8 +46,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'astral-shrine': {
 		id: 'astral-shrine',
-		label: '아스트랄 염동 성소',
-		badge: '🔮 아스트랄 성소',
+		label: '노랑시티 체육관',
+		badge: '🔮 노랑시티 체육관',
 		skyTop: '#130726',
 		skyMid: '#2e1052',
 		floorGlow: 'rgba(192, 132, 252, 0.34)',
@@ -57,8 +57,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'emerald-grove': {
 		id: 'emerald-grove',
-		label: '에메랄드 고대 수림',
-		badge: '🌿 에메랄드 수림',
+		label: '무지개시티 체육관',
+		badge: '🌿 무지개시티 체육관',
 		skyTop: '#041c14',
 		skyMid: '#0b3b2a',
 		floorGlow: 'rgba(52, 211, 153, 0.32)',
@@ -68,8 +68,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'abyss-colosseum': {
 		id: 'abyss-colosseum',
-		label: '심해 크리스탈 콜로세움',
-		badge: '🌊 심해 콜로세움',
+		label: '블루시티 체육관',
+		badge: '🌊 블루시티 체육관',
 		skyTop: '#041428',
 		skyMid: '#0c3158',
 		floorGlow: 'rgba(56, 189, 248, 0.34)',

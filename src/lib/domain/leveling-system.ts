@@ -284,7 +284,7 @@ const FIRE_CARDS = {
 				cost: ['Fire', 'Colorless'],
 				convertedEnergyCost: 2,
 				damage: '40',
-				text: '[화산 공명] 그렌 타오르는 화산에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
+				text: '[화산 공명] 홍련섬 체육관에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
 			}
 		]
 	}),
@@ -397,7 +397,7 @@ const WATER_CARDS = {
 				cost: ['Water', 'Colorless'],
 				convertedEnergyCost: 2,
 				damage: '40',
-				text: '[심해 공명] 심해 소용돌이 신전에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
+				text: '[심해 공명] 블루시티 체육관에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
 			}
 		]
 	}),
@@ -510,7 +510,7 @@ const GRASS_CARDS = {
 				cost: ['Grass', 'Colorless'],
 				convertedEnergyCost: 2,
 				damage: '40',
-				text: '[태고림 공명] 상록 태고의 숲에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
+				text: '[태고림 공명] 무지개시티 체육관에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
 			}
 		]
 	}),
@@ -655,13 +655,13 @@ export function getStarterDeckPackages(): StarterDeckPackage[] {
 			deckTitle: '[스타터] 파이리 노말 20장 덱',
 			partnerName: '파이리 (♦1 노말 기본)',
 			aceName: '가디 ♦1 · 노말 함정 4종',
-			trapSummary: '방어 베일 실드 · 연막 교대 장치 · 비상 에너지 캡슐 · 기습 압정 함정',
+			trapSummary: '껍질에숨기 · 순간이동 · 충전 · 압정뿌리기',
 			upgradeGoalText: '전원 ♦1 노말 구성! 부스터 팩에서 홀로 레어·플립·상위 함정 카드를 모아 강화하세요!',
 			element: 'Fire',
 			emoji: '🔥',
 			accentHex: '#ef4444',
 			tagline: '순수 ♦1 노말 기본 포켓몬과 기본 노말 함정으로 다지는 정석 불꽃 스타터',
-			playstyle: '파이리·가디·포니타·태우지네 1~2코 속공과 기습 압정·상처약·몬스터볼로 초동을 굴립니다.',
+			playstyle: '파이리·가디·포니타·태우지네 1~2코 속공과 압정뿌리기·상처약·몬스터볼로 초동을 굴립니다.',
 			partnerShowcaseCard: FIRE_CARDS.charmander,
 			aceShowcaseCard: FIRE_CARDS.growlithe,
 			trapShowcaseCard: trapSpike,
@@ -682,13 +682,13 @@ export function getStarterDeckPackages(): StarterDeckPackage[] {
 			deckTitle: '[스타터] 꼬부기 노말 20장 덱',
 			partnerName: '꼬부기 (♦1 노말 기본)',
 			aceName: '셀러 ♦1 · 노말 함정 4종',
-			trapSummary: '방어 베일 실드 · 연막 교대 장치 · 비상 에너지 캡슐 · 기습 압정 함정',
+			trapSummary: '껍질에숨기 · 순간이동 · 충전 · 압정뿌리기',
 			upgradeGoalText: '전원 ♦1 노말 구성! 부스터 팩에서 홀로 레어·플립·상위 함정 카드를 모아 강화하세요!',
 			element: 'Water',
 			emoji: '💧',
 			accentHex: '#38bdf8',
-			tagline: '순수 ♦1 노말 기본 포켓몬과 연막 교대 함정으로 판을 익히는 밸런스 스타터',
-			playstyle: '꼬부기·발챙이·셀러·별가사리로 안정적인 전선을 세우고 연막 교대·비상 에너지 캡슐로 운영합니다.',
+			tagline: '순수 ♦1 노말 기본 포켓몬과 순간이동 함정으로 판을 익히는 밸런스 스타터',
+			playstyle: '꼬부기·발챙이·셀러·별가사리로 안정적인 전선을 세우고 순간이동·충전으로 운영합니다.',
 			partnerShowcaseCard: WATER_CARDS.squirtle,
 			aceShowcaseCard: WATER_CARDS.shellder,
 			trapShowcaseCard: trapSmoke,
@@ -709,13 +709,13 @@ export function getStarterDeckPackages(): StarterDeckPackage[] {
 			deckTitle: '[스타터] 이상해씨 노말 20장 덱',
 			partnerName: '이상해씨 (♦1 노말 기본)',
 			aceName: '뚜벅쵸 ♦1 · 노말 함정 4종',
-			trapSummary: '방어 베일 실드 · 연막 교대 장치 · 비상 에너지 캡슐 · 기습 압정 함정',
+			trapSummary: '껍질에숨기 · 순간이동 · 충전 · 압정뿌리기',
 			upgradeGoalText: '전원 ♦1 노말 구성! 부스터 팩에서 홀로 레어·플립·상위 함정 카드를 모아 강화하세요!',
 			element: 'Grass',
 			emoji: '🌿',
 			accentHex: '#22c55e',
-			tagline: '순수 ♦1 노말 기본 포켓몬과 방어 베일 실드로 버티며 배우는 수비형 스타터',
-			playstyle: '이상해씨·캐터피·뚜벅쵸·모다피로 전열을 유지하고 상처약과 방어 베일 실드(-30)로 받아칩니다.',
+			tagline: '순수 ♦1 노말 기본 포켓몬과 껍질에숨기로 버티며 배우는 수비형 스타터',
+			playstyle: '이상해씨·캐터피·뚜벅쵸·모다피로 전열을 유지하고 상처약과 껍질에숨기(-30)로 받아칩니다.',
 			partnerShowcaseCard: GRASS_CARDS.bulbasaur,
 			aceShowcaseCard: GRASS_CARDS.oddish,
 			trapShowcaseCard: trapVeil,

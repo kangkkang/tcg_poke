@@ -284,11 +284,11 @@ src/
 ### 6.1 스타디움 5종 배경 · 카드 컷인 5종 · 원소 공격 VFX 9종 · 물리 모션 6종
 - **스타디움 3D 배경 (`BattleStadiumBackdrop.svelte` + `STADIUM_THEMES`)**:
   - 상단 아레나 바에서 `'auto'`(활성 필드 또는 주력 속성 자동 매칭) 및 수동 5종 선택 가능:
-    1. `volcano` (**🌋 홍련 마그마 화산** — Fire/Fighting: `#1c0608 → #471014`, 룬 `#fb923c`, 파티클 `🔥/✦/🔸`)
-    2. `cyber-thunder` (**⚡ 네온 썬더 사이버돔** — Lightning/Metal/기본: `#081126 → #1c2559`, 룬 `#facc15`, 파티클 `⚡/💠`)
-    3. `astral-shrine` (**🔮 아스트랄 염동 성소** — Psychic/Darkness: `#130726 → #2e1052`, 룬 `#c084fc`, 파티클 `🔮/🪐`)
-    4. `emerald-grove` (**🌿 에메랄드 고대 수림** — Grass: `#041c14 → #0b3b2a`, 룬 `#4ade80`, 파티클 `🍃/🌿`)
-    5. `abyss-colosseum` (**🌊 심해 크리스탈 콜로세움** — Water: `#041428 → #0c3158`, 룬 `#38bdf8`, 파티클 `💧/🫧/❄️`)
+    1. `volcano` (**🌋 홍련섬 체육관** — Fire/Fighting: `#1c0608 → #471014`, 룬 `#fb923c`, 파티클 `🔥/✦/🔸`)
+    2. `cyber-thunder` (**⚡ 갈색시티 체육관** — Lightning/Metal/기본: `#081126 → #1c2559`, 룬 `#facc15`, 파티클 `⚡/💠`)
+    3. `astral-shrine` (**🔮 노랑시티 체육관** — Psychic/Darkness: `#130726 → #2e1052`, 룬 `#c084fc`, 파티클 `🔮/🪐`)
+    4. `emerald-grove` (**🌿 무지개시티 체육관** — Grass: `#041c14 → #0b3b2a`, 룬 `#4ade80`, 파티클 `🍃/🌿`)
+    5. `abyss-colosseum` (**🌊 블루시티 체육관** — Water: `#041428 → #0c3158`, 룬 `#38bdf8`, 파티클 `💧/🫧/❄️`)
   - 래퍼 `perspective: 560px` + 격자(`width: 150%; height: 135%; background-size: 46px 46px; transform: rotateX(56deg) translateY(8%);` — 전체 스타일은 부록 C-3/C-4 참조) + 중앙 이중 역회전 포케 룬 서클(`28s` 정방향 / `16s` 역방향) + 상·하 진영 속성 오라(`p2` 상단 vs `p1` 하단) 및 중앙 `clash-beam` 충돌선 + **부유 파티클 `14개`(`idx = 0..13`: `left = (idx * 7.3 + 5) % 94 %`, `animation-delay = (idx * 0.65) % 6 s`, `animation-duration = 5.5 + (idx % 5) * 1.3 s`, `font-size = ${0.72 + (idx % 3) * 0.24}rem`)** 렌더링.
 - **카드 발동 시네마틱 5종 (`CardPlayVfxEvent`, 지속 `1350ms` / `fxFadeOut 1.35s`)**:
   - `basic-summon`(`pillarBeam 0.85s` + `summon-ring 190px/130px` `ringExpand 0.9s` + `ballPop 0.48s` + `cardZoomIn 0.45s`), `evolution`(`flashQuick 0.55s` + 프리즘 기둥 + 이중 `evo-shockwave 220px` `1s`/`+0.12s`), `energy-attach`(`6방향 60deg` `orbConverge 0.72s` + `corePulse 0.75s`), `trap-set`(고급 뒷면 SVG + `summon-ring` 전개), `trainer-cutin`(`skewX(-8deg)` `slashIn 0.38s` 배너). 추가 종류 `trap-activate`(3D 리버스 플립)·`field-deploy`(지형 홀로그램)는 전용 연출 원문을 받기 전까지 `trainer-cutin` 배너로 표시합니다. **이때 `basic-summon`, `evolution`, 모든 `trainer-cutin`(함정·필드·서포트·아이템 전원) 카드 컷인은 정적 `<img>`가 아니라 `<HoloCard card={cardPlayEvent.card} lod="board" eagerImage={true} />`로 렌더링하고(포인터 차단은 부모의 `pointer-events: none`이 담당) 동적 리밸런싱 도안을 100% 동일하게 노출합니다.**
@@ -348,31 +348,31 @@ src/
 #### B. 함정(TRAP) 카드 12종 — 노말 4종(`common` T1) / 레어 4종(`rare holo cosmos` T4) / 울트라 ACE 4종(`TR-09~11` `rare rainbow` T6, `TR-12`는 `rare secret` T6)
 | ID (코드) | 이미지 경로 | 카드명 | 등급 / 트리거 / CP | 발동 효과 (**실제 엔진 실행 공식 포함**) |
 | :--- | :--- | :--- | :--- | :--- |
-| `trap-veil-shield` (`TR-01`) | `P-A/001/5b835e9c4a067eff` | **방어 베일 실드** | `normal` / `on-attack` / 3CP | 이번 전투에서 내 포켓몬이 받는 피해 `-30` 경감 (`tempShield += 30`) |
-| `trap-smoke-swap` (`TR-02`) | `P-A/002/c0ce49ff4fb1d575` | **연막 교대 장치** | `normal` / `on-attack` / 4CP | 다른 아군 포켓몬이 있으면 피격 대상을 교대하고 `-20` 경감; **다른 포켓몬이 없으면 현재 대상에게 `-25` 경감(`tempShield += 25`)** |
-| `trap-emergency-capsule` (`TR-03`) | `A1/218` | **비상 에너지 캡슐** | `normal` / `free-chain` / 4CP | 내 출전 존 포켓몬(뒷면 포함) 1마리에 주력 기본 에너지 1개 즉시 부착 |
-| `trap-spike-snare` (`TR-04`) | `A1/217` | **기습 압정 함정** | `normal` / `on-summon` / 3CP | 방금 출전 존에 소환된 상대 포켓몬에게 즉시 `25` 피해 |
-| `trap-mirror-coat-prism` (`TR-05`) | `A1/220` | **미러코트 프리즘** | `rare` / `on-attack` / 9CP | 이번 전투 받는 피해 절반(`halveDamageThisCombat = true`) + 공격한 상대 포켓몬에 `50` 반사 피해 |
-| `trap-gravity-chain` (`TR-06`) | `A1/222` | **중력 사슬 봉인진** | `rare` / `on-summon` / 8CP | 소환된 상대 포켓몬 마지막 에너지 1개 파괴(`pop()`) + **`overheatUntilTurn = turnNumber + 1` 봉인** |
-| `trap-trap-jammer` (`TR-07`) | `P-A/003/e50b105f98b77f90` | **함정 교란 재머** | `rare` / `free-chain` / 8CP | 상대 함정 존 세트 카드 1장 즉시 파괴 + 내 덱에서 1장 드로우 |
-| `trap-lunar-cloak` (`TR-08`) | `P-A/006/d097bb6ea4fe5b0c` | **달의 은신술** | `rare` / `free-chain` / 9CP | 내 앞면 포켓몬 1마리 HP `30` 회복 + **`faceDown = true` 및 `summonedTurn = turnNumber` 설정(같은 턴 즉시 재반전 방지, 다음 내 턴부터 플립 재사용 가능)** |
-| `trap-ultra-mirror-force` (`TR-09`) | `A1/275` | **👑 성스러운 거울의 방어막** | `ultra`(ACE 1장) / `on-attack` / 20CP | 상대 공격 완전 무효화 + 공격해온 상대 포켓몬 **즉시 파괴(기절)** |
-| `trap-ultra-feather-storm` (`TR-10`) | `A1/274` | **👑 태풍의 깃털 폭풍** | `ultra`(ACE 1장) / `free-chain` / 18CP | 상대 함정 존 전체 + 상대 발동 필드 전부 파괴 후 상대 주력에 **`Math.max(15, destroyedCount * 15)` 피해(0장 파괴 시에도 최소 `15`)** |
-| `trap-ultra-judgment-bolt` (`TR-11`) | `A1/276` | **👑 심판의 천벌 낙뢰** | `ultra`(ACE 1장) / `free-chain` / 20CP | 상대 출전 존 포켓몬 1마리를 **플립 발동 없이 즉시 파괴(기절)** |
-| `trap-ultra-torrential-cataclysm` (`TR-12`) | `A1/286` | **👑 시공의 대격류** (`왕관` 골드 홀로) | `ultra`(ACE 1장) / `on-summon` / 19CP | 상대 슬롯 `0..2`를 순회하며 **슬롯별로 먼저 뒷면이면 `triggerMonsterFlip(match, opp.id, i, false)`(피격 리버스 플립 효과 및 필드 반응 즉시 실행)으로 앞면 노출시킨 뒤, 해당 슬롯이 여전히 살아 있으면 `70` 광역 피해** |
+| `trap-veil-shield` (`TR-01`) | `B1a/093` | **껍질에숨기** | `normal` / `on-attack` / 3CP | 이번 전투에서 내 포켓몬이 받는 피해 `-30` 경감 (`tempShield += 30`) |
+| `trap-smoke-swap` (`TR-02`) | `A1/115` | **순간이동** | `normal` / `on-attack` / 4CP | 다른 아군 포켓몬이 있으면 피격 대상을 교대하고 `-20` 경감; **다른 포켓몬이 없으면 현재 대상에게 `-25` 경감(`tempShield += 25`)** |
+| `trap-emergency-capsule` (`TR-03`) | `A1/094` | **충전** | `normal` / `free-chain` / 4CP | 내 출전 존 포켓몬(뒷면 포함) 1마리에 주력 기본 에너지 1개 즉시 부착 |
+| `trap-spike-snare` (`TR-04`) | `B1a/095` | **압정뿌리기** | `normal` / `on-summon` / 3CP | 방금 출전 존에 소환된 상대 포켓몬에게 즉시 `25` 피해 |
+| `trap-mirror-coat-prism` (`TR-05`) | `B1a/084` | **미러코트** | `rare` / `on-attack` / 9CP | 이번 전투 받는 피해 절반(`halveDamageThisCombat = true`) + 공격한 상대 포켓몬에 `50` 반사 피해 |
+| `trap-gravity-chain` (`TR-06`) | `A1/124` | **사슬묶기** | `rare` / `on-summon` / 8CP | 소환된 상대 포켓몬 마지막 에너지 1개 파괴(`pop()`) + **`overheatUntilTurn = turnNumber + 1` 봉인** |
+| `trap-trap-jammer` (`TR-07`) | `A1/074` | **고속스핀** | `rare` / `free-chain` / 8CP | 상대 함정 존 세트 카드 1장 즉시 파괴 + 내 덱에서 1장 드로우 |
+| `trap-lunar-cloak` (`TR-08`) | `B1a/099` | **달의불빛** | `rare` / `free-chain` / 9CP | 내 앞면 포켓몬 1마리 HP `30` 회복 + **`faceDown = true` 및 `summonedTurn = turnNumber` 설정(같은 턴 즉시 재반전 방지, 다음 내 턴부터 플립 재사용 가능)** |
+| `trap-ultra-mirror-force` (`TR-09`) | `B1a/102` | **👑 킹실드** | `ultra`(ACE 1장) / `on-attack` / 20CP | 상대 공격 완전 무효화 + 공격해온 상대 포켓몬 **즉시 파괴(기절)** |
+| `trap-ultra-feather-storm` (`TR-10`) | `A4/241` | **👑 에어로블라스트** | `ultra`(ACE 1장) / `free-chain` / 18CP | 상대 함정 존 전체 + 상대 발동 필드 전부 파괴 후 상대 주력에 **`Math.max(15, destroyedCount * 15)` 피해(0장 파괴 시에도 최소 `15`)** |
+| `trap-ultra-judgment-bolt` (`TR-11`) | `A2a/096` | **👑 심판의뭉치** | `ultra`(ACE 1장) / `free-chain` / 20CP | 상대 출전 존 포켓몬 1마리를 **플립 발동 없이 즉시 파괴(기절)** |
+| `trap-ultra-torrential-cataclysm` (`TR-12`) | `A1/286` | **👑 사이코브레이크** (`왕관` 골드 홀로) | `ultra`(ACE 1장) / `on-summon` / 19CP | 상대 슬롯 `0..2`를 순회하며 **슬롯별로 먼저 뒷면이면 `triggerMonsterFlip(match, opp.id, i, false)`(피격 리버스 플립 효과 및 필드 반응 즉시 실행)으로 앞면 노출시킨 뒤, 해당 슬롯이 여전히 살아 있으면 `70` 광역 피해** |
 
 #### C. 중앙 공유 속성 필드(FIELD) 5종 (각 `★1` · `5 CP` · 스타디움 테마 즉시 동기화)
-- `field-volcano-zone` (`A1/268`, **🌋 마그마 화산 지대**, `Fire` / `volcano`): 양측 불꽃 포켓몬 기술 피해 `+15`, 불꽃 포켓몬 뒷면 피격 시 피해 `-15`
-- `field-abyss-zone` (`A1/267`, **🌊 심해 아비스 해구**, `Water` / `abyss-colosseum`): 양측 물 포켓몬 기술 피해 `+15`, 턴 종료 시 자신의 물 포켓몬 전체 HP `15` 회복
-- `field-cyber-zone` (`A1/273`, **⚡ 썬더 사이버돔**, `Lightning` / `cyber-thunder`): 양측 번개 포켓몬 기술 피해 `+15`, 번개 포켓몬 플립 시 상대에 `15` 추가 감전 피해
-- `field-astral-zone` (`A1/272`, **🔮 아스트랄 성소**, `Psychic` / `astral-shrine`): 양측 초 포켓몬 기술 피해 `+15`, 자신의 함정 발동 해결 시 `1장 드로우`
-- `field-emerald-zone` (`A1/266`, **🌿 에메랄드 태고림**, `Grass` / `emerald-grove`): 양측 풀 포켓몬 기술 피해 `+15`, 풀 포켓몬 소환·플립 시 HP `20` 회복 + 보호막 `+15` 부여(`tempShield = Math.max(tempShield, 15)`)
+- `field-volcano-zone` (`A1/268`, **🌋 홍련섬 체육관**, `Fire` / `volcano`): 양측 불꽃 포켓몬 기술 피해 `+15`, 불꽃 포켓몬 뒷면 피격 시 피해 `-15`
+- `field-abyss-zone` (`A1/267`, **🌊 블루시티 체육관**, `Water` / `abyss-colosseum`): 양측 물 포켓몬 기술 피해 `+15`, 턴 종료 시 자신의 물 포켓몬 전체 HP `15` 회복
+- `field-cyber-zone` (`A1/273`, **⚡ 갈색시티 체육관**, `Lightning` / `cyber-thunder`): 양측 번개 포켓몬 기술 피해 `+15`, 번개 포켓몬 플립 시 상대에 `15` 추가 감전 피해
+- `field-astral-zone` (`A1/272`, **🔮 노랑시티 체육관**, `Psychic` / `astral-shrine`): 양측 초 포켓몬 기술 피해 `+15`, 자신의 함정 발동 해결 시 `1장 드로우`
+- `field-emerald-zone` (`A1/266`, **🌿 무지개시티 체육관**, `Grass` / `emerald-grove`): 양측 풀 포켓몬 기술 피해 `+15`, 풀 포켓몬 소환·플립 시 HP `20` 회복 + 보호막 `+15` 부여(`tempShield = Math.max(tempShield, 15)`)
 
 #### D. 택티컬 아키타입 프리셋 덱 4종 (`tactical-decks.ts` — 45 CP 정밀 편성 & AI 상대/즉시 체험용)
 1. **`my-deck` (🎒 내 20장 스타터/바인더 덱)**: 현재 활성화된 내 20장 덱이 유효하면 우선 사용하고, **무효하면 보유 `decks` 배열 전체를 순회해 첫 유효한 20장 덱을 먼저 사용하며, 유효한 보유 덱이 하나도 없을 때만 `psychic-flip` 프리셋으로 폴백**하여 출전.
-2. **`psychic-flip` (🔮 초능력 매복 & 성스러운 거울, 45 CP)**: `성스러운 거울(20)`×1 + `아스트랄 성소(5)`×1 + `방어 베일 실드(3)`×1 + `윤겔라[FLIP](5)`×1 + `고오스[FLIP](4)`×1 + `캐이시(A1-115, ♦1 초 HP60 악+20 2CP: 순간염동 [P] 20 + 1드로우)`×2 + `슬리프(A1-124, ♦1 초 HP70 악+20 2CP: 최면파동 [P] 20 공깎-10 / 사이코빔 [P][C] 40)`×2 + `기본 초 에너지`×11 = 20장.
-3. **`fire-blitz` (🔥 화산 블리츠 & 태풍 폭풍, 45 CP)**: `태풍의 깃털 폭풍(18)`×1 + `마그마 화산 지대(5)`×1 + `기습 압정(3)`×1 + `방어 베일 실드(3)`×1 + `식스테일[FLIP](4)`×2 + `파이리(A1-033, 2CP)`×2 + `가디(A1-039, 2CP)`×2 + `기본 불꽃 에너지`×10 = 20장.
-4. **`lightning-sweep` (⚡ 썬더 스윕 & 천벌 낙뢰, 45 CP)**: `심판의 천벌 낙뢰(20)`×1 + `썬더 사이버돔(5)`×1 + `비상 에너지 캡슐(4)`×1 + `붐볼[FLIP](5)`×1 + `찌리리공[FLIP](4)`×1 + `나옹[FLIP](3)`×1 + `피카츄(A1-094, ♦1 번개 HP60 격투+20 2CP: 스파크체인 [L] 20 + 상대 전열 포켓몬 1마리에게도 10 스플래시 피해 / 일렉트릭대시 [L][C] 40)`×2 + `기본 번개 에너지`×12 = 20장.
+2. **`psychic-flip` (🔮 초능력 매복 & 킹실드, 45 CP)**: `킹실드(20)`×1 + `노랑시티 체육관(5)`×1 + `껍질에숨기(3)`×1 + `윤겔라[FLIP](5)`×1 + `고오스[FLIP](4)`×1 + `캐이시(A1-115, ♦1 초 HP60 악+20 2CP: 순간염동 [P] 20 + 1드로우)`×2 + `슬리프(A1-124, ♦1 초 HP70 악+20 2CP: 최면파동 [P] 20 공깎-10 / 사이코빔 [P][C] 40)`×2 + `기본 초 에너지`×11 = 20장.
+3. **`fire-blitz` (🔥 화산 블리츠 & 에어로블라스트, 45 CP)**: `에어로블라스트(18)`×1 + `홍련섬 체육관(5)`×1 + `압정뿌리기(3)`×1 + `껍질에숨기(3)`×1 + `식스테일[FLIP](4)`×2 + `파이리(A1-033, 2CP)`×2 + `가디(A1-039, 2CP)`×2 + `기본 불꽃 에너지`×10 = 20장.
+4. **`lightning-sweep` (⚡ 썬더 스윕 & 심판의뭉치, 45 CP)**: `심판의뭉치(20)`×1 + `갈색시티 체육관(5)`×1 + `충전(4)`×1 + `붐볼[FLIP](5)`×1 + `찌리리공[FLIP](4)`×1 + `나옹[FLIP](3)`×1 + `피카츄(A1-094, ♦1 번개 HP60 격투+20 2CP: 스파크체인 [L] 20 + 상대 전열 포켓몬 1마리에게도 10 스플래시 피해 / 일렉트릭대시 [L][C] 40)`×2 + `기본 번개 에너지`×12 = 20장.
 
 #### E. 5대 카드 효과 · 특성 · 지형 공명 · 코인 컴파일러 (`attack-effects.ts`, `ability-effects.ts` — 부록 E 원문 수록)
 - **스타터 대칭 밸런스 & 단일·다중 `+20` 가산식 약점**: 파이리(`HP 70 / 25 / 40`)·꼬부기(`HP 70 / 20+방어10 / 40`)·이상해씨(`HP 70 / 20+회복10 / 40`) 3종 모두 무상성 1:1 동등 체급이며, `resolveNaturalWeaknesses`를 통해 물(`풀·번개`), 불꽃(`물·격투`, 태우지네 계열은 `물·번개`), 풀(`불꽃·악`, 벌레 계열은 `불꽃·번개`), 땅·바위(`풀·물`), 비행(`번개·물`), 어둠/유령(`악·격투`) 등 원작 상성 기반 **단일·2중 약점(`+20` 가산식)**을 카드 표면·상세 모달·양대 배틀 엔진에 일관 적용합니다.
@@ -1183,6 +1183,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 #### A-6. 트레이너즈 7티어 통합 도안 원문 (`src/lib/components/TrapCardArtwork.svelte`)
 ```svelte
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { getCanonicalRebalancedCard } from '#lib/domain/leveling-system';
 	import { getTacticalCanonicalCard, type TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -1274,7 +1275,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	const artistLabel = $derived(
 		!isTrap ? `Illus. ${resolved.artist || 'Poké-Holo Studio'}` : 'Illus. Poké-Holo Studio'
 	);
-	const imgUrl = $derived(resolved.images.large || resolved.images.small);
+	const imgUrl = $derived(cardImageUrl(resolved.images.large || resolved.images.small));
 	let faceW = $state(0);
 	const unitPx = $derived((faceW > 20 ? faceW : 160) * 0.01);
 </script>
@@ -1712,12 +1713,20 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	.tier-item .card-foot {
 		color: #476782;
 	}
+
+	/* 함정은 포켓몬 카드 그림을 쓰므로, 그림 아래 도감 정보 띠가 보이지 않게 위로 맞춤 */
+	.tier-normal .art-img,
+	.tier-rare .art-img,
+	.tier-ultra .art-img {
+		top: calc(var(--u) * -17);
+	}
 </style>
 ```
 
 #### A-7. 포켓몬 · 플립 포켓몬 동적 스탯 도안 원문 (`src/lib/components/PokemonCardArtwork.svelte`)
 ```svelte
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { ensurePlayableBattleCard } from '#lib/domain/attack-effects';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -1795,7 +1804,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		return r.slice(0, 4);
 	});
 
-	const imgUrl = $derived(display.images.large || display.images.small);
+	const imgUrl = $derived(cardImageUrl(display.images.large || display.images.small));
 	const isGlobalSource = $derived(display.cardSource === 'global-tcg');
 
 	let faceW = $state(0);
@@ -2689,6 +2698,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 #### A-8. 3D 스프링 홀로그램 카드 래퍼 원문 (`src/lib/components/HoloCard.svelte`)
 ```svelte
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { untrack } from 'svelte';
 	import { Spring } from 'svelte/motion';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
@@ -2959,9 +2969,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	});
 
 	const imgSrc = $derived(
-		useFallbackSmall
-			? card.images.small || card.images.large
-			: card.images.large || card.images.small
+		cardImageUrl(
+			useFallbackSmall
+				? card.images.small || card.images.large
+				: card.images.large || card.images.small
+		)
 	);
 </script>
 
@@ -3019,7 +3031,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 						loading={eagerImage || lod === 'showcase' ? 'eager' : 'lazy'}
 						onload={() => (imgLoaded = true)}
 						onerror={() => {
-							if (!useFallbackSmall && card.images.small && card.images.small !== imgSrc) {
+							if (!useFallbackSmall && card.images.small && cardImageUrl(card.images.small) !== imgSrc) {
 								useFallbackSmall = true;
 							}
 						}}
@@ -3060,9 +3072,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	--sunpillar-5: hsl(228, 100%, 74%);
 	--sunpillar-6: hsl(283, 100%, 73%);
 
-	--grain-tex: url('/holo-grain.svg');
-	--glitter-tex: url('/holo-glitter.svg');
-	--cosmos-tex: url('/holo-cosmos.svg');
+	--grain-tex: url('../assets/holo-grain.svg');
+	--glitter-tex: url('../assets/holo-glitter.svg');
+	--cosmos-tex: url('../assets/holo-cosmos.svg');
 }
 
 /* Elemental Glow Accents */
@@ -4189,6 +4201,26 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	--card-opacity: 0.16;
 	--background-x: 42%;
 	--background-y: 36%;
+}
+
+/* 크게 보는 카드(상세, 팩 공개)는 효과 글씨를 키우고 자르지 않음.
+   카드 앞면 컴포넌트의 스코프 스타일보다 우선해야 해서 !important 사용 */
+.holo-card.lod-showcase .trait-desc,
+.holo-card.lod-showcase .atk-text {
+	font-size: calc(var(--u) * 3.2) !important;
+	line-height: 1.3 !important;
+	-webkit-line-clamp: 6 !important;
+	line-clamp: 6 !important;
+}
+.holo-card.lod-showcase .dense .trait-desc,
+.holo-card.lod-showcase .dense .atk-text {
+	font-size: calc(var(--u) * 2.85) !important;
+	line-height: 1.24 !important;
+}
+.holo-card.lod-showcase .effect-body {
+	font-size: calc(var(--u) * 4) !important;
+	-webkit-line-clamp: 7 !important;
+	line-clamp: 7 !important;
 }
 ```
 
@@ -5982,8 +6014,8 @@ export interface StadiumThemeSpec {
 export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThemeSpec> = {
 	volcano: {
 		id: 'volcano',
-		label: '홍련 마그마 화산',
-		badge: '🌋 마그마 화산',
+		label: '홍련섬 체육관',
+		badge: '🌋 홍련섬 체육관',
 		skyTop: '#1c0608',
 		skyMid: '#471014',
 		floorGlow: 'rgba(249, 115, 22, 0.36)',
@@ -5993,8 +6025,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'cyber-thunder': {
 		id: 'cyber-thunder',
-		label: '네온 썬더 사이버돔',
-		badge: '⚡ 썬더 사이버돔',
+		label: '갈색시티 체육관',
+		badge: '⚡ 갈색시티 체육관',
 		skyTop: '#081126',
 		skyMid: '#1c2559',
 		floorGlow: 'rgba(250, 204, 21, 0.32)',
@@ -6004,8 +6036,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'astral-shrine': {
 		id: 'astral-shrine',
-		label: '아스트랄 염동 성소',
-		badge: '🔮 아스트랄 성소',
+		label: '노랑시티 체육관',
+		badge: '🔮 노랑시티 체육관',
 		skyTop: '#130726',
 		skyMid: '#2e1052',
 		floorGlow: 'rgba(192, 132, 252, 0.34)',
@@ -6015,8 +6047,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'emerald-grove': {
 		id: 'emerald-grove',
-		label: '에메랄드 고대 수림',
-		badge: '🌿 에메랄드 수림',
+		label: '무지개시티 체육관',
+		badge: '🌿 무지개시티 체육관',
 		skyTop: '#041c14',
 		skyMid: '#0b3b2a',
 		floorGlow: 'rgba(52, 211, 153, 0.32)',
@@ -6026,8 +6058,8 @@ export const STADIUM_THEMES: Record<Exclude<StadiumThemeId, 'auto'>, StadiumThem
 	},
 	'abyss-colosseum': {
 		id: 'abyss-colosseum',
-		label: '심해 크리스탈 콜로세움',
-		badge: '🌊 심해 콜로세움',
+		label: '블루시티 체육관',
+		badge: '🌊 블루시티 체육관',
 		skyTop: '#041428',
 		skyMid: '#0c3158',
 		floorGlow: 'rgba(56, 189, 248, 0.34)',
@@ -6513,6 +6545,7 @@ export interface AttackMotionVfxEvent {
 #### C-5. 앞면 몬스터 3D 홀로그램 투영 원문 (`src/lib/components/battle/MonsterHoloProjection.svelte`)
 ```svelte
 <script lang="ts">
+	import { cardImageUrl } from '#lib/domain/card-image';
 	import { normalizeEnergyType } from '#lib/domain/ko-translator';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TcgCard } from '#lib/domain/types';
@@ -6542,7 +6575,7 @@ export interface AttackMotionVfxEvent {
 		card.subtypes?.some((s) => ['ex', 'v', 'vmax', 'vstar', 'gx'].includes(s.toLowerCase())) ||
 			/\b(ex|VMAX|VSTAR|GX|V)$/i.test(card.name)
 	);
-	const imgUrl = $derived(card.images.large || card.images.small);
+	const imgUrl = $derived(cardImageUrl(card.images.large || card.images.small));
 	const cleanName = $derived(card.name.replace(/\s*\[FLIP\]\s*/gi, '').trim());
 </script>
 
@@ -7744,52 +7777,52 @@ export const RESONANCE_BY_TYPE: Record<
 	Fire: {
 		theme: 'volcano',
 		tag: '[화산 공명]',
-		desc: '[화산 공명] 그렌 타오르는 화산에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
+		desc: '[화산 공명] 홍련섬 체육관에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
 	},
 	Fighting: {
 		theme: 'volcano',
 		tag: '[화산 공명]',
-		desc: '[화산 공명] 그렌 타오르는 화산에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
+		desc: '[화산 공명] 홍련섬 체육관에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
 	},
 	Water: {
 		theme: 'abyss-colosseum',
 		tag: '[심해 공명]',
-		desc: '[심해 공명] 심해 소용돌이 신전에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
+		desc: '[심해 공명] 블루시티 체육관에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
 	},
 	Metal: {
 		theme: 'abyss-colosseum',
 		tag: '[심해 공명]',
-		desc: '[심해 공명] 심해 소용돌이 신전에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
+		desc: '[심해 공명] 블루시티 체육관에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
 	},
 	Lightning: {
 		theme: 'cyber-thunder',
 		tag: '[썬더 공명]',
-		desc: '[썬더 공명] 갈색시티 사이버 돔에서는 +10 추가 피해 및 50% 확률로 마비시킨다.'
+		desc: '[썬더 공명] 갈색시티 체육관에서는 +10 추가 피해 및 50% 확률로 마비시킨다.'
 	},
 	Dragon: {
 		theme: 'cyber-thunder',
 		tag: '[썬더 공명]',
-		desc: '[썬더 공명] 갈색시티 사이버 돔에서는 +10 추가 피해 및 50% 확률로 마비시킨다.'
+		desc: '[썬더 공명] 갈색시티 체육관에서는 +10 추가 피해 및 50% 확률로 마비시킨다.'
 	},
 	Psychic: {
 		theme: 'astral-shrine',
 		tag: '[성소 공명]',
-		desc: '[성소 공명] 보라타운 초능력 성소에서는 +10 추가 피해, 상대 보호막 무시 및 카드를 1장 뽑는다.'
+		desc: '[성소 공명] 노랑시티 체육관에서는 +10 추가 피해, 상대 보호막 무시 및 카드를 1장 뽑는다.'
 	},
 	Darkness: {
 		theme: 'astral-shrine',
 		tag: '[성소 공명]',
-		desc: '[성소 공명] 보라타운 초능력 성소에서는 +10 추가 피해, 상대 보호막 무시 및 카드를 1장 뽑는다.'
+		desc: '[성소 공명] 노랑시티 체육관에서는 +10 추가 피해, 상대 보호막 무시 및 카드를 1장 뽑는다.'
 	},
 	Grass: {
 		theme: 'emerald-grove',
 		tag: '[태고림 공명]',
-		desc: '[태고림 공명] 상록 태고의 숲에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
+		desc: '[태고림 공명] 무지개시티 체육관에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
 	},
 	Colorless: {
 		theme: 'emerald-grove',
 		tag: '[태고림 공명]',
-		desc: '[태고림 공명] 상록 태고의 숲에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
+		desc: '[태고림 공명] 무지개시티 체육관에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
 	}
 };
 
@@ -8600,7 +8633,7 @@ const FIRE_CARDS = {
 				cost: ['Fire', 'Colorless'],
 				convertedEnergyCost: 2,
 				damage: '40',
-				text: '[화산 공명] 그렌 타오르는 화산에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
+				text: '[화산 공명] 홍련섬 체육관에서는 +10 추가 피해 및 50% 확률로 화상을 입힌다.'
 			}
 		]
 	}),
@@ -8713,7 +8746,7 @@ const WATER_CARDS = {
 				cost: ['Water', 'Colorless'],
 				convertedEnergyCost: 2,
 				damage: '40',
-				text: '[심해 공명] 심해 소용돌이 신전에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
+				text: '[심해 공명] 블루시티 체육관에서는 +10 추가 피해 및 상대 다른 포켓몬에게 15 파도 피해를 준다.'
 			}
 		]
 	}),
@@ -8826,7 +8859,7 @@ const GRASS_CARDS = {
 				cost: ['Grass', 'Colorless'],
 				convertedEnergyCost: 2,
 				damage: '40',
-				text: '[태고림 공명] 상록 태고의 숲에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
+				text: '[태고림 공명] 무지개시티 체육관에서는 +10 추가 피해 및 내 필드 포켓몬 전원의 HP를 15 회복한다.'
 			}
 		]
 	}),
@@ -8971,13 +9004,13 @@ export function getStarterDeckPackages(): StarterDeckPackage[] {
 			deckTitle: '[스타터] 파이리 노말 20장 덱',
 			partnerName: '파이리 (♦1 노말 기본)',
 			aceName: '가디 ♦1 · 노말 함정 4종',
-			trapSummary: '방어 베일 실드 · 연막 교대 장치 · 비상 에너지 캡슐 · 기습 압정 함정',
+			trapSummary: '껍질에숨기 · 순간이동 · 충전 · 압정뿌리기',
 			upgradeGoalText: '전원 ♦1 노말 구성! 부스터 팩에서 홀로 레어·플립·상위 함정 카드를 모아 강화하세요!',
 			element: 'Fire',
 			emoji: '🔥',
 			accentHex: '#ef4444',
 			tagline: '순수 ♦1 노말 기본 포켓몬과 기본 노말 함정으로 다지는 정석 불꽃 스타터',
-			playstyle: '파이리·가디·포니타·태우지네 1~2코 속공과 기습 압정·상처약·몬스터볼로 초동을 굴립니다.',
+			playstyle: '파이리·가디·포니타·태우지네 1~2코 속공과 압정뿌리기·상처약·몬스터볼로 초동을 굴립니다.',
 			partnerShowcaseCard: FIRE_CARDS.charmander,
 			aceShowcaseCard: FIRE_CARDS.growlithe,
 			trapShowcaseCard: trapSpike,
@@ -8998,13 +9031,13 @@ export function getStarterDeckPackages(): StarterDeckPackage[] {
 			deckTitle: '[스타터] 꼬부기 노말 20장 덱',
 			partnerName: '꼬부기 (♦1 노말 기본)',
 			aceName: '셀러 ♦1 · 노말 함정 4종',
-			trapSummary: '방어 베일 실드 · 연막 교대 장치 · 비상 에너지 캡슐 · 기습 압정 함정',
+			trapSummary: '껍질에숨기 · 순간이동 · 충전 · 압정뿌리기',
 			upgradeGoalText: '전원 ♦1 노말 구성! 부스터 팩에서 홀로 레어·플립·상위 함정 카드를 모아 강화하세요!',
 			element: 'Water',
 			emoji: '💧',
 			accentHex: '#38bdf8',
-			tagline: '순수 ♦1 노말 기본 포켓몬과 연막 교대 함정으로 판을 익히는 밸런스 스타터',
-			playstyle: '꼬부기·발챙이·셀러·별가사리로 안정적인 전선을 세우고 연막 교대·비상 에너지 캡슐로 운영합니다.',
+			tagline: '순수 ♦1 노말 기본 포켓몬과 순간이동 함정으로 판을 익히는 밸런스 스타터',
+			playstyle: '꼬부기·발챙이·셀러·별가사리로 안정적인 전선을 세우고 순간이동·충전으로 운영합니다.',
 			partnerShowcaseCard: WATER_CARDS.squirtle,
 			aceShowcaseCard: WATER_CARDS.shellder,
 			trapShowcaseCard: trapSmoke,
@@ -9025,13 +9058,13 @@ export function getStarterDeckPackages(): StarterDeckPackage[] {
 			deckTitle: '[스타터] 이상해씨 노말 20장 덱',
 			partnerName: '이상해씨 (♦1 노말 기본)',
 			aceName: '뚜벅쵸 ♦1 · 노말 함정 4종',
-			trapSummary: '방어 베일 실드 · 연막 교대 장치 · 비상 에너지 캡슐 · 기습 압정 함정',
+			trapSummary: '껍질에숨기 · 순간이동 · 충전 · 압정뿌리기',
 			upgradeGoalText: '전원 ♦1 노말 구성! 부스터 팩에서 홀로 레어·플립·상위 함정 카드를 모아 강화하세요!',
 			element: 'Grass',
 			emoji: '🌿',
 			accentHex: '#22c55e',
-			tagline: '순수 ♦1 노말 기본 포켓몬과 방어 베일 실드로 버티며 배우는 수비형 스타터',
-			playstyle: '이상해씨·캐터피·뚜벅쵸·모다피로 전열을 유지하고 상처약과 방어 베일 실드(-30)로 받아칩니다.',
+			tagline: '순수 ♦1 노말 기본 포켓몬과 껍질에숨기로 버티며 배우는 수비형 스타터',
+			playstyle: '이상해씨·캐터피·뚜벅쵸·모다피로 전열을 유지하고 상처약과 껍질에숨기(-30)로 받아칩니다.',
 			partnerShowcaseCard: GRASS_CARDS.bulbasaur,
 			aceShowcaseCard: GRASS_CARDS.oddish,
 			trapShowcaseCard: trapVeil,
@@ -9542,123 +9575,123 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 	makeTrapCard({
 		id: 'trap-veil-shield',
 		code: 'TR-01',
-		imgPath: 'P-A/001/5b835e9c4a067eff',
-		name: '방어 베일 실드',
-		englishName: 'Aegis Veil Shield',
+		imgPath: 'B1a/093',
+		name: '껍질에숨기',
+		englishName: 'Withdraw',
 		tier: 'normal',
 		trigger: 'on-attack',
 		rarity: '♦1 노말 함정',
 		cpCost: 3,
 		effect: '[노말 함정 · 공격 선언 시] 이번 전투에서 내 포켓몬이 받는 피해를 -30 경감한다.',
-		flavorText: '보이지 않는 빛의 장막이 결정적인 일격의 예봉을 꺾어낸다.'
+		flavorText: '단단한 껍질 속으로 몸을 숨기면 어떤 기술도 쉽게 통하지 않는다.'
 	}),
 	makeTrapCard({
 		id: 'trap-smoke-swap',
 		code: 'TR-02',
-		imgPath: 'P-A/002/c0ce49ff4fb1d575',
-		name: '연막 교대 장치',
-		englishName: 'Mirage Smoke Switch',
+		imgPath: 'A1/115',
+		name: '순간이동',
+		englishName: 'Teleport',
 		tier: 'normal',
 		trigger: 'on-attack',
 		rarity: '♦1 노말 함정',
 		cpCost: 4,
 		effect:
 			'[노말 함정 · 공격 선언 시] 피격 대상을 내 다른 출전 존 포켓몬으로 교대시키고 받는 피해를 -20 경감한다.',
-		flavorText: '자욱한 환영 연막 속에서 상대의 조준은 허공을 가른다.'
+		flavorText: '위험을 느끼면 자면서도 순간이동해 다른 포켓몬과 자리를 바꾼다.'
 	}),
 	makeTrapCard({
 		id: 'trap-emergency-capsule',
 		code: 'TR-03',
-		imgPath: 'A1/218',
-		name: '비상 에너지 캡슐',
-		englishName: 'Emergency Energy Capsule',
+		imgPath: 'A1/094',
+		name: '충전',
+		englishName: 'Charge',
 		tier: 'normal',
 		trigger: 'free-chain',
 		rarity: '♦1 노말 함정',
 		cpCost: 4,
 		effect:
 			'[노말 함정 · 프리체인] 내 출전 존 포켓몬(뒷면 포함) 1마리에게 주력 기본 에너지 1개를 즉시 부착한다.',
-		flavorText: '압축된 원소 코어가 절체절명의 순간 반격의 시동을 건다.'
+		flavorText: '볼의 전기 주머니에 모아 둔 에너지를 필요한 순간에 나눠 준다.'
 	}),
 	makeTrapCard({
 		id: 'trap-spike-snare',
 		code: 'TR-04',
-		imgPath: 'A1/217',
-		name: '기습 압정 함정',
-		englishName: 'Ambush Spike Snare',
+		imgPath: 'B1a/095',
+		name: '압정뿌리기',
+		englishName: 'Spikes',
 		tier: 'normal',
 		trigger: 'on-summon',
 		rarity: '♦1 노말 함정',
 		cpCost: 3,
 		effect: '[노말 함정 · 상대 소환 시] 방금 출전 존에 소환된 상대 포켓몬에게 즉시 25 피해를 준다.',
-		flavorText: '전장에 발을 딛는 순간, 숨겨진 강철 쐐기가 발목을 노린다.'
+		flavorText: '발밑에 뿌려 둔 날카로운 압정이 막 나온 포켓몬을 맞이한다.'
 	}),
 
 	// === RARE TRAPS (레어 등급 · 8~9 CP) ===
 	makeTrapCard({
 		id: 'trap-mirror-coat-prism',
 		code: 'TR-05',
-		imgPath: 'A1/220',
-		name: '미러코트 프리즘',
-		englishName: 'Mirror Coat Prism',
+		imgPath: 'B1a/084',
+		name: '미러코트',
+		englishName: 'Mirror Coat',
 		tier: 'rare',
 		trigger: 'on-attack',
 		rarity: '★1 레어 함정',
 		cpCost: 9,
 		effect:
 			'[레어 함정 · 공격 선언 시] 이번 전투에서 받는 피해를 절반(50%)으로 줄이고, 공격한 상대 포켓몬에게 50 반사 피해를 입힌다!',
-		flavorText: '일곱 빛깔 굴절 수정이 적의 살의를 두 배의 섬광으로 되돌린다.'
+		flavorText: '빛나는 등껍질이 상대의 기술을 그대로 되받아친다.'
 	}),
 	makeTrapCard({
 		id: 'trap-gravity-chain',
 		code: 'TR-06',
-		imgPath: 'A1/222',
-		name: '중력 사슬 봉인진',
-		englishName: 'Gravity Chain Seal',
+		imgPath: 'A1/124',
+		name: '사슬묶기',
+		englishName: 'Disable',
 		tier: 'rare',
 		trigger: 'on-summon',
 		rarity: '★1 레어 함정',
 		cpCost: 8,
 		effect:
 			'[레어 함정 · 상대 소환 시] 소환된 상대 포켓몬의 에너지 1개를 파괴하고 주력 기술을 1턴 오버히트 봉인한다!',
-		flavorText: '초중력 마법진이 강림한 에이스의 기세를 대지 아래로 짓누른다.'
+		flavorText: '최면에 걸린 포켓몬은 방금 쓰려던 기술조차 떠올리지 못한다.'
 	}),
 	makeTrapCard({
 		id: 'trap-trap-jammer',
 		code: 'TR-07',
-		imgPath: 'P-A/003/e50b105f98b77f90',
-		name: '함정 교란 재머',
-		englishName: 'Tactical Trap Jammer',
+		imgPath: 'A1/074',
+		name: '고속스핀',
+		englishName: 'Rapid Spin',
 		tier: 'rare',
 		trigger: 'free-chain',
 		rarity: '★1 레어 함정',
 		cpCost: 8,
 		effect:
 			'[레어 함정 · 프리체인] 상대 함정 존에 세트된 카드 1장을 즉시 파괴하고 내 덱에서 카드를 1장 뽑는다.',
-		flavorText: '고주파 전자기 파동이 후열에 숨겨진 상대의 함정 회로를 태워버린다.'
+		flavorText: '빠르게 회전하며 필드에 깔린 함정을 모조리 튕겨 낸다.'
 	}),
 	makeTrapCard({
 		id: 'trap-lunar-cloak',
 		code: 'TR-08',
-		imgPath: 'P-A/006/d097bb6ea4fe5b0c',
-		name: '달의 은신술',
-		englishName: 'Lunar Eclipse Cloak',
+		imgPath: 'B1a/099',
+		name: '달의불빛',
+		englishName: 'Moonlight',
 		tier: 'rare',
 		trigger: 'free-chain',
 		rarity: '★1 레어 함정',
 		cpCost: 9,
 		effect:
 			'[레어 함정 · 프리체인] 내 앞면 포켓몬 1마리의 HP를 30 회복하고 다시 뒷면 매복 상태로 덮어 플립 효과를 재장전한다!',
-		flavorText: '초승달 그림자가 내려앉으면 상처 입은 전사는 다시 어둠 속 매복자로 돌아간다.'
+		flavorText: '달빛을 받으며 상처를 치유하고 다시 어둠 속으로 모습을 감춘다.'
 	}),
 
 	// === ULTRA TRAPS (울트라 등급 · 18~22 CP · 에이스 1장 제한) ===
 	makeTrapCard({
 		id: 'trap-ultra-mirror-force',
 		code: 'TR-09',
-		imgPath: 'A1/275',
-		name: '👑 성스러운 거울의 방어막',
-		englishName: 'Sacred Mirror Force',
+		imgPath: 'B1a/102',
+		name: '👑 킹실드',
+		englishName: "King's Shield",
 		tier: 'ultra',
 		trigger: 'on-attack',
 		rarity: '★2 울트라 에이스',
@@ -9666,14 +9699,14 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 공격 선언 시] 상대의 공격을 완전 무효화(피해 0)하고, 공격해온 상대 포켓몬을 즉시 파괴(기절)한다!',
-		flavorText: '무모한 돌격 앞에 성스러운 거울이 깨어날 때, 승패는 단숨에 뒤집힌다.'
+		flavorText: '왕의 방패에 닿은 공격은 그대로 상대에게 되돌아간다.'
 	}),
 	makeTrapCard({
 		id: 'trap-ultra-feather-storm',
 		code: 'TR-10',
-		imgPath: 'A1/274',
-		name: '👑 태풍의 깃털 폭풍',
-		englishName: 'Tempest Feather Duster',
+		imgPath: 'A4/241',
+		name: '👑 에어로블라스트',
+		englishName: 'Aeroblast',
 		tier: 'ultra',
 		trigger: 'free-chain',
 		rarity: '★2 울트라 에이스',
@@ -9681,14 +9714,14 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 프리체인] 상대 함정 존의 모든 카드와 상대가 발동한 필드 카드를 싹 다 파괴하고, 파괴한 장수당 상대 주력 몬스터에 15 피해를 준다!',
-		flavorText: '전설의 폭풍익이 몰아치며 상대가 설계한 모든 진영과 마법진을 일소한다.'
+		flavorText: '깊은 바다에서 날아오른 날갯짓 한 번에 상대의 필드가 텅 빈다.'
 	}),
 	makeTrapCard({
 		id: 'trap-ultra-judgment-bolt',
 		code: 'TR-11',
-		imgPath: 'A1/276',
-		name: '👑 심판의 천벌 낙뢰',
-		englishName: 'Bolt of Divine Judgment',
+		imgPath: 'A2a/096',
+		name: '👑 심판의뭉치',
+		englishName: 'Judgment',
 		tier: 'ultra',
 		trigger: 'free-chain',
 		rarity: '★2 울트라 에이스',
@@ -9696,14 +9729,14 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 프리체인] 상대 출전 존의 포켓몬 1마리를 지정하여 플립 발동 없이 즉시 파괴(기절)한다!',
-		flavorText: '창공을 가르는 황금빛 뇌격 앞에서는 그 어떤 매복도 저항도 무의미하다.'
+		flavorText: '하늘에서 쏟아지는 무수한 빛의 구슬은 누구도 피할 수 없다.'
 	}),
 	makeTrapCard({
 		id: 'trap-ultra-torrential-cataclysm',
 		code: 'TR-12',
 		imgPath: 'A1/286',
-		name: '👑 시공의 대격류',
-		englishName: 'Chrono Torrential Tribute',
+		name: '👑 사이코브레이크',
+		englishName: 'Psystrike',
 		tier: 'ultra',
 		trigger: 'on-summon',
 		rarity: '왕관',
@@ -9711,7 +9744,7 @@ export const TACTICAL_TRAP_CARDS: TacticalCard[] = [
 		aceLimitOne: true,
 		effect:
 			'[울트라 함정 · 상대 소환 시] 상대 출전 존의 모든 포켓몬을 앞면 노출시키고 각각 70 광역 피해를 입힌다!',
-		flavorText: '차원의 해일이 전열 전체를 집어삼켜 숨어 있던 모든 적을 수면 위로 끌어올린다.'
+		flavorText: '실체가 된 염파가 숨어 있던 포켓몬까지 모두 찾아내 공격한다.'
 	})
 ];
 
@@ -9723,7 +9756,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-volcano-zone',
 		fieldId: 'field-volcano',
 		imgPath: 'A1/268',
-		name: '🌋 마그마 화산 지대',
+		name: '🌋 홍련섬 체육관',
 		element: 'Fire',
 		stadiumTheme: 'volcano',
 		cpCost: 5,
@@ -9733,7 +9766,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-abyss-zone',
 		fieldId: 'field-abyss',
 		imgPath: 'A1/267',
-		name: '🌊 심해 아비스 해구',
+		name: '🌊 블루시티 체육관',
 		element: 'Water',
 		stadiumTheme: 'abyss-colosseum',
 		cpCost: 5,
@@ -9743,7 +9776,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-cyber-zone',
 		fieldId: 'field-cyber',
 		imgPath: 'A1/273',
-		name: '⚡ 썬더 사이버돔',
+		name: '⚡ 갈색시티 체육관',
 		element: 'Lightning',
 		stadiumTheme: 'cyber-thunder',
 		cpCost: 5,
@@ -9753,7 +9786,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-astral-zone',
 		fieldId: 'field-astral',
 		imgPath: 'A1/272',
-		name: '🔮 아스트랄 성소',
+		name: '🔮 노랑시티 체육관',
 		element: 'Psychic',
 		stadiumTheme: 'astral-shrine',
 		cpCost: 5,
@@ -9763,7 +9796,7 @@ export const TACTICAL_FIELD_CARDS: TacticalCard[] = [
 		id: 'field-emerald-zone',
 		fieldId: 'field-emerald',
 		imgPath: 'A1/266',
-		name: '🌿 에메랄드 태고림',
+		name: '🌿 무지개시티 체육관',
 		element: 'Grass',
 		stadiumTheme: 'emerald-grove',
 		cpCost: 5,
@@ -13900,7 +13933,7 @@ export function resolveTrapSlot(
 			if (altIdx >= 0 && owner.frontRow[altIdx]) {
 				outcome.redirectedTargetSlot = altIdx;
 				owner.frontRow[altIdx]!.tempShield += 20;
-				effectLog = `연막 교대! 타겟을 ${altIdx + 1}번 존으로 변경하고 피해 -20 경감!`;
+				effectLog = `순간이동! 타겟을 ${altIdx + 1}번 존으로 변경하고 피해 -20 경감!`;
 			} else if (owner.frontRow[curIdx]) {
 				owner.frontRow[curIdx]!.tempShield += 25;
 				effectLog = '연막 분신 전개! 받는 피해 -25 경감!';
@@ -13922,7 +13955,7 @@ export function resolveTrapSlot(
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
 				sumMon.damage += 25;
-				effectLog = `방금 출전한 상대 포켓몬에게 기습 압정 25 피해!`;
+				effectLog = `방금 출전한 상대 포켓몬에게 압정뿌리기 25 피해!`;
 			}
 			break;
 		}
@@ -13982,7 +14015,7 @@ export function resolveTrapSlot(
 			effectLog = `상대 공격 완전 무효화 + 공격 몬스터 즉시 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (atkIdx >= 0 && opp.frontRow[atkIdx]) {
-				destroyMonsterDirectly(match, opp, atkIdx, owner, '성스러운 거울의 방어막 반격');
+				destroyMonsterDirectly(match, opp, atkIdx, owner, '킹실드 반격');
 			}
 			if (match.sharedField?.card.tactical.fieldId === 'field-astral') drawCards(owner, 1);
 			return outcome;
@@ -14025,7 +14058,7 @@ export function resolveTrapSlot(
 			effectLog = `상대 몬스터 1장 플립 발동 무시 즉시 낙뢰 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (targetIdx >= 0 && opp.frontRow[targetIdx]) {
-				destroyMonsterDirectly(match, opp, targetIdx, owner, '심판의 천벌 낙뢰 즉사');
+				destroyMonsterDirectly(match, opp, targetIdx, owner, '심판의뭉치 즉사');
 			}
 			if (match.sharedField?.card.tactical.fieldId === 'field-astral') drawCards(owner, 1);
 			return outcome;
@@ -14042,12 +14075,12 @@ export function resolveTrapSlot(
 					}
 				}
 			}
-			effectLog = `상대 출전 존 전체(${hitTargets}마리) 강제 노출 & 각각 70 대격류 광역 피해!`;
+			effectLog = `상대 출전 존 전체(${hitTargets}마리) 강제 노출 & 각각 70 사이코브레이크 광역 피해!`;
 			break;
 		}
 	}
 
-	// 아스트랄 성소 필드 보너스: 내 함정 발동 시 1드로우
+	// 노랑시티 체육관 필드 보너스: 내 함정 발동 시 1드로우
 	if (match.sharedField?.card.tactical.fieldId === 'field-astral') {
 		if (drawCards(owner, 1) > 0) effectLog += ' (🔮성소 공명 +1드로우)';
 	}
@@ -14139,24 +14172,24 @@ export const TACTICAL_ARCHETYPES: TacticalArchetypeMeta[] = [
 	},
 	{
 		id: 'psychic-flip',
-		name: '🔮 초능력 매복 & 성스러운 거울',
+		name: '🔮 초능력 매복 & 킹실드',
 		badge: '심리전·컨트롤',
-		summary: '고오스·윤겔라·메타몽 뒷면 플립과 울트라 함정 [성스러운 거울의 방어막]으로 역전하는 덱',
-		aceTrapName: '👑 성스러운 거울의 방어막'
+		summary: '고오스·윤겔라·메타몽 뒷면 플립과 울트라 함정 [킹실드]로 역전하는 덱',
+		aceTrapName: '👑 킹실드'
 	},
 	{
 		id: 'fire-blitz',
-		name: '🔥 화산 블리츠 & 태풍 폭풍',
+		name: '🔥 화산 블리츠 & 에어로블라스트',
 		badge: '속공·함정철거',
-		summary: '마그마 화산 필드 버프와 [태풍의 깃털 폭풍]으로 상대 후열 함정을 싹 쓸어버리는 돌파 덱',
-		aceTrapName: '👑 태풍의 깃털 폭풍'
+		summary: '홍련섬 체육관 버프와 [에어로블라스트]로 상대 후열 함정을 싹 쓸어버리는 돌파 덱',
+		aceTrapName: '👑 에어로블라스트'
 	},
 	{
 		id: 'lightning-sweep',
-		name: '⚡ 썬더 스윕 & 천벌 낙뢰',
+		name: '⚡ 썬더 스윕 & 심판의뭉치',
 		badge: '광역·즉사제압',
-		summary: '찌리리공·붐볼 감전 플립과 프리체인 울트라 함정 [심판의 천벌 낙뢰]로 에이스를 저격하는 덱',
-		aceTrapName: '👑 심판의 천벌 낙뢰'
+		summary: '찌리리공·붐볼 감전 플립과 프리체인 울트라 함정 [심판의뭉치]로 에이스를 저격하는 덱',
+		aceTrapName: '👑 심판의뭉치'
 	}
 ];
 
@@ -16119,6 +16152,7 @@ import type {
 	TcgCard,
 	TcgSet
 } from '#lib/domain/types';
+import { getShowcaseSetCards, SHOWCASE_SET } from '#lib/domain/showcase-cards';
 
 const TCG_DATA_CDN = 'https://cdn.jsdelivr.net/gh/PokemonTCG/pokemon-tcg-data@master';
 
@@ -16191,12 +16225,16 @@ const cachedMetaDeckDetails = new Map<string, MetaDeckDetail>();
 
 export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	if (cachedKoSets) return cachedKoSets;
-	const res = await fetch('/api/ko/sets');
-	if (!res.ok) {
-		throw new Error(`한국어 확장팩 목록을 불러오지 못했습니다 (${res.status})`);
+	try {
+		const res = await fetch('/api/ko/sets');
+		if (!res.ok) throw new Error(String(res.status));
+		const json: { data: TcgSet[] } = await res.json();
+		if (!json.data?.length) throw new Error('empty');
+		cachedKoSets = json.data;
+	} catch {
+		// 카드 사이트에 연결되지 않으면 게임에 들어 있는 시연용 팩으로 진행
+		cachedKoSets = [SHOWCASE_SET];
 	}
-	const json: { data: TcgSet[] } = await res.json();
-	cachedKoSets = json.data ?? [];
 	return cachedKoSets;
 }
 
@@ -16261,6 +16299,13 @@ export async function fetchSetCards(set: TcgSet): Promise<TcgCard[]> {
 	const cacheKey = `${set.source ?? 'ko'}:${set.id}`;
 	const existing = cachedSetCards.get(cacheKey);
 	if (existing) return existing;
+
+	// 팩 화면은 확장팩 정보를 복사해서 넘기므로 객체가 아닌 값으로 비교
+	if (set.id === SHOWCASE_SET.id && set.series === SHOWCASE_SET.series) {
+		const cards = getShowcaseSetCards();
+		cachedSetCards.set(cacheKey, cards);
+		return cards;
+	}
 
 	if (set.source === 'ko-pocket') {
 		const res = await fetch(`/api/ko/sets/${encodeURIComponent(set.id)}`);

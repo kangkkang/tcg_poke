@@ -2,6 +2,7 @@
 	import './battle-motions.css';
 	import HoloCard from '../HoloCard.svelte';
 	import PokemonCardArtwork from '../PokemonCardArtwork.svelte';
+	import AttackPicker from './AttackPicker.svelte';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import MonsterHoloProjection from './MonsterHoloProjection.svelte';
@@ -13,6 +14,7 @@
 	} from '#lib/domain/battle-engine';
 	import type { TcgCard } from '#lib/domain/types';
 	import {
+		buildClassicAttackOptions,
 		describeCardPreview,
 		getEnergyMeta,
 		getHandActionHint,
@@ -76,6 +78,8 @@
 		}
 		return false;
 	});
+
+	let attackPickerOpen = $state(false);
 
 	const EMOTES = ['🔥 잘 부탁해요!', '⚡ 승부다!', '👏 명승부!', '🤔 장고 중...'];
 </script>
@@ -212,9 +216,11 @@
 									lod="hand"
 									onlongpress={(c) => actions.onInspectCard(c)}
 									onclick={() =>
-										isMine && isTargetCardSelected
-											? actions.onSelectFieldTarget(mon)
-											: actions.onInspectCard(mon.card)}
+{
+										if (isMine && isTargetCardSelected) actions.onSelectFieldTarget(mon);
+										else if (!isMine && view.isMyTurn && !attackVfx) attackPickerOpen = true;
+										else actions.onInspectCard(mon.card);
+									}}
 								/>
 							</div>
 							{#if holoProjection}
@@ -502,6 +508,19 @@
 		</div>
 	</aside>
 </div>
+
+{#if attackPickerOpen && view.isMyTurn && !attackVfx && view.me.active && view.opp.active}
+	<AttackPicker
+		attackerName={view.me.active.card.name}
+		targetName={view.opp.active.card.name}
+		options={buildClassicAttackOptions(match, view)}
+		onpick={(idx) => {
+			attackPickerOpen = false;
+			actions.onAttack(idx);
+		}}
+		onclose={() => (attackPickerOpen = false)}
+	/>
+{/if}
 
 <style>
 	.pc-arena {
