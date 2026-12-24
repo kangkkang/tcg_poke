@@ -122,10 +122,18 @@
 
 카드 획득 경로, 매복 카드 노출, 서버 보안. 합본 8.1절에 기록했다.
 
-## 5. 아직 받지 못한 원문
+## 5. 화면·API 원문 반영 (2차)
 
-- `src/lib/data/pokemon-ko-names.json` (없으면 빌드 실패)
-- 새 함정·필드 연출이 들어간 `BattleVfxStage.svelte`, `battle-vfx.ts`
-- 나머지 화면과 `/api` 라우트
+받지 못했던 원문 37개를 저장소에 넣었다. 새 연출이 들어간 `BattleVfxStage.svelte`·`battle-vfx.ts`로 바꾸면서 위 1절의 6번 임시 처리는 없앴다.
+
+원문에서 고친 것:
+
+1. `BattleVfxStage.svelte`: 공격 단계가 바뀔 때 코인 연출이 다시 시작되지 않게 함
+2. `TacticalArenaController.svelte`: 함정 연출을 기다리는 동안 공격이나 턴 종료를 다시 눌러 처리가 겹치는 것을 막음
+3. `CardInspectorModal.svelte`: 휴대폰에서 카드 상세 오른쪽이 잘리던 것
+4. `+page.svelte`, `CollectionBinder.svelte`: 외부 카드 사이트가 안 열려도 보유 카드는 바인더에 보이게 함
+5. `src/app.html`: `lang="ko"`. `svelte`는 5.57.3으로 고정
+
+확인하지 못한 것: 한국어 카드 사이트, Limitless, Poké-Holo 실제 응답. 작업 환경에서 접속이 막혀 팩 개봉과 도감은 모의 카드로 확인했다.
 
 지난 분석의 "같은 이름 카드를 4장까지 담을 수 있다"는 지적은 틀렸다. 저장소 코드가 이미 이름 기준 2장으로 막고 있다.

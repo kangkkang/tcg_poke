@@ -247,6 +247,18 @@ export type CardPlayVfxKind =
 	| 'trap-activate'
 	| 'field-deploy';
 
+export type TrapHoloTier = 'normal' | 'rare' | 'ultra';
+
+export function getCardVfxDurationMs(kind: CardPlayVfxKind, trapTier?: TrapHoloTier): number {
+	if (kind === 'trap-activate') {
+		return trapTier === 'ultra' ? 1950 : 1720;
+	}
+	if (kind === 'field-deploy') {
+		return 1780;
+	}
+	return 1350;
+}
+
 export interface CardPlayVfxEvent {
 	id: string;
 	kind: CardPlayVfxKind;
@@ -256,6 +268,10 @@ export interface CardPlayVfxEvent {
 	headline: string;
 	subline: string;
 	targetInstanceId?: string;
+	trapTier?: TrapHoloTier;
+	trapTriggerLabel?: string;
+	stadiumTheme?: StadiumThemeId;
+	durationMs?: number;
 }
 
 export interface AttackMotionVfxEvent {
