@@ -43,6 +43,7 @@
 	import TacticalMobileView from './TacticalMobileView.svelte';
 	import {
 		getCardVfxDurationMs,
+		PLACEMENT_VFX_KINDS,
 		resolveCardElement,
 		type AttackMotionVfxEvent,
 		type CardPlayVfxEvent,
@@ -278,7 +279,8 @@
 			trapTier,
 			trapTriggerLabel,
 			stadiumTheme: card.tactical.stadiumTheme,
-			durationMs
+			durationMs,
+			quiet: PLACEMENT_VFX_KINDS.has(kind)
 		};
 		setTimeout(() => {
 			if (localCardVfx?.id === id) localCardVfx = null;

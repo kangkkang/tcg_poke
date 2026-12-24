@@ -4662,7 +4662,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
-	{#if cardVfx && cardElem}
+	{#if cardVfx && cardElem && !cardVfx.quiet}
 		{#key cardVfx.id}
 			<div
 				class="card-play-fx kind-{cardVfx.kind}"
@@ -6440,6 +6440,14 @@ export function getCardVfxDurationMs(kind: CardPlayVfxKind, trapTier?: TrapHoloT
 	return 1350;
 }
 
+/** 존에 카드를 놓는 행동. 경기 중에는 가운데 팝업을 띄우지 않는다 */
+export const PLACEMENT_VFX_KINDS: ReadonlySet<CardPlayVfxKind> = new Set<CardPlayVfxKind>([
+	'basic-summon',
+	'trap-set',
+	'energy-attach',
+	'field-deploy'
+]);
+
 export interface CardPlayVfxEvent {
 	id: string;
 	kind: CardPlayVfxKind;
@@ -6453,6 +6461,8 @@ export interface CardPlayVfxEvent {
 	trapTriggerLabel?: string;
 	stadiumTheme?: StadiumThemeId;
 	durationMs?: number;
+	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
+	quiet?: boolean;
 }
 
 export interface AttackMotionVfxEvent {
@@ -11828,7 +11838,9 @@ export function endTacticalTurn(match: TacticalMatchState) {
 
 	// 2. 포켓몬 체크업 (양 진영 독 / 화상 / 잠듦 판정)
 	for (const side of [match.p1, match.p2]) {
-		for (const m of side.frontRow) {
+		// 대기 중인 포켓몬은 자기 차례가 끝날 때만 피해를 받는다(출전 중의 절반)
+		const affected = side === ending ? [...side.frontRow, ...side.bench] : side.frontRow;
+		for (const m of affected) {
 			if (!m || m.faceDown || m.status === 'normal') continue;
 			if (m.status === 'poisoned') {
 				m.damage += 10;
@@ -12245,9 +12257,11 @@ export function destroyMonsterDirectly(
 	scorer: TacticalPlayerState,
 	reasonLabel: string,
 	killerSlot?: TacticalMonsterSlot | null,
-	deferVictoryCheck = false
+	deferVictoryCheck = false,
+	zone: 'front' | 'bench' = 'front'
 ) {
-	const mon = victimSide.frontRow[slotIndex];
+	const row = zone === 'bench' ? victimSide.bench : victimSide.frontRow;
+	const mon = row[slotIndex];
 	if (!mon) return;
 	const monName = mon.card.name;
 	const wasFaceUp = !mon.faceDown;
@@ -12256,7 +12270,7 @@ export function destroyMonsterDirectly(
 	const prizeTake = isEx ? 2 : 1;
 
 	victimSide.discard.push(monCard);
-	victimSide.frontRow[slotIndex] = null;
+	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	for (let i = 0; i < prizeTake; i += 1) {
 		const p = scorer.prizes.shift();
@@ -12328,6 +12342,11 @@ export function sweepKnockouts(
 				if (slot && slot.damage >= (slot.card.hp ?? 70)) {
 					const killer = scorer.frontRow.includes(killerSlot ?? null) ? killerSlot : null;
 					destroyMonsterDirectly(match, victim, idx, scorer, '데미지 한계 돌파 기절', killer, true);
+					anyDestroyed = true;
+				}
+				const benched = victim.bench[idx];
+				if (benched && benched.damage >= (benched.card.hp ?? 70)) {
+					destroyMonsterDirectly(match, victim, idx, scorer, '대기 중 기절', null, true, 'bench');
 					anyDestroyed = true;
 				}
 			}

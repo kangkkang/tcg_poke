@@ -259,6 +259,14 @@ export function getCardVfxDurationMs(kind: CardPlayVfxKind, trapTier?: TrapHoloT
 	return 1350;
 }
 
+/** 존에 카드를 놓는 행동. 경기 중에는 가운데 팝업을 띄우지 않는다 */
+export const PLACEMENT_VFX_KINDS: ReadonlySet<CardPlayVfxKind> = new Set<CardPlayVfxKind>([
+	'basic-summon',
+	'trap-set',
+	'energy-attach',
+	'field-deploy'
+]);
+
 export interface CardPlayVfxEvent {
 	id: string;
 	kind: CardPlayVfxKind;
@@ -272,6 +280,8 @@ export interface CardPlayVfxEvent {
 	trapTriggerLabel?: string;
 	stadiumTheme?: StadiumThemeId;
 	durationMs?: number;
+	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
+	quiet?: boolean;
 }
 
 export interface AttackMotionVfxEvent {

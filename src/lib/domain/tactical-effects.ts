@@ -142,9 +142,11 @@ export function destroyMonsterDirectly(
 	scorer: TacticalPlayerState,
 	reasonLabel: string,
 	killerSlot?: TacticalMonsterSlot | null,
-	deferVictoryCheck = false
+	deferVictoryCheck = false,
+	zone: 'front' | 'bench' = 'front'
 ) {
-	const mon = victimSide.frontRow[slotIndex];
+	const row = zone === 'bench' ? victimSide.bench : victimSide.frontRow;
+	const mon = row[slotIndex];
 	if (!mon) return;
 	const monName = mon.card.name;
 	const wasFaceUp = !mon.faceDown;
@@ -153,7 +155,7 @@ export function destroyMonsterDirectly(
 	const prizeTake = isEx ? 2 : 1;
 
 	victimSide.discard.push(monCard);
-	victimSide.frontRow[slotIndex] = null;
+	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	for (let i = 0; i < prizeTake; i += 1) {
 		const p = scorer.prizes.shift();
@@ -225,6 +227,11 @@ export function sweepKnockouts(
 				if (slot && slot.damage >= (slot.card.hp ?? 70)) {
 					const killer = scorer.frontRow.includes(killerSlot ?? null) ? killerSlot : null;
 					destroyMonsterDirectly(match, victim, idx, scorer, '데미지 한계 돌파 기절', killer, true);
+					anyDestroyed = true;
+				}
+				const benched = victim.bench[idx];
+				if (benched && benched.damage >= (benched.card.hp ?? 70)) {
+					destroyMonsterDirectly(match, victim, idx, scorer, '대기 중 기절', null, true, 'bench');
 					anyDestroyed = true;
 				}
 			}
