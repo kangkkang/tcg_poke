@@ -18,9 +18,9 @@
 	--sunpillar-5: hsl(228, 100%, 74%);
 	--sunpillar-6: hsl(283, 100%, 73%);
 
-	--grain-tex: url('/holo-grain.svg');
-	--glitter-tex: url('/holo-glitter.svg');
-	--cosmos-tex: url('/holo-cosmos.svg');
+	--grain-tex: url('../assets/holo-grain.svg');
+	--glitter-tex: url('../assets/holo-glitter.svg');
+	--cosmos-tex: url('../assets/holo-cosmos.svg');
 }
 
 /* Elemental Glow Accents */
