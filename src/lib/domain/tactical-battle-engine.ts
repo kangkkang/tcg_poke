@@ -42,7 +42,7 @@ function getZone(player: TacticalPlayerState, zone: MonsterZone) {
 	return zone === 'bench' ? player.bench : player.frontRow;
 }
 
-function createMonsterSlot(
+export function createMonsterSlot(
 	card: TacticalCard,
 	slotIndex: number,
 	faceDown: boolean,
@@ -62,6 +62,9 @@ function createMonsterSlot(
 		tempAttackPenalty: 0,
 		tempShield: 0,
 		thornsDamage: 0,
+		attackLockTurn: 0,
+		retreatLockTurn: 0,
+		evadeTurn: 0,
 		enteredFront: false
 	};
 }
@@ -124,6 +127,7 @@ function setupSide(
 		attackedThisTurn: false,
 		retreatedThisTurn: false,
 		retreatedInstanceId: null,
+		supporterLockTurn: 0,
 		turnDamageBoost: 0,
 		fireDamageBoost: 0
 	};
@@ -407,6 +411,9 @@ export function playTacticalFieldOrSupporter(
 
 	if (card.supertype === 'Trainer') {
 		const isItem = card.subtypes?.includes('아이템') || card.subtypes?.includes('Item');
+		if (!isItem && me.supporterLockTurn === match.turnNumber) {
+			return '상대 기술의 효과로 이번 차례에는 서포트를 쓸 수 없습니다.';
+		}
 		if (!isItem && me.supporterUsedThisTurn) {
 			return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
 		}
@@ -584,6 +591,9 @@ export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: numb
 	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
 	if (slot.status === 'asleep') return '잠듦 상태라 후퇴할 수 없습니다.';
 	if (slot.status === 'paralyzed') return '마비 상태라 후퇴할 수 없습니다.';
+	if (slot.retreatLockTurn === match.turnNumber) {
+		return '상대 기술의 효과로 이번 차례에는 후퇴할 수 없습니다.';
+	}
 	const cost = getRetreatCost(slot.card);
 	if (slot.attachedEnergies.length < cost) {
 		return `후퇴하려면 붙은 에너지가 ${cost}개 필요합니다. (현재 ${slot.attachedEnergies.length}개)`;

@@ -225,6 +225,15 @@
 						{#if monster.overheatUntilTurn >= turnNumber}
 							<span class="badge-chip hot">🌡️예열</span>
 						{/if}
+						{#if monster.attackLockTurn >= turnNumber}
+							<span class="badge-chip locked">🚫기술</span>
+						{/if}
+						{#if monster.retreatLockTurn >= turnNumber}
+							<span class="badge-chip locked">⛓️후퇴</span>
+						{/if}
+						{#if monster.evadeTurn >= turnNumber}
+							<span class="badge-chip shield">💨회피</span>
+						{/if}
 					</div>
 				{:else if monster.overheatUntilTurn >= turnNumber}
 					<span class="badge-chip hot">🌡️예열</span>
@@ -545,6 +554,10 @@
 	.badge-chip.shield {
 		background: rgba(14, 165, 233, 0.9);
 		color: #fff;
+	}
+	.badge-chip.locked {
+		background: rgba(76, 29, 149, 0.95);
+		color: #ede9fe;
 	}
 	.badge-chip.thorns {
 		background: rgba(22, 163, 74, 0.92);

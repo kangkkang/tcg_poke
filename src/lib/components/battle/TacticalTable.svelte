@@ -247,7 +247,7 @@
 	class:calm
 	class:picking
 	class:chaining={chainLinks.length > 0}
-	class:arena-impact-shake={attackVfx?.phase === 'impact' ||
+	class:arena-impact-shake={(attackVfx?.phase === 'impact' && !attackVfx.selfOnly) ||
 		(trapStage?.phase === 'effect' && trapStage.activation.card.tactical.trapTier === 'ultra')}
 >
 	<BattleStadiumBackdrop

@@ -1,3 +1,4 @@
+import type { TacticalExtraHit } from '#lib/domain/tactical-attack-effects';
 import type { PlayerId } from '#lib/domain/battle-engine';
 import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
@@ -284,6 +285,10 @@ export interface AttackMotionVfxEvent {
 	isKo: boolean;
 	coinResults?: boolean[];
 	effectBadges?: string[];
-	/** 고른 대상 말고 함께 맞은 출전 존과 피해 */
-	extraHits?: { slotIndex: number; damage: number }[];
+	/** 고른 대상 말고 함께 피해를 받은 포켓몬 */
+	extraHits?: TacticalExtraHit[];
+	/** 내 포켓몬에게만 쓰는 기술이라 상대에게 날아가지 않는다 */
+	selfOnly?: boolean;
+	/** 피해가 있는 기술인데 맞지 않았다 */
+	missed?: boolean;
 }

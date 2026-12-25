@@ -22,6 +22,10 @@ export interface CoinFlipSpec {
 	damagePerHead: number;
 	bonusOnHead: number;
 	replaceBase: boolean;
+	/** 뒷면이 나올 때까지 던진다 */
+	untilTails?: boolean;
+	/** 모두 앞면일 때만 추가 피해가 붙는다 */
+	needsAllHeads?: boolean;
 }
 
 export interface AllyCountScalingSpec {
@@ -49,6 +53,37 @@ export interface AttackBonusSpec {
 	sealEnemyTrap: boolean;
 	koBonusEnergy: boolean;
 	enemyEnergyScaling: number;
+	/** 공격한 포켓몬을 뺀 상대 포켓몬 전원에게 번진다 */
+	splashAll: boolean;
+	/** 내 다른 포켓몬 1마리가 받는 피해 */
+	allySplash: number;
+	/** 반동이 동전 뒷면일 때만 있다 */
+	recoilOnTails: boolean;
+	/** 버리는 에너지의 속성. 없으면 아무 속성이나 */
+	discardSelfElement?: string;
+	/** 아래 효과는 동전이 앞면일 때만 생긴다 */
+	effectNeedsHead: boolean;
+	lockEnemyAttack: boolean;
+	lockEnemyRetreat: boolean;
+	lockEnemySupporter: boolean;
+	evadeNextTurn: boolean;
+	trashEnemyEnergy: number;
+	trashEnemyHand: number;
+	/** 에너지존에서 붙이는 에너지. perHead면 앞면 수만큼 */
+	chargeEnergy: { element: string; to: 'self' | 'ally'; perHead: boolean } | null;
+	/** 덱에서 대기 자리로 부르는 포켓몬 이름 */
+	callToBench: string | null;
+	switchSelf: boolean;
+	switchEnemy: boolean;
+	returnEnemyToDeck: boolean;
+	drainDamage: boolean;
+	/** 비용을 치르고 남은 에너지가 있을 때의 추가 피해 */
+	surplusEnergyBonus: { element: string; count: number; damage: number } | null;
+	poisonedTargetBonus: number;
+	/** 이름이 같은 내 다른 포켓몬 1마리마다의 추가 피해 */
+	namedAllyBonus: { name: string; damage: number } | null;
+	copyAttack: boolean;
+	revealEnemyHand: boolean;
 	/** 피해 칸이 비어 있고 설명글에만 적힌 피해 */
 	textDamage: number;
 	/** 상대 포켓몬을 무작위로 골라 피해를 주는 횟수 */
@@ -313,6 +348,27 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		sealEnemyTrap: false,
 		koBonusEnergy: false,
 		enemyEnergyScaling: 0,
+		splashAll: false,
+		allySplash: 0,
+		recoilOnTails: false,
+		effectNeedsHead: false,
+		lockEnemyAttack: false,
+		lockEnemyRetreat: false,
+		lockEnemySupporter: false,
+		evadeNextTurn: false,
+		trashEnemyEnergy: 0,
+		trashEnemyHand: 0,
+		chargeEnergy: null,
+		callToBench: null,
+		switchSelf: false,
+		switchEnemy: false,
+		returnEnemyToDeck: false,
+		drainDamage: false,
+		surplusEnergyBonus: null,
+		poisonedTargetBonus: 0,
+		namedAllyBonus: null,
+		copyAttack: false,
+		revealEnemyHand: false,
 		textDamage: 0,
 		randomHits: 0,
 		allyCountScaling: null,
@@ -332,7 +388,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	const healMatch = baseText.match(/HP를?\s*(\d+)\s*회복/);
 	if (healMatch) spec.selfHeal = Number.parseInt(healMatch[1], 10) || 0;
 
-	const shieldMatch = baseText.match(/받는\s*(?:기술의\s*)?(?:피해|데미지)를?\s*-?(\d+)\s*(?:줄[인이]|경감|감소|적게)/);
+	const shieldMatch = baseText.match(/받는\s*(?:기술의\s*)?(?:피해|데미지)를?\s*-?(\d+)\s*(?:줄[인이]|경감|감소|적게|한다)/);
 	if (shieldMatch) spec.selfShield = Number.parseInt(shieldMatch[1], 10) || 0;
 
 	const weakenMatch =
@@ -340,7 +396,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 			/상대(?:의)?\s*(?:배틀\s*)?포켓몬(?:이|의)?\s*(?:사용하는\s*기술의\s*|다음\s*(?:턴|차례)?\s*)(?:받는\s*기술의\s*)?(?:공격력|기술\s*피해|피해|데미지)를?\s*-?(\d+)\s*(?:감소|줄인)/
 		) ??
 		baseText.match(
-			/이\s*기술을\s*받은\s*포켓몬이\s*사용하는\s*기술의\s*(?:피해|데미지)는\s*-(\d+)/
+			/이\s*기술을\s*받은\s*포켓몬이\s*사용하는\s*기술의\s*(?:피해|데미지)[는를]\s*-(\d+)/
 		);
 	if (weakenMatch) spec.enemyWeaken = Number.parseInt(weakenMatch[1], 10) || 0;
 
@@ -368,11 +424,14 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		spec.discardSelfEnergy = 99;
 	} else {
 		const discardMatch = baseText.match(/에너지를?\s*(\d+)개\s*트래[쉬시]/);
-		if (discardMatch) spec.discardSelfEnergy = Number.parseInt(discardMatch[1], 10) || 0;
+		if (discardMatch && !/상대의?\s*(?:배틀\s*)?포켓몬에서/.test(baseText)) {
+			spec.discardSelfEnergy = Number.parseInt(discardMatch[1], 10) || 0;
+			spec.discardSelfElement = mapKoTypeLabel(baseText.match(/\[([^\]]+)\]\s*에너지를?\s*\d+개\s*트래/)?.[1]);
+		}
 	}
 
 	// 4. 드로우 / 서치 / 스플래시 / 반동(Recoil) / 반격가시 / 교란
-	const drawMatch = baseText.match(/덱에서\s*(?:카드를\s*)?(\d+)장\s*뽑/);
+	const drawMatch = baseText.match(/덱(?:에서|을)\s*(?:카드를\s*)?(\d+)장\s*뽑/);
 	if (drawMatch) spec.drawCards = Number.parseInt(drawMatch[1], 10) || 0;
 
 	const searchMatch = baseText.match(/기본\s*포켓몬을?\s*(?:랜덤으로\s*)?(\d+)장\s*(?:찾아|패로)/);
@@ -380,11 +439,15 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 
 	const splashMatch = baseText.match(/(?:벤치|전열|다른\s*포켓몬).*?(\d+)\s*(?:스플래시\s*|파도\s*)?(?:피해|데미지)/);
 	if (splashMatch && !/수\s*[×xX*]/.test(baseText)) {
-		spec.benchSplash = Number.parseInt(splashMatch[1], 10) || 0;
+		const damage = Number.parseInt(splashMatch[1], 10) || 0;
+		if (/자신의\s*벤치/.test(baseText)) spec.allySplash = damage;
+		else spec.benchSplash = damage;
+		spec.splashAll = /포켓몬\s*전원/.test(baseText);
 	}
 
 	const recoilMatch = baseText.match(/이\s*포켓몬에게도\s*(\d+)\s*(?:데미지|피해)/);
 	if (recoilMatch) spec.selfRecoil = Number.parseInt(recoilMatch[1], 10) || 0;
+	spec.recoilOnTails = /뒷면이\s*나오면\s*이\s*포켓몬에게도/.test(baseText);
 
 	const thornsMatch = baseText.match(/반격의\s*가시\s*(\d+)/);
 	if (thornsMatch) spec.thornsCounter = Number.parseInt(thornsMatch[1], 10) || 0;
@@ -416,7 +479,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 
 	// 6. 한국어 공식 원문: 상대에게 붙어 있는 에너지 수/개수 × N 데미지 (예: 사이코키네시스 / 풀묶기)
 	const enemyEnergyMatch = baseText.match(
-		/상대(?:의)?\s*(?:배틀\s*)?포켓몬에게\s*붙어\s*있는\s*(?:(?:\[[^\]]+\]|「[^」]+」)\s*)?에너지의?\s*(?:개)?수\s*[×xX*]\s*(\d+)/
+		/상대(?:의)?\s*(?:배틀\s*)?포켓몬(?:에게\s*붙어\s*있는|의)\s*(?:(?:\[[^\]]+\]|「[^」]+」)\s*)?에너지의?\s*(?:개)?수\s*[×xX*]\s*(\d+)/
 	);
 	if (enemyEnergyMatch) {
 		spec.enemyEnergyScaling = Number.parseInt(enemyEnergyMatch[1], 10) || 20;
@@ -436,11 +499,38 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		}
 	}
 
+	readExtraEffects(baseText, spec);
+
 	// 7. 코인 토스 시스템 (멀티 코인 배율 / 단일 코인 추뎀 / 뒷면 실패)
 	const multiCoinMatch = baseText.match(
 		/동전을?\s*(\d+)번\s*던져서?\s*앞면(?:이\s*나온|의)?\s*수\s*[×xX*]\s*(\d+)/
 	);
-	if (multiCoinMatch) {
+	const allHeadsMatch = baseText.match(
+		/동전을?\s*(\d+)번\s*던져서\s*모두\s*앞면이\s*나오면\s*(\d+)\s*(?:데미지|피해)를?\s*추가/
+	);
+	const untilTailsMatch = baseText.match(
+		/뒷면이\s*나올\s*때까지\s*동전을\s*던져서\s*앞면이\s*나온\s*수\s*[×xX*]\s*(\d+)/
+	);
+	if (allHeadsMatch) {
+		spec.coinFlips = {
+			count: Number.parseInt(allHeadsMatch[1], 10),
+			damagePerHead: 0,
+			bonusOnHead: Number.parseInt(allHeadsMatch[2], 10),
+			replaceBase: false,
+			needsAllHeads: true
+		};
+	} else if (untilTailsMatch) {
+		spec.coinFlips = {
+			count: 1,
+			damagePerHead: Number.parseInt(untilTailsMatch[1], 10),
+			bonusOnHead: 0,
+			replaceBase: true,
+			untilTails: true
+		};
+	} else if (spec.chargeEnergy?.perHead) {
+		const count = Number.parseInt(baseText.match(/동전을\s*(\d+)번/)?.[1] ?? '1', 10);
+		spec.coinFlips = { count, damagePerHead: 0, bonusOnHead: 0, replaceBase: false };
+	} else if (multiCoinMatch) {
 		const count = Number.parseInt(multiCoinMatch[1], 10) || 2;
 		const perHead = Number.parseInt(multiCoinMatch[2], 10) || 20;
 		const isAdd = /추가/.test(baseText) && !isMultRaw;
@@ -462,6 +552,8 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 			};
 		} else if (failTails) {
 			spec.failOnTails = true;
+			spec.coinFlips = { count: 1, damagePerHead: 0, bonusOnHead: 0, replaceBase: false };
+		} else if (spec.effectNeedsHead) {
 			spec.coinFlips = { count: 1, damagePerHead: 0, bonusOnHead: 0, replaceBase: false };
 		}
 	}
@@ -488,6 +580,53 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	else if (/\[태고림\s*공명\]/.test(text)) spec.resonanceTheme = 'emerald-grove';
 
 	return spec;
+}
+
+/** 피해가 아닌 효과와 조건부 추가 피해를 읽는다 */
+function readExtraEffects(text: string, spec: AttackBonusSpec) {
+	const has = (pattern: RegExp) => pattern.test(text);
+	const num = (value?: string) => Number.parseInt(value ?? '', 10) || 0;
+
+	spec.lockEnemyAttack = has(/받은\s*포켓몬은\s*기술을\s*사용할\s*수\s*없다/);
+	spec.lockEnemyRetreat = has(/받은\s*포켓몬은\s*후퇴할\s*수\s*없다/);
+	spec.lockEnemySupporter = has(/상대는\s*패에서\s*서포트를\s*꺼내서\s*사용할\s*수\s*없다/);
+	spec.evadeNextTurn = has(/이\s*포켓몬은\s*기술의\s*데미지나\s*효과를\s*받지\s*않는다/);
+	spec.trashEnemyEnergy = num(text.match(/상대의?\s*배틀\s*포켓몬에서\s*에너지를\s*랜덤으로\s*(\d+)개/)?.[1]);
+	spec.trashEnemyHand = num(text.match(/상대의\s*패에서\s*랜덤으로\s*(\d+)장\s*트래/)?.[1]);
+	spec.callToBench = text.match(/덱에서\s*「([^」]+)」[를을]\s*랜덤으로\s*1장\s*벤치로/)?.[1] ?? null;
+	spec.switchSelf = has(/이\s*포켓몬을\s*벤치\s*포켓몬과\s*교체/);
+	spec.switchEnemy = has(/상대의\s*배틀\s*포켓몬을\s*벤치\s*포켓몬과\s*교체/);
+	spec.returnEnemyToDeck = has(/상대의\s*배틀\s*포켓몬을\s*덱으로\s*되돌린다/);
+	spec.drainDamage = has(/준\s*데미지만큼\s*이\s*포켓몬의\s*HP를\s*회복/);
+	spec.poisonedTargetBonus = num(text.match(/포켓몬이\s*독이라면\s*(\d+)/)?.[1]);
+	spec.copyAttack = has(/가지고\s*있는\s*기술을\s*1개\s*선택해서\s*이\s*기술로써\s*사용/);
+	spec.revealEnemyHand = has(/상대의\s*패의\s*앞면을\s*모두\s*본다/);
+
+	const charge = text.match(/에너지존에서\s*\[([^\]]+)\]\s*에너지를\s*1개\s*내보내\s*(이\s*포켓몬|벤치)/);
+	const dance = text.match(/앞면이\s*나온\s*수만큼의\s*\[([^\]]+)\]\s*에너지를.*?벤치/);
+	const element = mapKoTypeLabel((charge ?? dance)?.[1]);
+	if (element) {
+		spec.chargeEnergy = { element, to: charge?.[2].startsWith('이') ? 'self' : 'ally', perHead: !charge };
+	}
+
+	const surplus = text.match(/\[([^\]]+)\]\s*에너지\s*(\d+)개가\s*추가로\s*붙어\s*있다면\s*(\d+)/);
+	if (surplus) {
+		spec.surplusEnergyBonus = {
+			element: mapKoTypeLabel(surplus[1]) ?? 'Colorless',
+			count: num(surplus[2]),
+			damage: num(surplus[3])
+		};
+	}
+	const named = text.match(/자신의\s*벤치의\s*「([^」]+)」의\s*수\s*[×xX*]\s*(\d+)/);
+	if (named) spec.namedAllyBonus = { name: named[1], damage: num(named[2]) };
+
+	spec.effectNeedsHead =
+		has(/동전을\s*1번\s*던져서\s*앞면이\s*나오면/) &&
+		(spec.lockEnemyAttack ||
+			spec.evadeNextTurn ||
+			spec.trashEnemyEnergy > 0 ||
+			spec.trashEnemyHand > 0 ||
+			spec.returnEnemyToDeck);
 }
 
 const TYPE_QUICK_FLAVOR: Record<string, { prefix: string; finisher: string; status: string }> = {

@@ -4875,12 +4875,14 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 							class="damage-pop"
 							class:crit={attackVfx.hitWeakness}
 							class:ko={attackVfx.isKo}
-							class:miss={attackVfx.damage === 0}
+							class:miss={attackVfx.missed}
 						>
 							{#if attackVfx.hitWeakness}
 								<span class="crit-tag">⚡ 약점 +20!</span>
 							{/if}
-							<strong>{attackVfx.damage > 0 ? `-${attackVfx.damage}` : '빗나감'}</strong>
+							{#if attackVfx.damage > 0 || attackVfx.missed}
+								<strong>{attackVfx.missed ? '빗나감' : `-${attackVfx.damage}`}</strong>
+							{/if}
 							{#if attackVfx.effectBadges && attackVfx.effectBadges.length > 0}
 								<div class="effect-badges-row">
 									{#each attackVfx.effectBadges as eb, bIdx (bIdx)}
@@ -5616,6 +5618,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 #### C-3. 원소 VFX 팔레트 · 스타디움 테마 데이터 원문 (`src/lib/components/battle/battle-vfx.ts`)
 ```ts
+import type { TacticalExtraHit } from '#lib/domain/tactical-attack-effects';
 import type { PlayerId } from '#lib/domain/battle-engine';
 import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
@@ -5902,8 +5905,12 @@ export interface AttackMotionVfxEvent {
 	isKo: boolean;
 	coinResults?: boolean[];
 	effectBadges?: string[];
-	/** 고른 대상 말고 함께 맞은 출전 존과 피해 */
-	extraHits?: { slotIndex: number; damage: number }[];
+	/** 고른 대상 말고 함께 피해를 받은 포켓몬 */
+	extraHits?: TacticalExtraHit[];
+	/** 내 포켓몬에게만 쓰는 기술이라 상대에게 날아가지 않는다 */
+	selfOnly?: boolean;
+	/** 피해가 있는 기술인데 맞지 않았다 */
+	missed?: boolean;
 }
 ```
 
@@ -7383,6 +7390,10 @@ export interface CoinFlipSpec {
 	damagePerHead: number;
 	bonusOnHead: number;
 	replaceBase: boolean;
+	/** 뒷면이 나올 때까지 던진다 */
+	untilTails?: boolean;
+	/** 모두 앞면일 때만 추가 피해가 붙는다 */
+	needsAllHeads?: boolean;
 }
 
 export interface AllyCountScalingSpec {
@@ -7410,6 +7421,37 @@ export interface AttackBonusSpec {
 	sealEnemyTrap: boolean;
 	koBonusEnergy: boolean;
 	enemyEnergyScaling: number;
+	/** 공격한 포켓몬을 뺀 상대 포켓몬 전원에게 번진다 */
+	splashAll: boolean;
+	/** 내 다른 포켓몬 1마리가 받는 피해 */
+	allySplash: number;
+	/** 반동이 동전 뒷면일 때만 있다 */
+	recoilOnTails: boolean;
+	/** 버리는 에너지의 속성. 없으면 아무 속성이나 */
+	discardSelfElement?: string;
+	/** 아래 효과는 동전이 앞면일 때만 생긴다 */
+	effectNeedsHead: boolean;
+	lockEnemyAttack: boolean;
+	lockEnemyRetreat: boolean;
+	lockEnemySupporter: boolean;
+	evadeNextTurn: boolean;
+	trashEnemyEnergy: number;
+	trashEnemyHand: number;
+	/** 에너지존에서 붙이는 에너지. perHead면 앞면 수만큼 */
+	chargeEnergy: { element: string; to: 'self' | 'ally'; perHead: boolean } | null;
+	/** 덱에서 대기 자리로 부르는 포켓몬 이름 */
+	callToBench: string | null;
+	switchSelf: boolean;
+	switchEnemy: boolean;
+	returnEnemyToDeck: boolean;
+	drainDamage: boolean;
+	/** 비용을 치르고 남은 에너지가 있을 때의 추가 피해 */
+	surplusEnergyBonus: { element: string; count: number; damage: number } | null;
+	poisonedTargetBonus: number;
+	/** 이름이 같은 내 다른 포켓몬 1마리마다의 추가 피해 */
+	namedAllyBonus: { name: string; damage: number } | null;
+	copyAttack: boolean;
+	revealEnemyHand: boolean;
 	/** 피해 칸이 비어 있고 설명글에만 적힌 피해 */
 	textDamage: number;
 	/** 상대 포켓몬을 무작위로 골라 피해를 주는 횟수 */
@@ -7674,6 +7716,27 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		sealEnemyTrap: false,
 		koBonusEnergy: false,
 		enemyEnergyScaling: 0,
+		splashAll: false,
+		allySplash: 0,
+		recoilOnTails: false,
+		effectNeedsHead: false,
+		lockEnemyAttack: false,
+		lockEnemyRetreat: false,
+		lockEnemySupporter: false,
+		evadeNextTurn: false,
+		trashEnemyEnergy: 0,
+		trashEnemyHand: 0,
+		chargeEnergy: null,
+		callToBench: null,
+		switchSelf: false,
+		switchEnemy: false,
+		returnEnemyToDeck: false,
+		drainDamage: false,
+		surplusEnergyBonus: null,
+		poisonedTargetBonus: 0,
+		namedAllyBonus: null,
+		copyAttack: false,
+		revealEnemyHand: false,
 		textDamage: 0,
 		randomHits: 0,
 		allyCountScaling: null,
@@ -7693,7 +7756,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	const healMatch = baseText.match(/HP를?\s*(\d+)\s*회복/);
 	if (healMatch) spec.selfHeal = Number.parseInt(healMatch[1], 10) || 0;
 
-	const shieldMatch = baseText.match(/받는\s*(?:기술의\s*)?(?:피해|데미지)를?\s*-?(\d+)\s*(?:줄[인이]|경감|감소|적게)/);
+	const shieldMatch = baseText.match(/받는\s*(?:기술의\s*)?(?:피해|데미지)를?\s*-?(\d+)\s*(?:줄[인이]|경감|감소|적게|한다)/);
 	if (shieldMatch) spec.selfShield = Number.parseInt(shieldMatch[1], 10) || 0;
 
 	const weakenMatch =
@@ -7701,7 +7764,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 			/상대(?:의)?\s*(?:배틀\s*)?포켓몬(?:이|의)?\s*(?:사용하는\s*기술의\s*|다음\s*(?:턴|차례)?\s*)(?:받는\s*기술의\s*)?(?:공격력|기술\s*피해|피해|데미지)를?\s*-?(\d+)\s*(?:감소|줄인)/
 		) ??
 		baseText.match(
-			/이\s*기술을\s*받은\s*포켓몬이\s*사용하는\s*기술의\s*(?:피해|데미지)는\s*-(\d+)/
+			/이\s*기술을\s*받은\s*포켓몬이\s*사용하는\s*기술의\s*(?:피해|데미지)[는를]\s*-(\d+)/
 		);
 	if (weakenMatch) spec.enemyWeaken = Number.parseInt(weakenMatch[1], 10) || 0;
 
@@ -7729,11 +7792,14 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		spec.discardSelfEnergy = 99;
 	} else {
 		const discardMatch = baseText.match(/에너지를?\s*(\d+)개\s*트래[쉬시]/);
-		if (discardMatch) spec.discardSelfEnergy = Number.parseInt(discardMatch[1], 10) || 0;
+		if (discardMatch && !/상대의?\s*(?:배틀\s*)?포켓몬에서/.test(baseText)) {
+			spec.discardSelfEnergy = Number.parseInt(discardMatch[1], 10) || 0;
+			spec.discardSelfElement = mapKoTypeLabel(baseText.match(/\[([^\]]+)\]\s*에너지를?\s*\d+개\s*트래/)?.[1]);
+		}
 	}
 
 	// 4. 드로우 / 서치 / 스플래시 / 반동(Recoil) / 반격가시 / 교란
-	const drawMatch = baseText.match(/덱에서\s*(?:카드를\s*)?(\d+)장\s*뽑/);
+	const drawMatch = baseText.match(/덱(?:에서|을)\s*(?:카드를\s*)?(\d+)장\s*뽑/);
 	if (drawMatch) spec.drawCards = Number.parseInt(drawMatch[1], 10) || 0;
 
 	const searchMatch = baseText.match(/기본\s*포켓몬을?\s*(?:랜덤으로\s*)?(\d+)장\s*(?:찾아|패로)/);
@@ -7741,11 +7807,15 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 
 	const splashMatch = baseText.match(/(?:벤치|전열|다른\s*포켓몬).*?(\d+)\s*(?:스플래시\s*|파도\s*)?(?:피해|데미지)/);
 	if (splashMatch && !/수\s*[×xX*]/.test(baseText)) {
-		spec.benchSplash = Number.parseInt(splashMatch[1], 10) || 0;
+		const damage = Number.parseInt(splashMatch[1], 10) || 0;
+		if (/자신의\s*벤치/.test(baseText)) spec.allySplash = damage;
+		else spec.benchSplash = damage;
+		spec.splashAll = /포켓몬\s*전원/.test(baseText);
 	}
 
 	const recoilMatch = baseText.match(/이\s*포켓몬에게도\s*(\d+)\s*(?:데미지|피해)/);
 	if (recoilMatch) spec.selfRecoil = Number.parseInt(recoilMatch[1], 10) || 0;
+	spec.recoilOnTails = /뒷면이\s*나오면\s*이\s*포켓몬에게도/.test(baseText);
 
 	const thornsMatch = baseText.match(/반격의\s*가시\s*(\d+)/);
 	if (thornsMatch) spec.thornsCounter = Number.parseInt(thornsMatch[1], 10) || 0;
@@ -7777,7 +7847,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 
 	// 6. 한국어 공식 원문: 상대에게 붙어 있는 에너지 수/개수 × N 데미지 (예: 사이코키네시스 / 풀묶기)
 	const enemyEnergyMatch = baseText.match(
-		/상대(?:의)?\s*(?:배틀\s*)?포켓몬에게\s*붙어\s*있는\s*(?:(?:\[[^\]]+\]|「[^」]+」)\s*)?에너지의?\s*(?:개)?수\s*[×xX*]\s*(\d+)/
+		/상대(?:의)?\s*(?:배틀\s*)?포켓몬(?:에게\s*붙어\s*있는|의)\s*(?:(?:\[[^\]]+\]|「[^」]+」)\s*)?에너지의?\s*(?:개)?수\s*[×xX*]\s*(\d+)/
 	);
 	if (enemyEnergyMatch) {
 		spec.enemyEnergyScaling = Number.parseInt(enemyEnergyMatch[1], 10) || 20;
@@ -7797,11 +7867,38 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		}
 	}
 
+	readExtraEffects(baseText, spec);
+
 	// 7. 코인 토스 시스템 (멀티 코인 배율 / 단일 코인 추뎀 / 뒷면 실패)
 	const multiCoinMatch = baseText.match(
 		/동전을?\s*(\d+)번\s*던져서?\s*앞면(?:이\s*나온|의)?\s*수\s*[×xX*]\s*(\d+)/
 	);
-	if (multiCoinMatch) {
+	const allHeadsMatch = baseText.match(
+		/동전을?\s*(\d+)번\s*던져서\s*모두\s*앞면이\s*나오면\s*(\d+)\s*(?:데미지|피해)를?\s*추가/
+	);
+	const untilTailsMatch = baseText.match(
+		/뒷면이\s*나올\s*때까지\s*동전을\s*던져서\s*앞면이\s*나온\s*수\s*[×xX*]\s*(\d+)/
+	);
+	if (allHeadsMatch) {
+		spec.coinFlips = {
+			count: Number.parseInt(allHeadsMatch[1], 10),
+			damagePerHead: 0,
+			bonusOnHead: Number.parseInt(allHeadsMatch[2], 10),
+			replaceBase: false,
+			needsAllHeads: true
+		};
+	} else if (untilTailsMatch) {
+		spec.coinFlips = {
+			count: 1,
+			damagePerHead: Number.parseInt(untilTailsMatch[1], 10),
+			bonusOnHead: 0,
+			replaceBase: true,
+			untilTails: true
+		};
+	} else if (spec.chargeEnergy?.perHead) {
+		const count = Number.parseInt(baseText.match(/동전을\s*(\d+)번/)?.[1] ?? '1', 10);
+		spec.coinFlips = { count, damagePerHead: 0, bonusOnHead: 0, replaceBase: false };
+	} else if (multiCoinMatch) {
 		const count = Number.parseInt(multiCoinMatch[1], 10) || 2;
 		const perHead = Number.parseInt(multiCoinMatch[2], 10) || 20;
 		const isAdd = /추가/.test(baseText) && !isMultRaw;
@@ -7823,6 +7920,8 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 			};
 		} else if (failTails) {
 			spec.failOnTails = true;
+			spec.coinFlips = { count: 1, damagePerHead: 0, bonusOnHead: 0, replaceBase: false };
+		} else if (spec.effectNeedsHead) {
 			spec.coinFlips = { count: 1, damagePerHead: 0, bonusOnHead: 0, replaceBase: false };
 		}
 	}
@@ -7849,6 +7948,53 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	else if (/\[태고림\s*공명\]/.test(text)) spec.resonanceTheme = 'emerald-grove';
 
 	return spec;
+}
+
+/** 피해가 아닌 효과와 조건부 추가 피해를 읽는다 */
+function readExtraEffects(text: string, spec: AttackBonusSpec) {
+	const has = (pattern: RegExp) => pattern.test(text);
+	const num = (value?: string) => Number.parseInt(value ?? '', 10) || 0;
+
+	spec.lockEnemyAttack = has(/받은\s*포켓몬은\s*기술을\s*사용할\s*수\s*없다/);
+	spec.lockEnemyRetreat = has(/받은\s*포켓몬은\s*후퇴할\s*수\s*없다/);
+	spec.lockEnemySupporter = has(/상대는\s*패에서\s*서포트를\s*꺼내서\s*사용할\s*수\s*없다/);
+	spec.evadeNextTurn = has(/이\s*포켓몬은\s*기술의\s*데미지나\s*효과를\s*받지\s*않는다/);
+	spec.trashEnemyEnergy = num(text.match(/상대의?\s*배틀\s*포켓몬에서\s*에너지를\s*랜덤으로\s*(\d+)개/)?.[1]);
+	spec.trashEnemyHand = num(text.match(/상대의\s*패에서\s*랜덤으로\s*(\d+)장\s*트래/)?.[1]);
+	spec.callToBench = text.match(/덱에서\s*「([^」]+)」[를을]\s*랜덤으로\s*1장\s*벤치로/)?.[1] ?? null;
+	spec.switchSelf = has(/이\s*포켓몬을\s*벤치\s*포켓몬과\s*교체/);
+	spec.switchEnemy = has(/상대의\s*배틀\s*포켓몬을\s*벤치\s*포켓몬과\s*교체/);
+	spec.returnEnemyToDeck = has(/상대의\s*배틀\s*포켓몬을\s*덱으로\s*되돌린다/);
+	spec.drainDamage = has(/준\s*데미지만큼\s*이\s*포켓몬의\s*HP를\s*회복/);
+	spec.poisonedTargetBonus = num(text.match(/포켓몬이\s*독이라면\s*(\d+)/)?.[1]);
+	spec.copyAttack = has(/가지고\s*있는\s*기술을\s*1개\s*선택해서\s*이\s*기술로써\s*사용/);
+	spec.revealEnemyHand = has(/상대의\s*패의\s*앞면을\s*모두\s*본다/);
+
+	const charge = text.match(/에너지존에서\s*\[([^\]]+)\]\s*에너지를\s*1개\s*내보내\s*(이\s*포켓몬|벤치)/);
+	const dance = text.match(/앞면이\s*나온\s*수만큼의\s*\[([^\]]+)\]\s*에너지를.*?벤치/);
+	const element = mapKoTypeLabel((charge ?? dance)?.[1]);
+	if (element) {
+		spec.chargeEnergy = { element, to: charge?.[2].startsWith('이') ? 'self' : 'ally', perHead: !charge };
+	}
+
+	const surplus = text.match(/\[([^\]]+)\]\s*에너지\s*(\d+)개가\s*추가로\s*붙어\s*있다면\s*(\d+)/);
+	if (surplus) {
+		spec.surplusEnergyBonus = {
+			element: mapKoTypeLabel(surplus[1]) ?? 'Colorless',
+			count: num(surplus[2]),
+			damage: num(surplus[3])
+		};
+	}
+	const named = text.match(/자신의\s*벤치의\s*「([^」]+)」의\s*수\s*[×xX*]\s*(\d+)/);
+	if (named) spec.namedAllyBonus = { name: named[1], damage: num(named[2]) };
+
+	spec.effectNeedsHead =
+		has(/동전을\s*1번\s*던져서\s*앞면이\s*나오면/) &&
+		(spec.lockEnemyAttack ||
+			spec.evadeNextTurn ||
+			spec.trashEnemyEnergy > 0 ||
+			spec.trashEnemyHand > 0 ||
+			spec.returnEnemyToDeck);
 }
 
 const TYPE_QUICK_FLAVOR: Record<string, { prefix: string; finisher: string; status: string }> = {
@@ -9803,6 +9949,9 @@ export interface TacticalMonsterSlot {
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
 	thornsDamage: number; // 피격 시 공격자에게 되돌려줄 가시 반격 피해
+	attackLockTurn: number; // 이 턴에는 기술을 쓸 수 없다
+	retreatLockTurn: number; // 이 턴에는 후퇴할 수 없다
+	evadeTurn: number; // 이 턴에는 기술의 피해와 효과를 받지 않는다
 	enteredFront: boolean; // 출전 존에 나온 적이 있는지. 등장 효과는 처음 한 번만
 }
 
@@ -9856,6 +10005,7 @@ export interface TacticalPlayerState {
 	attackedThisTurn: boolean;
 	retreatedThisTurn: boolean;
 	retreatedInstanceId: string | null; // 이번 차례에 후퇴해 다시 출전할 수 없는 포켓몬
+	supporterLockTurn: number; // 이 턴에는 서포트를 쓸 수 없다
 	turnDamageBoost: number;
 	fireDamageBoost: number;
 	lastEmote?: string;
@@ -9988,7 +10138,7 @@ function getZone(player: TacticalPlayerState, zone: MonsterZone) {
 	return zone === 'bench' ? player.bench : player.frontRow;
 }
 
-function createMonsterSlot(
+export function createMonsterSlot(
 	card: TacticalCard,
 	slotIndex: number,
 	faceDown: boolean,
@@ -10008,6 +10158,9 @@ function createMonsterSlot(
 		tempAttackPenalty: 0,
 		tempShield: 0,
 		thornsDamage: 0,
+		attackLockTurn: 0,
+		retreatLockTurn: 0,
+		evadeTurn: 0,
 		enteredFront: false
 	};
 }
@@ -10070,6 +10223,7 @@ function setupSide(
 		attackedThisTurn: false,
 		retreatedThisTurn: false,
 		retreatedInstanceId: null,
+		supporterLockTurn: 0,
 		turnDamageBoost: 0,
 		fireDamageBoost: 0
 	};
@@ -10353,6 +10507,9 @@ export function playTacticalFieldOrSupporter(
 
 	if (card.supertype === 'Trainer') {
 		const isItem = card.subtypes?.includes('아이템') || card.subtypes?.includes('Item');
+		if (!isItem && me.supporterLockTurn === match.turnNumber) {
+			return '상대 기술의 효과로 이번 차례에는 서포트를 쓸 수 없습니다.';
+		}
 		if (!isItem && me.supporterUsedThisTurn) {
 			return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
 		}
@@ -10530,6 +10687,9 @@ export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: numb
 	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
 	if (slot.status === 'asleep') return '잠듦 상태라 후퇴할 수 없습니다.';
 	if (slot.status === 'paralyzed') return '마비 상태라 후퇴할 수 없습니다.';
+	if (slot.retreatLockTurn === match.turnNumber) {
+		return '상대 기술의 효과로 이번 차례에는 후퇴할 수 없습니다.';
+	}
 	const cost = getRetreatCost(slot.card);
 	if (slot.attachedEnergies.length < cost) {
 		return `후퇴하려면 붙은 에너지가 ${cost}개 필요합니다. (현재 ${slot.attachedEnergies.length}개)`;
@@ -10589,6 +10749,7 @@ import {
 	parseAttackBonusSpec,
 	resolveResonanceEffect,
 	rollCoinFlips,
+	type AttackBonusSpec,
 	type ResonanceTriggerResult
 } from './attack-effects';
 import { canPayAttackCost, isBasicPokemon, type PlayerId } from './battle-engine';
@@ -10602,6 +10763,14 @@ import {
 	setTacticalTrap,
 	summonTacticalMonster
 } from './tactical-battle-engine';
+import {
+	applyAttackEffects,
+	applyAttackMoves,
+	countNamedAllies,
+	countSurplusEnergy,
+	getAttackLockReason,
+	type TacticalExtraHit
+} from './tactical-attack-effects';
 import type { FieldEffectId, TacticalCard } from './tactical-catalog';
 import {
 	CONDITION_KO_META,
@@ -10720,6 +10889,39 @@ export function isAttackLockedByOverheat(
 	return getBaseDamage(mon.card.attacks?.[attackIndex]) >= 40;
 }
 
+/** 남는 에너지, 독, 이름이 같은 동료처럼 동전 없이 정해지는 추가 피해 */
+function getConditionalDamage(
+	attackerSide: TacticalPlayerState,
+	attacker: TacticalMonsterSlot,
+	defender: TacticalMonsterSlot | null,
+	bonus: Readonly<AttackBonusSpec>,
+	cost: string[]
+): number {
+	let extra = 0;
+	const surplus = bonus.surplusEnergyBonus;
+	if (surplus && countSurplusEnergy(attacker.attachedEnergies, cost, surplus.element) >= surplus.count) {
+		extra += surplus.damage;
+	}
+	if (defender && !defender.faceDown && defender.status === 'poisoned') extra += bonus.poisonedTargetBonus;
+	if (bonus.namedAllyBonus) {
+		extra +=
+			countNamedAllies(attackerSide, attacker, bonus.namedAllyBonus.name) * bonus.namedAllyBonus.damage;
+	}
+	return extra;
+}
+
+/** 고른 상대의 기술 중 에너지가 되는 가장 센 기술. 복사하는 기술은 다시 복사하지 않는다 */
+function pickCopiedAttack(attacker: TacticalMonsterSlot, target: TacticalMonsterSlot | null) {
+	if (!target || target.faceDown) return undefined;
+	return (target.card.attacks ?? [])
+		.filter(
+			(a) =>
+				canPayAttackCost(attacker.attachedEnergies, a.cost) &&
+				!parseAttackBonusSpec(a.text, a.damage).copyAttack
+		)
+		.sort((a, b) => getBaseDamage(b) - getBaseDamage(a))[0];
+}
+
 export function previewTacticalDamage(
 	match: TacticalMatchState,
 	attackerSide: TacticalPlayerState,
@@ -10727,10 +10929,16 @@ export function previewTacticalDamage(
 	defender: TacticalMonsterSlot | null,
 	rawDamage?: string,
 	attackText?: string,
-	attackCostLen = 1
+	attackCost: string[] = ['Colorless']
 ): { total: number; hitWeakness: boolean } {
 	const rawBase = getBaseDamage({ damage: rawDamage, text: attackText });
 	const bonus = parseAttackBonusSpec(attackText, rawDamage);
+	if (bonus.copyAttack) {
+		const copied = pickCopiedAttack(attacker, defender);
+		if (!copied) return { total: 0, hitWeakness: false };
+		return previewTacticalDamage(match, attackerSide, attacker, defender, copied.damage, copied.text, copied.cost);
+	}
+	const attackCostLen = attackCost.length;
 	const atkElem = attacker.card.types?.[0] ?? 'Colorless';
 
 	let coreDmg = rawBase;
@@ -10751,6 +10959,8 @@ export function previewTacticalDamage(
 			coreDmg = expectedHeads * bonus.coinFlips.damagePerHead;
 		}
 	}
+
+	coreDmg += getConditionalDamage(attackerSide, attacker, defender, bonus, attackCost);
 
 	// 피해를 주지 않는 기술에는 약점이나 추가 피해가 붙지 않는다
 	if (coreDmg <= 0 && rawBase <= 0) return { total: 0, hitWeakness: false };
@@ -10803,6 +11013,7 @@ export function previewTacticalDamage(
 		hitWeakness = true;
 	}
 	const ignoreShield = bonus.ignoreShield || resonance.ignoreShield;
+	if (defender?.evadeTurn === match.turnNumber) return { total: 0, hitWeakness: false };
 	if (defender && !defender.faceDown) {
 		total -= computeTacticalAuraSelfShield(defender);
 		if (!ignoreShield && defender.tempShield > 0) {
@@ -10830,6 +11041,8 @@ export interface PreparedTacticalAttack {
 	previewDamage?: number;
 	hitWeakness?: boolean;
 	willKo?: boolean;
+	/** 상대에게 아무것도 하지 않고 내 쪽에만 효과가 있다 */
+	selfOnly?: boolean;
 }
 
 export function prepareTacticalAttack(
@@ -10855,12 +11068,8 @@ export function prepareTacticalAttack(
 	if (attacker.faceDown) {
 		return { error: '뒷면 매복 상태에서는 공격할 수 없습니다. 먼저 앞면 반전을 수행하세요!' };
 	}
-	if (attacker.status === 'paralyzed') {
-		return { error: `⚡ '${attacker.card.name}'은(는) 마비 상태여서 이번 턴에 공격할 수 없습니다!` };
-	}
-	if (attacker.status === 'asleep') {
-		return { error: `💤 '${attacker.card.name}'은(는) 잠듦 상태여서 공격할 수 없습니다!` };
-	}
+	const locked = getAttackLockReason(attacker, match.turnNumber);
+	if (locked) return { error: locked };
 
 	const atk = attacker.card.attacks?.[attackIndex];
 	if (!atk) return { error: '유효하지 않은 기술입니다.' };
@@ -10919,8 +11128,9 @@ export function prepareTacticalAttack(
 		defender,
 		atk.damage,
 		atk.text,
-		atk.cost.length
+		atk.cost
 	);
+	const spec = parseAttackBonusSpec(atk.text, atk.damage);
 	const willKo = !defender.faceDown && defender.damage + calc.total >= (defender.card.hp ?? 70);
 	const elem =
 		atk.cost.find((c) => c !== 'Colorless') ?? attacker.card.types?.[0] ?? 'Colorless';
@@ -10939,7 +11149,10 @@ export function prepareTacticalAttack(
 		element: elem,
 		previewDamage: calc.total,
 		hitWeakness: calc.hitWeakness,
-		willKo
+		willKo,
+		selfOnly:
+			getBaseDamage(atk) === 0 &&
+			Boolean(spec.chargeEnergy || spec.callToBench || spec.switchSelf)
 	};
 }
 
@@ -10951,12 +11164,10 @@ export interface TacticalAttackCommitResult {
 	isKo?: boolean;
 	effectBadges?: string[];
 	extraHits?: TacticalExtraHit[];
-}
-
-/** 고른 대상 말고 함께 맞은 포켓몬 */
-export interface TacticalExtraHit {
-	slotIndex: number;
-	damage: number;
+	/** 실패했거나 피했거나 막혀서 피해가 없다. 원래 피해가 없는 기술은 아니다 */
+	missed?: boolean;
+	/** 공격한 사람에게 보여 줄 상대 패 */
+	revealedHand?: TacticalCard[];
 }
 
 export function commitTacticalAttack(
@@ -10989,8 +11200,7 @@ export function commitTacticalAttack(
 		return {};
 	}
 
-	const atkSpec = attacker.card.attacks?.[attackIndex] ?? attacker.card.attacks?.[0];
-	const rawBaseDmg = getBaseDamage(atkSpec);
+	let atkSpec = attacker.card.attacks?.[attackIndex] ?? attacker.card.attacks?.[0];
 
 	let flippedCard: TacticalCard | undefined;
 	const wasFaceDown = defender.faceDown;
@@ -11007,15 +11217,25 @@ export function commitTacticalAttack(
 		return { flippedCard };
 	}
 
+	const effectBadges: string[] = [];
+	if (parseAttackBonusSpec(atkSpec?.text, atkSpec?.damage).copyAttack) {
+		// 뒷면이던 포켓몬은 방금 앞면이 되었으므로 그 기술을 복사할 수 있다
+		const copied = pickCopiedAttack(liveAttacker, liveDefender);
+		effectBadges.push(copied ? `복사: ${copied.name}` : '쓸 수 있는 기술 없음');
+		if (copied) atkSpec = copied;
+	}
+	const rawBaseDmg = getBaseDamage(atkSpec);
 	const bonus = parseAttackBonusSpec(atkSpec?.text, atkSpec?.damage);
+	const evading = liveDefender.evadeTurn === match.turnNumber;
+	if (evading) effectBadges.push('💨 회피!');
 	const atkElem = liveAttacker.card.types?.[0] ?? 'Colorless';
 	const defElem = liveDefender.card.types?.[0] ?? 'Colorless';
 	const fieldId = match.sharedField?.card.tactical.fieldId;
 	const fxNotes: string[] = [];
-	const effectBadges: string[] = [];
 
 	// 1. 코인 토스 실행
 	let coinResults: boolean[] | undefined;
+	let heads = 0;
 	let attackFailedOnCoin = false;
 	let coreDmg = rawBaseDmg;
 	const extraHits: TacticalExtraHit[] = [];
@@ -11037,7 +11257,11 @@ export function commitTacticalAttack(
 
 	if (bonus.coinFlips) {
 		coinResults = rollCoinFlips(bonus.coinFlips.count);
-		const heads = coinResults.filter(Boolean).length;
+		// 끝없이 이어지지 않게 12번까지만 던진다
+		while (bonus.coinFlips.untilTails && coinResults.at(-1) && coinResults.length < 12) {
+			coinResults.push(...rollCoinFlips(1));
+		}
+		heads = coinResults.filter(Boolean).length;
 		if (bonus.failOnTails && !coinResults[0]) {
 			attackFailedOnCoin = true;
 			coreDmg = 0;
@@ -11048,7 +11272,7 @@ export function commitTacticalAttack(
 			fxNotes.push(`🪙 앞면 ${heads}/${coinResults.length}회`);
 			effectBadges.push(`🪙 앞면 ${heads}/${coinResults.length}회!`);
 		} else if (bonus.coinFlips.bonusOnHead > 0) {
-			if (coinResults[0]) {
+			if (bonus.coinFlips.needsAllHeads ? heads === coinResults.length : coinResults[0]) {
 				coreDmg += bonus.coinFlips.bonusOnHead;
 				fxNotes.push(`🪙 앞면 +${bonus.coinFlips.bonusOnHead}!`);
 				effectBadges.push(`🪙 HEADS +${bonus.coinFlips.bonusOnHead}!`);
@@ -11056,6 +11280,15 @@ export function commitTacticalAttack(
 				fxNotes.push('🪙 뒷면');
 				effectBadges.push('🪙 TAILS');
 			}
+		}
+	}
+
+	if (!attackFailedOnCoin) {
+		const conditional = getConditionalDamage(atkSide, liveAttacker, liveDefender, bonus, atkSpec?.cost ?? []);
+		if (conditional > 0) {
+			coreDmg += conditional;
+			fxNotes.push(`조건 달성 +${conditional}`);
+			effectBadges.push(`조건 달성 +${conditional}!`);
 		}
 	}
 
@@ -11150,30 +11383,43 @@ export function commitTacticalAttack(
 			total = Math.max(0, total);
 		}
 	}
+	if (evading) {
+		total = 0;
+		hitWeakness = false;
+	}
 
 	liveDefender.damage += total;
 	atkSide.attackedThisTurn = true;
+
+	const hitSelf = (damage: number) =>
+		extraHits.push({ owner: atkSide.id, zone: 'front', slotIndex: attackerSlotIndex, damage });
 
 	// 수비자의 기존 반격 가시(Thorns) 발동
 	if (total > 0 && liveDefender.thornsDamage > 0) {
 		const thorns = liveDefender.thornsDamage;
 		liveDefender.thornsDamage = 0;
 		liveAttacker.damage += thorns;
+		hitSelf(thorns);
 		fxNotes.push(`🌵가시 반사 ${thorns}`);
 	}
 
 	if (!attackFailedOnCoin) {
 		if (bonus.discardSelfEnergy > 0) {
-			liveAttacker.attachedEnergies.splice(
-				0,
-				Math.min(bonus.discardSelfEnergy, liveAttacker.attachedEnergies.length)
-			);
+			for (let i = 0; i < bonus.discardSelfEnergy; i += 1) {
+				const at = bonus.discardSelfElement
+					? liveAttacker.attachedEnergies.indexOf(bonus.discardSelfElement)
+					: liveAttacker.attachedEnergies.length - 1;
+				if (at < 0) break;
+				liveAttacker.attachedEnergies.splice(at, 1);
+			}
 			fxNotes.push(`에너지 -${bonus.discardSelfEnergy === 99 ? '전량' : bonus.discardSelfEnergy}`);
 		}
-		if (bonus.selfHeal > 0 && liveAttacker.damage > 0) {
-			const healed = Math.min(liveAttacker.damage, bonus.selfHeal);
+		const healing = bonus.selfHeal + (bonus.drainDamage ? total : 0);
+		if (healing > 0 && liveAttacker.damage > 0) {
+			const healed = Math.min(liveAttacker.damage, healing);
 			liveAttacker.damage -= healed;
 			fxNotes.push(`HP +${healed}`);
+			if (bonus.drainDamage) effectBadges.push(`HP +${healed} 흡수!`);
 		}
 		if (resonance.healAllies > 0) {
 			for (const m of atkSide.frontRow) {
@@ -11189,11 +11435,12 @@ export function commitTacticalAttack(
 			liveAttacker.thornsDamage = Math.max(liveAttacker.thornsDamage, bonus.thornsCounter);
 			fxNotes.push(`🌵가시 +${bonus.thornsCounter}`);
 		}
-		if (bonus.enemyWeaken > 0) {
+		if (bonus.enemyWeaken > 0 && !evading) {
 			liveDefender.tempAttackPenalty = Math.max(liveDefender.tempAttackPenalty, bonus.enemyWeaken);
 			fxNotes.push(`상대 공깎 -${bonus.enemyWeaken}`);
+			if (rawBaseDmg === 0) effectBadges.push(`상대 피해 -${bonus.enemyWeaken}!`);
 		}
-		if (bonus.disruptEnemyEnergy && liveDefender.attachedEnergies.length > 0) {
+		if (bonus.disruptEnemyEnergy && !evading && liveDefender.attachedEnergies.length > 0) {
 			liveDefender.attachedEnergies.pop();
 			fxNotes.push('상대 에너지 -1 교란');
 			effectBadges.push('🔮 에너지 해킹!');
@@ -11224,23 +11471,28 @@ export function commitTacticalAttack(
 		}
 		const splashTotal = bonus.benchSplash + resonance.splashDamage;
 		if (splashTotal > 0) {
-			const splashIdx = defSide.frontRow.findIndex((m, idx) => m !== null && idx !== targetIdx);
-			if (splashIdx >= 0) {
-				defSide.frontRow[splashIdx]!.damage += splashTotal;
-				extraHits.push({ slotIndex: splashIdx, damage: splashTotal });
-				fxNotes.push(`전열 스플래시 ${splashTotal}`);
+			const others = [
+				...defSide.frontRow.map((mon, slotIndex) => ({ mon, slotIndex, zone: 'front' as const })),
+				...defSide.bench.map((mon, slotIndex) => ({ mon, slotIndex, zone: 'bench' as const }))
+			].filter(({ mon }) => mon !== null && mon !== liveDefender && mon.evadeTurn !== match.turnNumber);
+			const hit = bonus.splashAll ? others : others.filter((o) => o.zone === 'front').slice(0, 1);
+			for (const { mon, slotIndex, zone } of hit) {
+				mon!.damage += splashTotal;
+				extraHits.push({ owner: defSide.id, zone, slotIndex, damage: splashTotal });
 			}
+			if (hit.length > 0) fxNotes.push(`스플래시 ${splashTotal} ×${hit.length}`);
 		}
 		randomHits.forEach((count, slotIndex) => {
 			if (count === 0 || slotIndex === targetIdx) return;
 			if (defSide.frontRow[slotIndex]?.faceDown) triggerMonsterFlip(match, defSide.id, slotIndex, false);
 			const mon = defSide.frontRow[slotIndex];
-			if (!mon) return;
+			if (!mon || mon.evadeTurn === match.turnNumber) return;
 			mon.damage += count * rawBaseDmg;
-			extraHits.push({ slotIndex, damage: count * rawBaseDmg });
+			extraHits.push({ owner: defSide.id, zone: 'front', slotIndex, damage: count * rawBaseDmg });
 		});
-		if (bonus.selfRecoil > 0) {
+		if (bonus.selfRecoil > 0 && !(bonus.recoilOnTails && heads > 0)) {
 			liveAttacker.damage += bonus.selfRecoil;
+			hitSelf(bonus.selfRecoil);
 			fxNotes.push(`반동 피해 ${bonus.selfRecoil}`);
 		}
 
@@ -11250,13 +11502,26 @@ export function commitTacticalAttack(
 				? bonus.inflictStatus
 				: undefined;
 		const finalInflictStatus = statusFromMove ?? resonance.inflictStatus;
-		if (finalInflictStatus && liveDefender.damage < (liveDefender.card.hp ?? 70)) {
+		if (finalInflictStatus && !evading && liveDefender.damage < (liveDefender.card.hp ?? 70)) {
 			liveDefender.status = finalInflictStatus;
 			const meta = CONDITION_KO_META[finalInflictStatus];
 			fxNotes.push(`${meta.icon}${meta.label} 부여`);
 			effectBadges.push(`${meta.icon} ${meta.label}!`);
 		}
 	}
+
+	const effects = {
+		match,
+		atkSide,
+		defSide,
+		attacker: liveAttacker,
+		defender: liveDefender,
+		bonus,
+		heads,
+		badges: effectBadges,
+		extraHits
+	};
+	if (!attackFailedOnCoin) applyAttackEffects(effects);
 
 	let overheatNote = fxNotes.length > 0 ? ` [${fxNotes.join(' · ')}]` : '';
 	if (rawBaseDmg >= 90) {
@@ -11277,8 +11542,10 @@ export function commitTacticalAttack(
 		'attack'
 	);
 
+	const revealedHand = bonus.revealEnemyHand && !attackFailedOnCoin ? [...defSide.hand] : undefined;
 	sweepKnockouts(match, liveAttacker);
 	if (!match.winner) {
+		if (!attackFailedOnCoin) applyAttackMoves(effects);
 		endTacticalTurn(match);
 	}
 	return {
@@ -11288,7 +11555,9 @@ export function commitTacticalAttack(
 		hitWeakness,
 		isKo: defenderKo,
 		effectBadges,
-		extraHits
+		missed: attackFailedOnCoin || evading || (total === 0 && rawBaseDmg > 0),
+		extraHits,
+		revealedHand
 	};
 }
 
@@ -11406,7 +11675,7 @@ export function endTacticalTurn(match: TacticalMatchState) {
 const AI_RETREAT_HP = 30;
 
 function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null): boolean {
-	if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep') return false;
+	if (!m || m.faceDown || getAttackLockReason(m, match.turnNumber)) return false;
 	return (m.card.attacks ?? []).some(
 		(atk, k) =>
 			!isAttackLockedByOverheat(m, k, match.turnNumber) &&
@@ -11547,8 +11816,7 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 
 	if (!ai.supporterUsedThisTurn) {
 		const supCard = ai.hand.find((c) => c.supertype === 'Trainer' && c.tactical.kind === 'standard');
-		if (supCard) {
-			playTacticalFieldOrSupporter(match, supCard.id);
+		if (supCard && playTacticalFieldOrSupporter(match, supCard.id) === null) {
 			yield {
 				kind: 'trainer-cutin',
 				card: supCard,
@@ -11603,7 +11871,7 @@ export function chooseTacticalAiAttack(match: TacticalMatchState): {
 
 	for (let aIdx = 0; aIdx < 3; aIdx += 1) {
 		const m = ai.frontRow[aIdx];
-		if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep' || !m.card.attacks?.length) continue;
+		if (!m || m.faceDown || getAttackLockReason(m, match.turnNumber) || !m.card.attacks?.length) continue;
 		for (let k = m.card.attacks.length - 1; k >= 0; k -= 1) {
 			const atk = m.card.attacks[k];
 			if (isAttackLockedByOverheat(m, k, match.turnNumber)) continue;

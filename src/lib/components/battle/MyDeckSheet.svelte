@@ -3,15 +3,16 @@
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 
 	interface Props {
-		/** 매치 시작 때의 덱 전체 */
+		title?: string;
+		/** 매치 시작 때의 덱 전체, 또는 펼쳐 볼 카드 */
 		cards: TacticalCard[];
 		/** 아직 뽑지 않은 카드 수 */
-		remaining: number;
+		remaining?: number;
 		onclose: () => void;
 		oninspect: (card: TacticalCard) => void;
 	}
 
-	let { cards, remaining, onclose, oninspect }: Props = $props();
+	let { title = '🎴 내 덱', cards, remaining, onclose, oninspect }: Props = $props();
 
 	const ORDER: Record<string, number> = { Pokémon: 0, Trainer: 1, Energy: 2 };
 	const groups = $derived.by(() => {
@@ -33,10 +34,10 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
 <div class="deck-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
-	<div class="deck-sheet" role="dialog" aria-modal="true" aria-label="내 덱">
+	<div class="deck-sheet" role="dialog" aria-modal="true" aria-label={title}>
 		<div class="deck-head">
-			<strong>🎴 내 덱 {cards.length}장</strong>
-			<span>덱에 남은 카드 {remaining}장</span>
+			<strong>{title} {cards.length}장</strong>
+			<span>{remaining === undefined ? '' : `덱에 남은 카드 ${remaining}장`}</span>
 			<button type="button" aria-label="닫기" onclick={onclose}>✕</button>
 		</div>
 		<div class="deck-row">

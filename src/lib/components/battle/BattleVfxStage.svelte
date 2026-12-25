@@ -253,12 +253,14 @@
 							class="damage-pop"
 							class:crit={attackVfx.hitWeakness}
 							class:ko={attackVfx.isKo}
-							class:miss={attackVfx.damage === 0}
+							class:miss={attackVfx.missed}
 						>
 							{#if attackVfx.hitWeakness}
 								<span class="crit-tag">⚡ 약점 +20!</span>
 							{/if}
-							<strong>{attackVfx.damage > 0 ? `-${attackVfx.damage}` : '빗나감'}</strong>
+							{#if attackVfx.damage > 0 || attackVfx.missed}
+								<strong>{attackVfx.missed ? '빗나감' : `-${attackVfx.damage}`}</strong>
+							{/if}
 							{#if attackVfx.effectBadges && attackVfx.effectBadges.length > 0}
 								<div class="effect-badges-row">
 									{#each attackVfx.effectBadges as eb, bIdx (bIdx)}

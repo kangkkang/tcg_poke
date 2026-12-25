@@ -28,6 +28,7 @@
 		tacticalAiActions,
 		type PreparedTacticalAttack
 	} from '#lib/domain/tactical-combat';
+	import { getAttackLockReason } from '#lib/domain/tactical-attack-effects';
 	import { getTacticalPlayer, pushTacticalLog } from '#lib/domain/tactical-effects';
 	import {
 		previewGuardedDamage,
@@ -146,6 +147,8 @@
 		untrack(() => ({ p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') }))
 	);
 	let showDeck = $state(false);
+	/** 상대 패를 보는 기술로 펼친 카드. 닫을 때까지 다음 차례로 넘어가지 않는다 */
+	let revealedHand = $state.raw<TacticalCard[] | null>(null);
 	let selectedHandCardId = $state<string | null>(null);
 	let summonFaceDown = $state(false);
 	let selectedAttackerSlot = $state(0);
@@ -276,6 +279,7 @@
 		match = createTacticalMatch(mode, leagueId, nextArch, resolveCustomDeck(nextArch));
 		startingDecks = { p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') };
 		showDeck = false;
+		revealedHand = null;
 		selectedHandCardId = null;
 		summonFaceDown = false;
 		selectedAttackerSlot = 0;
@@ -326,7 +330,7 @@
 			target,
 			attack.damage,
 			attack.text,
-			attack.cost.length
+			attack.cost
 		).total;
 	}
 
@@ -733,7 +737,8 @@
 			hitWeakness: Boolean(plan.hitWeakness),
 			isKo: Boolean(plan.willKo),
 			attackerInstanceId: liveAtk.instanceId,
-			defenderInstanceId: liveDef.instanceId
+			defenderInstanceId: plan.selfOnly ? liveAtk.instanceId : liveDef.instanceId,
+			selfOnly: plan.selfOnly
 		};
 
 		later(ATTACK_HIT_MS, () => {
@@ -759,12 +764,17 @@
 					isKo: res.isKo ?? localAttackVfx.isKo,
 					coinResults: res.coinResults,
 					effectBadges: res.effectBadges,
-					extraHits: res.extraHits
+					extraHits: res.extraHits,
+					missed: res.missed
 				};
 			}
 			const lingerMs = res.coinResults?.length ? 1100 : 860;
 			later(lingerMs, () => {
 				if (localAttackVfx?.id === motionId) localAttackVfx = null;
+				// AI가 내 패를 보는 것은 화면에 보여 줄 것이 없다
+				if (res.revealedHand && (match.mode === 'local-pvp' || atkSide === 'p1')) {
+					revealedHand = res.revealedHand;
+				}
 			});
 		});
 	}
@@ -779,7 +789,8 @@
 			match.pendingChain ||
 			localAttackVfx ||
 			sequenceBusy ||
-			resolvingAttack
+			resolvingAttack ||
+			revealedHand
 		) {
 			return;
 		}
@@ -1010,7 +1021,7 @@
 			viewerId === 'p1' ? 'p2' : 'p1'
 		).frontRow.filter(Boolean).length;
 		return (attacker.card.attacks ?? []).map((atk, index) => {
-			const calc = previewTacticalDamage(match, me, attacker, pickerTarget, atk.damage, atk.text, atk.cost.length);
+			const calc = previewTacticalDamage(match, me, attacker, pickerTarget, atk.damage, atk.text, atk.cost);
 			return {
 				index,
 				name: atk.name,
@@ -1025,15 +1036,12 @@
 				disabledReason:
 					match.turnNumber === 1 && match.activePlayer === match.firstPlayer
 						? '선공 첫 턴에는 공격할 수 없습니다.'
-						: attacker.status === 'paralyzed'
-							? '마비 상태라 공격할 수 없습니다.'
-							: attacker.status === 'asleep'
-								? '잠듦 상태라 공격할 수 없습니다.'
-								: isAttackLockedByOverheat(attacker, index, match.turnNumber)
+						: (getAttackLockReason(attacker, match.turnNumber) ??
+							(isAttackLockedByOverheat(attacker, index, match.turnNumber)
 									? '이번 턴에는 쓸 수 없는 기술입니다. (예열)'
 									: !canPayAttackCost(attacker.attachedEnergies, atk.cost)
 										? '에너지가 부족합니다.'
-										: undefined
+										: undefined))
 			};
 		});
 	});
@@ -1269,7 +1277,7 @@
 	{match}
 	{viewerId}
 	wide={!isMobileLayout}
-	calm={covered || result !== null || showDeck || showCatalog || passShield}
+	calm={covered || result !== null || showDeck || revealedHand !== null || showCatalog || passShield}
 	notice={noticeToast}
 	{stadiumId}
 	{holoProjection}
@@ -1335,6 +1343,15 @@
 	/>
 {/if}
 
+{#if revealedHand}
+	<MyDeckSheet
+		title="👀 상대 패"
+		cards={revealedHand}
+		onclose={() => (revealedHand = null)}
+		oninspect={onInspectCard}
+	/>
+{/if}
+
 {#if showDeck}
 	<MyDeckSheet
 		cards={startingDecks[viewerId]}
@@ -1351,7 +1368,7 @@
 	/>
 {/if}
 
-{#if passShield && !match.winner}
+{#if passShield && !match.winner && !revealedHand}
 	<div class="tac-modal-mask">
 		<div class="tac-modal-card">
 			<div style="font-size:2.4rem;">🙈</div>
