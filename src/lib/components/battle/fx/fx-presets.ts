@@ -15,6 +15,14 @@ interface AttackFx {
 export const ATTACK_HIT_MS = 340;
 export const ATTACK_FX_MS = 1200;
 export const PLACEMENT_FX_MS = 950;
+/** 함정과 뒷면 카드는 짧게 */
+export const TRAP_SET_FX_MS = 440;
+/** 기절한 순간부터 프라이즈가 날아가기 시작할 때까지 */
+export const PRIZE_DELAY_MS = 560;
+export const PRIZE_FLIGHT_MS = 960;
+export const PRIZE_STAGGER_MS = 160;
+/** 기절과 프라이즈 이펙트가 모두 끝나는 시각 */
+export const KNOCKOUT_FX_MS = PRIZE_DELAY_MS + PRIZE_FLIGHT_MS + PRIZE_STAGGER_MS;
 /** 멀리서 쏘는 타입이 앞으로 나가는 거리(상대까지의 비율) */
 export const RANGED_LUNGE = 0.2;
 

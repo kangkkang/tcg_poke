@@ -197,7 +197,8 @@ export function createTacticalMatch(
 		rewardGranted: false,
 		p1,
 		p2,
-		logs: []
+		logs: [],
+		knockouts: []
 	};
 
 	pushTacticalLog(

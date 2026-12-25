@@ -9,6 +9,7 @@
 		ATTACK_HIT_MS,
 		PLACEMENT_FX_MS,
 		RANGED_LUNGE,
+		TRAP_SET_FX_MS,
 		getAttackFx,
 		getAttackPower,
 		getRiseShader,
@@ -157,7 +158,7 @@
 			const grade = getHoloGrade(event.card);
 			const shader =
 				event.kind === 'trap-set'
-					? 'trap-seal'
+					? 'trap-set'
 					: event.kind === 'energy-attach'
 						? 'energy'
 						: grade === 'gold' || grade === 'prism'
@@ -169,7 +170,8 @@
 				from: { x: canvas.clientWidth / 2, y: mine ? canvas.clientHeight * 0.9 : 0 },
 				unit: zone.width * PLACEMENT_UNIT,
 				origin: { x: 0, y: -0.18 },
-				durationMs: PLACEMENT_FX_MS,
+				durationMs: event.kind === 'trap-set' ? TRAP_SET_FX_MS : PLACEMENT_FX_MS,
+				power: event.kind === 'trap-set' ? zone.height / zone.width : 1,
 				...getTypeColors(event.element)
 			});
 		});

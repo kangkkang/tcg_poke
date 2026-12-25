@@ -157,10 +157,18 @@ export function destroyMonsterDirectly(
 	victimSide.discard.push(monCard);
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
-	for (let i = 0; i < prizeTake; i += 1) {
-		const p = scorer.prizes.shift();
-		if (p) scorer.hand.push(p);
-	}
+	const taken = scorer.prizes.splice(0, prizeTake);
+	scorer.hand.push(...taken);
+	match.knockouts.push({
+		id: `${mon.instanceId}-ko`,
+		card: monCard,
+		faceDown: mon.faceDown,
+		owner: victimSide.id,
+		zone,
+		slotIndex,
+		taker: scorer.id,
+		prizes: taken
+	});
 
 	match.lastBanner = `💥 ${monName} 파괴! (${reasonLabel} · 프라이즈 +${prizeTake})`;
 	pushTacticalLog(

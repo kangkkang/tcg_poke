@@ -83,6 +83,18 @@ export interface TacticalPlayerState {
 	lastEmote?: string;
 }
 
+/** 기절 한 번의 기록. 화면이 기절과 프라이즈 이펙트를 그리는 데 쓴다 */
+export interface TacticalKnockout {
+	id: string;
+	card: TacticalCard;
+	faceDown: boolean;
+	owner: PlayerId;
+	zone: 'front' | 'bench';
+	slotIndex: number;
+	taker: PlayerId;
+	prizes: TacticalCard[];
+}
+
 export interface TacticalMatchState {
 	roomId: string;
 	mode: 'online-sim' | 'local-pvp';
@@ -104,6 +116,7 @@ export interface TacticalMatchState {
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
+	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
 }
 
 export const TACTICAL_CP_CAPS: Record<BattleLeagueId, { cpCap: number; targetKos: number }> = {
