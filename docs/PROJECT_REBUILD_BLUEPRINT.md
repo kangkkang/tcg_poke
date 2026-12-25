@@ -4630,6 +4630,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
 	import TrapReveal from './TrapReveal.svelte';
+	import { TRAINER_AMOUNT_AT_MS, getTrainerFx } from './fx/trainer-presets';
 	import { TRAP_DAMAGE_AT, getTrapEffectMs } from './fx/trap-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -4652,9 +4653,10 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		trapStage: TrapStage | null;
 		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
+		trainerNames: string;
 	}
 
-	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId, trainerNames }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
@@ -4669,6 +4671,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
 	let extraHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	let trapPoints = $state<{ x: number; y: number }[]>([]);
+	let trainerPoints = $state<{ x: number; y: number }[]>([]);
 	let trapHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	const trapHitDelayMs = $derived(
 		trapStage ? getTrapEffectMs(trapStage.activation.card.tactical.trapTier) * TRAP_DAMAGE_AT : 0
@@ -4691,12 +4694,29 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		bind:extraHits
 		bind:trapPoints
 		bind:trapHits
+		bind:trainerPoints
+		{trainerNames}
 	/>
 	{#each extraHits as hit, i (i)}
 		<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
 			<div class="damage-pop extra-hit"><strong>-{hit.damage}</strong></div>
 		</div>
 	{/each}
+	{#if cardVfx?.trainer?.amount}
+		{#key cardVfx.id}
+			{#each trainerPoints as point, i (i)}
+				<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
+					<div
+						class="damage-pop gain"
+						class:boost={getTrainerFx(cardVfx.trainer.cardName).at === 'row'}
+						style="animation-delay:{TRAINER_AMOUNT_AT_MS}ms"
+					>
+						<strong>+{cardVfx.trainer.amount}</strong>
+					</div>
+				</div>
+			{/each}
+		{/key}
+	{/if}
 	{#if trapStage}
 		{#key trapStage.activation.id}
 			{#if trapStage.phase === 'effect' && !gpuReady}
@@ -4793,26 +4813,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 								<strong>{cardVfx.headline}</strong>
 								<p>{cardVfx.subline}</p>
 							</div>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'trainer-cutin'}
-					{@const tacMeta = (cardVfx.card as Partial<TacticalCard>).tactical}
-					<!-- 4. Diagonal Speedline Supporter / Trap / Field Cut-in Banner -->
-					<div class="trainer-slash-bar">
-						<div class="speed-lines"></div>
-						<div class="cutin-card-holo">
-							<HoloCard card={cardVfx.card} lod="board" eagerImage={true} />
-						</div>
-						<div class="cutin-copy">
-							<span class="cutin-badge">
-								{#if tacMeta?.kind === 'field'}
-									🏟️ FIELD SPELL DEPLOY!
-								{:else}
-									🃏 SUPPORTER ACTIVATE
-								{/if}
-							</span>
-							<strong>{cardVfx.headline}</strong>
-							<p>{cardVfx.subline}</p>
 						</div>
 					</div>
 				{/if}
@@ -5001,47 +5001,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		color: transparent;
 	}
 
-	/* Trainer Diagonal Cut-In */
-	.trainer-slash-bar {
-		width: min(560px, 94%);
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		padding: 0.75rem 1.15rem;
-		background: linear-gradient(105deg, rgba(15, 23, 42, 0.96) 20%, rgba(30, 41, 59, 0.92) 70%, var(--fx-glow));
-		border-top: 2px solid var(--fx-pri);
-		border-bottom: 2px solid var(--fx-pri);
-		transform: skewX(-8deg);
-		box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75), 0 0 30px var(--fx-glow);
-		animation: slashIn 0.38s cubic-bezier(0.16, 1, 0.3, 1);
-	}
-	.cutin-card-holo {
-		width: 72px;
-		flex-shrink: 0;
-		transform: skewX(8deg);
-		filter: drop-shadow(0 0 16px var(--fx-glow));
-	}
-	.cutin-copy {
-		transform: skewX(8deg);
-	}
-	.cutin-badge {
-		font-size: 0.68rem;
-		font-weight: 900;
-		letter-spacing: 0.08em;
-		color: var(--fx-pri);
-	}
-	.cutin-copy strong {
-		display: block;
-		font-size: 1.02rem;
-		color: #fff;
-		margin: 0.1rem 0;
-	}
-	.cutin-copy p {
-		margin: 0;
-		font-size: 0.76rem;
-		color: #e2e8f0;
-	}
-
 	/* ---------------- ATTACK PROJECTILE & IMPACT ---------------- */
 	.attack-fx {
 		position: absolute;
@@ -5166,6 +5125,27 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	.damage-pop.trap-hit {
 		--atk-pri: #f0abfc;
 		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	/* 회복과 피해 증가 */
+	.damage-pop.gain {
+		--atk-pri: #4ade80;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	.damage-pop.gain strong {
+		font-size: 2.3rem;
+		color: #bbf7d0;
+		text-shadow:
+			0 3px 0 #14532d,
+			0 0 18px rgba(74, 222, 128, 0.8);
+	}
+	.damage-pop.boost {
+		--atk-pri: #fb923c;
+	}
+	.damage-pop.boost strong {
+		color: #fed7aa;
+		text-shadow:
+			0 3px 0 #7c2d12,
+			0 0 18px rgba(251, 146, 60, 0.8);
 	}
 	@keyframes trapHitPop {
 		from {
@@ -5339,16 +5319,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		}
 		to {
 			opacity: 0;
-		}
-	}
-	@keyframes slashIn {
-		from {
-			transform: skewX(-8deg) translateX(-90px);
-			opacity: 0;
-		}
-		to {
-			transform: skewX(-8deg) translateX(0);
-			opacity: 1;
 		}
 	}
 	@keyframes sparkFly {
@@ -5625,7 +5595,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 ```ts
 import type { TacticalExtraHit } from '#lib/domain/tactical-attack-effects';
 import type { PlayerId } from '#lib/domain/battle-engine';
-import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
+import { TRAINER_FX_MS } from './fx/trainer-presets';
+import type { TacticalTrapActivation, TacticalTrainerPlay } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
 
 export type StadiumThemeId =
@@ -5843,14 +5814,13 @@ export type CardPlayVfxKind =
 	| 'basic-summon'
 	| 'evolution'
 	| 'energy-attach'
-	| 'trainer-cutin'
+	| 'trainer-play'
 	| 'trap-set'
 	| 'field-deploy';
 
 export function getCardVfxDurationMs(kind: CardPlayVfxKind): number {
-	if (kind === 'field-deploy') {
-		return 1780;
-	}
+	if (kind === 'field-deploy') return 1780;
+	if (kind === 'trainer-play') return TRAINER_FX_MS;
 	return 1350;
 }
 
@@ -5881,6 +5851,8 @@ export interface CardPlayVfxEvent {
 	durationMs?: number;
 	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
 	quiet?: boolean;
+	/** 서포트나 아이템의 효과를 받은 자리 */
+	trainer?: TacticalTrainerPlay;
 }
 
 /** 판 위에 번호와 사슬로 보여 주는 체인 한 고리. from과 to는 data-slot 값이다 */
@@ -9963,6 +9935,7 @@ export function canPayAttackCost(attached: string[], cost: string[]): boolean {
 
 #### F-3. 택티컬 상태 타입 (`src/lib/domain/tactical-types.ts`)
 ```ts
+import type { TacticalSpot } from './tactical-choices';
 import type { StadiumThemeId } from '#lib/components/battle/battle-vfx';
 import type { SpecialCondition } from './ability-effects';
 import type { BattleLogItem, PlayerId } from './battle-engine';
@@ -10084,6 +10057,18 @@ export interface TacticalTrapActivation {
 	targets: TacticalTrapTarget[];
 }
 
+/** 서포트나 아이템을 쓴 기록. 화면이 효과를 받은 자리에 이펙트를 그리는 데 쓴다 */
+export interface TacticalTrainerPlay {
+	cardName: string;
+	owner: PlayerId;
+	/** 효과를 받은 포켓몬이 있던 자리 */
+	targets: TacticalSpot[];
+	/** 에너지가 나온 자리나 대신 나온 포켓몬이 있던 자리 */
+	sources: TacticalSpot[];
+	/** 대상 위에 띄울 숫자 */
+	amount?: number;
+}
+
 export interface TacticalMatchState {
 	roomId: string;
 	mode: 'online-sim' | 'local-pvp';
@@ -10100,13 +10085,14 @@ export interface TacticalMatchState {
 	winner: PlayerId | null;
 	winReason: string | null;
 	/** 이긴 까닭. 결과 화면의 설명에 쓴다 */
-	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | null;
+	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | 'time-out' | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
 	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
 	trapActivations: TacticalTrapActivation[]; // 이번 경기에서 발동한 함정 순서
+	trainerPlay: TacticalTrainerPlay | null; // 가장 최근에 쓴 서포트나 아이템
 }
 
 /** 전멸한 뒤 포켓몬을 다시 내보낼 수 있는 자기 턴 수 */
@@ -10160,7 +10146,8 @@ import {
 	type TacticalArchetypeId,
 	type TacticalMatchState,
 	type TacticalMonsterSlot,
-	type TacticalPlayerState
+	type TacticalPlayerState,
+	type TacticalTrainerPlay
 } from './tactical-types';
 import type { BattleLeagueId, TcgCard } from './types';
 
@@ -10333,7 +10320,8 @@ export function createTacticalMatch(
 		p2,
 		logs: [],
 		knockouts: [],
-		trapActivations: []
+		trapActivations: [],
+		trainerPlay: null
 	};
 
 	pushTacticalLog(
@@ -10576,7 +10564,21 @@ export function playTacticalFieldOrSupporter(
 				s.zone === picked.target.zone &&
 				s.slotIndex === picked.target.slotIndex
 		);
-		const target = aim && getMonsterAt(match, spot ?? aim.spots[0]);
+		const targetSpot = aim && (spot ?? aim.spots[0]);
+		const target = targetSpot && getMonsterAt(match, targetSpot);
+		const facing = (type?: string) =>
+			me.frontRow.flatMap((m, slotIndex) =>
+				m && !m.faceDown && (!type || m.card.types?.includes(type))
+					? [{ owner: me.id, zone: 'front' as const, slotIndex }]
+					: []
+			);
+		const play: TacticalTrainerPlay = {
+			cardName: card.name,
+			owner: me.id,
+			targets: targetSpot ? [targetSpot] : [],
+			sources: []
+		};
+		match.trainerPlay = play;
 		me.hand.splice(idx, 1);
 		me.discard.push(card);
 		if (!isItem) {
@@ -10598,12 +10600,16 @@ export function playTacticalFieldOrSupporter(
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 덱에서 2장 드로우!`, 'trainer');
 		} else if (card.name === '강연') {
 			me.fireDamageBoost += 30;
+			play.targets = facing('Fire');
+			play.amount = 30;
 			pushTacticalLog(match, me.id, `🔥 서포트 '강연' 발동: 이번 턴 불꽃 포켓몬 기술 피해 +30!`, 'trainer');
 		} else if (card.name === '비주기') {
 			me.turnDamageBoost += 20;
+			play.targets = facing();
+			play.amount = 20;
 			pushTacticalLog(match, me.id, `🕶️ 서포트 '비주기' 발동: 이번 턴 내 포켓몬 기술 피해 +20!`, 'trainer');
 		} else if (target) {
-			applyAimedTrainer(match, card, target, picked.exitId);
+			applyAimedTrainer(match, card, target, play, picked.exitId);
 		} else {
 			me.turnDamageBoost += 20;
 			drawCards(me, 1);
@@ -10619,6 +10625,7 @@ function applyAimedTrainer(
 	match: TacticalMatchState,
 	card: TacticalCard,
 	target: TacticalMonsterSlot,
+	play: TacticalTrainerPlay,
 	exitId?: string
 ) {
 	const me = getTacticalPlayer(match, match.activePlayer);
@@ -10627,6 +10634,7 @@ function applyAimedTrainer(
 		case '상처약':
 		case '민화': {
 			const healed = card.name === '민화' ? 50 : 20;
+			play.amount = Math.min(target.damage, healed);
 			target.damage = Math.max(0, target.damage - healed);
 			if (card.name === '민화') target.status = 'normal';
 			return log(`체력 ${healed} 회복`);
@@ -10642,6 +10650,9 @@ function applyAimedTrainer(
 			for (const mon of me.bench) {
 				if (!mon) continue;
 				const rest = mon.attachedEnergies.filter((e) => e !== 'Lightning');
+				if (rest.length < mon.attachedEnergies.length) {
+					play.sources.push({ owner: me.id, zone: 'bench', slotIndex: me.bench.indexOf(mon) });
+				}
 				moved += mon.attachedEnergies.length - rest.length;
 				mon.attachedEnergies = rest;
 			}
@@ -10654,7 +10665,10 @@ function applyAimedTrainer(
 			me.hand.push(...target.evolvedFrom, target.card);
 			return log(`'${target.card.name}'을(를) 손패로`);
 		case '초련': {
-			const entering = switchWithBench(match, getTacticalOpponent(match, me.id), target, exitId);
+			const opponent = getTacticalOpponent(match, me.id);
+			const entering = switchWithBench(match, opponent, target, exitId);
+			const left = opponent.bench.findIndex((m) => m?.instanceId === target.instanceId);
+			if (left >= 0) play.sources = [{ owner: opponent.id, zone: 'bench', slotIndex: left }];
 			drawCards(me, 1);
 			return log(`상대 '${target.card.name}' 대신 '${entering?.card.name}' 출전, 1장 뽑기`);
 		}
@@ -11713,6 +11727,17 @@ function finishAttack(match: TacticalMatchState) {
 	if (match.mode === 'online-sim' && match.activePlayer === 'p2') endTacticalTurn(match);
 }
 
+/** 시간 안에 턴을 끝내지 않는 일이 거듭되면 진다 */
+export function loseByTime(match: TacticalMatchState, loser: PlayerId) {
+	if (match.winner) return;
+	const side = getTacticalPlayer(match, loser);
+	const other = getTacticalOpponent(match, loser);
+	match.winner = other.id;
+	match.endedBy = 'time-out';
+	match.winReason = `${side.name}의 시간이 거듭 다 되어 ${other.name} 승리!`;
+	pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
+}
+
 export function endTacticalTurn(match: TacticalMatchState) {
 	if (match.winner || match.pendingChain) return;
 	const ending = getTacticalPlayer(match, match.activePlayer);
@@ -11821,7 +11846,7 @@ export interface TacticalAiAction {
 		| 'basic-summon'
 		| 'evolution'
 		| 'energy-attach'
-		| 'trainer-cutin'
+		| 'trainer-play'
 		| 'trap-set'
 		| 'field-deploy';
 	card: TacticalCard;
@@ -11956,7 +11981,7 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 		);
 		if (supCard) {
 			yield {
-				kind: 'trainer-cutin',
+				kind: 'trainer-play',
 				card: supCard,
 				headline: `✨ 서포트 [${supCard.name}] 발동!`,
 				subline: supCard.trainerEffect ?? '공격력 +20 & 1드로우'

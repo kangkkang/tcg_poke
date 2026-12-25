@@ -861,6 +861,17 @@ function finishAttack(match: TacticalMatchState) {
 	if (match.mode === 'online-sim' && match.activePlayer === 'p2') endTacticalTurn(match);
 }
 
+/** 시간 안에 턴을 끝내지 않는 일이 거듭되면 진다 */
+export function loseByTime(match: TacticalMatchState, loser: PlayerId) {
+	if (match.winner) return;
+	const side = getTacticalPlayer(match, loser);
+	const other = getTacticalOpponent(match, loser);
+	match.winner = other.id;
+	match.endedBy = 'time-out';
+	match.winReason = `${side.name}의 시간이 거듭 다 되어 ${other.name} 승리!`;
+	pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
+}
+
 export function endTacticalTurn(match: TacticalMatchState) {
 	if (match.winner || match.pendingChain) return;
 	const ending = getTacticalPlayer(match, match.activePlayer);
@@ -969,7 +980,7 @@ export interface TacticalAiAction {
 		| 'basic-summon'
 		| 'evolution'
 		| 'energy-attach'
-		| 'trainer-cutin'
+		| 'trainer-play'
 		| 'trap-set'
 		| 'field-deploy';
 	card: TacticalCard;
@@ -1104,7 +1115,7 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 		);
 		if (supCard) {
 			yield {
-				kind: 'trainer-cutin',
+				kind: 'trainer-play',
 				card: supCard,
 				headline: `✨ 서포트 [${supCard.name}] 발동!`,
 				subline: supCard.trainerEffect ?? '공격력 +20 & 1드로우'

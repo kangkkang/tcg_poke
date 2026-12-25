@@ -19,7 +19,8 @@ import {
 	type TacticalArchetypeId,
 	type TacticalMatchState,
 	type TacticalMonsterSlot,
-	type TacticalPlayerState
+	type TacticalPlayerState,
+	type TacticalTrainerPlay
 } from './tactical-types';
 import type { BattleLeagueId, TcgCard } from './types';
 
@@ -192,7 +193,8 @@ export function createTacticalMatch(
 		p2,
 		logs: [],
 		knockouts: [],
-		trapActivations: []
+		trapActivations: [],
+		trainerPlay: null
 	};
 
 	pushTacticalLog(
@@ -435,7 +437,21 @@ export function playTacticalFieldOrSupporter(
 				s.zone === picked.target.zone &&
 				s.slotIndex === picked.target.slotIndex
 		);
-		const target = aim && getMonsterAt(match, spot ?? aim.spots[0]);
+		const targetSpot = aim && (spot ?? aim.spots[0]);
+		const target = targetSpot && getMonsterAt(match, targetSpot);
+		const facing = (type?: string) =>
+			me.frontRow.flatMap((m, slotIndex) =>
+				m && !m.faceDown && (!type || m.card.types?.includes(type))
+					? [{ owner: me.id, zone: 'front' as const, slotIndex }]
+					: []
+			);
+		const play: TacticalTrainerPlay = {
+			cardName: card.name,
+			owner: me.id,
+			targets: targetSpot ? [targetSpot] : [],
+			sources: []
+		};
+		match.trainerPlay = play;
 		me.hand.splice(idx, 1);
 		me.discard.push(card);
 		if (!isItem) {
@@ -457,12 +473,16 @@ export function playTacticalFieldOrSupporter(
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 덱에서 2장 드로우!`, 'trainer');
 		} else if (card.name === '강연') {
 			me.fireDamageBoost += 30;
+			play.targets = facing('Fire');
+			play.amount = 30;
 			pushTacticalLog(match, me.id, `🔥 서포트 '강연' 발동: 이번 턴 불꽃 포켓몬 기술 피해 +30!`, 'trainer');
 		} else if (card.name === '비주기') {
 			me.turnDamageBoost += 20;
+			play.targets = facing();
+			play.amount = 20;
 			pushTacticalLog(match, me.id, `🕶️ 서포트 '비주기' 발동: 이번 턴 내 포켓몬 기술 피해 +20!`, 'trainer');
 		} else if (target) {
-			applyAimedTrainer(match, card, target, picked.exitId);
+			applyAimedTrainer(match, card, target, play, picked.exitId);
 		} else {
 			me.turnDamageBoost += 20;
 			drawCards(me, 1);
@@ -478,6 +498,7 @@ function applyAimedTrainer(
 	match: TacticalMatchState,
 	card: TacticalCard,
 	target: TacticalMonsterSlot,
+	play: TacticalTrainerPlay,
 	exitId?: string
 ) {
 	const me = getTacticalPlayer(match, match.activePlayer);
@@ -486,6 +507,7 @@ function applyAimedTrainer(
 		case '상처약':
 		case '민화': {
 			const healed = card.name === '민화' ? 50 : 20;
+			play.amount = Math.min(target.damage, healed);
 			target.damage = Math.max(0, target.damage - healed);
 			if (card.name === '민화') target.status = 'normal';
 			return log(`체력 ${healed} 회복`);
@@ -501,6 +523,9 @@ function applyAimedTrainer(
 			for (const mon of me.bench) {
 				if (!mon) continue;
 				const rest = mon.attachedEnergies.filter((e) => e !== 'Lightning');
+				if (rest.length < mon.attachedEnergies.length) {
+					play.sources.push({ owner: me.id, zone: 'bench', slotIndex: me.bench.indexOf(mon) });
+				}
 				moved += mon.attachedEnergies.length - rest.length;
 				mon.attachedEnergies = rest;
 			}
@@ -513,7 +538,10 @@ function applyAimedTrainer(
 			me.hand.push(...target.evolvedFrom, target.card);
 			return log(`'${target.card.name}'을(를) 손패로`);
 		case '초련': {
-			const entering = switchWithBench(match, getTacticalOpponent(match, me.id), target, exitId);
+			const opponent = getTacticalOpponent(match, me.id);
+			const entering = switchWithBench(match, opponent, target, exitId);
+			const left = opponent.bench.findIndex((m) => m?.instanceId === target.instanceId);
+			if (left >= 0) play.sources = [{ owner: opponent.id, zone: 'bench', slotIndex: left }];
 			drawCards(me, 1);
 			return log(`상대 '${target.card.name}' 대신 '${entering?.card.name}' 출전, 1장 뽑기`);
 		}

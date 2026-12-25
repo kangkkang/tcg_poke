@@ -3,6 +3,7 @@
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
 	import TrapReveal from './TrapReveal.svelte';
+	import { TRAINER_AMOUNT_AT_MS, getTrainerFx } from './fx/trainer-presets';
 	import { TRAP_DAMAGE_AT, getTrapEffectMs } from './fx/trap-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
@@ -25,9 +26,10 @@
 		trapStage: TrapStage | null;
 		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
+		trainerNames: string;
 	}
 
-	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId, trainerNames }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
@@ -42,6 +44,7 @@
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
 	let extraHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	let trapPoints = $state<{ x: number; y: number }[]>([]);
+	let trainerPoints = $state<{ x: number; y: number }[]>([]);
 	let trapHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	const trapHitDelayMs = $derived(
 		trapStage ? getTrapEffectMs(trapStage.activation.card.tactical.trapTier) * TRAP_DAMAGE_AT : 0
@@ -64,12 +67,29 @@
 		bind:extraHits
 		bind:trapPoints
 		bind:trapHits
+		bind:trainerPoints
+		{trainerNames}
 	/>
 	{#each extraHits as hit, i (i)}
 		<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
 			<div class="damage-pop extra-hit"><strong>-{hit.damage}</strong></div>
 		</div>
 	{/each}
+	{#if cardVfx?.trainer?.amount}
+		{#key cardVfx.id}
+			{#each trainerPoints as point, i (i)}
+				<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
+					<div
+						class="damage-pop gain"
+						class:boost={getTrainerFx(cardVfx.trainer.cardName).at === 'row'}
+						style="animation-delay:{TRAINER_AMOUNT_AT_MS}ms"
+					>
+						<strong>+{cardVfx.trainer.amount}</strong>
+					</div>
+				</div>
+			{/each}
+		{/key}
+	{/if}
 	{#if trapStage}
 		{#key trapStage.activation.id}
 			{#if trapStage.phase === 'effect' && !gpuReady}
@@ -166,26 +186,6 @@
 								<strong>{cardVfx.headline}</strong>
 								<p>{cardVfx.subline}</p>
 							</div>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'trainer-cutin'}
-					{@const tacMeta = (cardVfx.card as Partial<TacticalCard>).tactical}
-					<!-- 4. Diagonal Speedline Supporter / Trap / Field Cut-in Banner -->
-					<div class="trainer-slash-bar">
-						<div class="speed-lines"></div>
-						<div class="cutin-card-holo">
-							<HoloCard card={cardVfx.card} lod="board" eagerImage={true} />
-						</div>
-						<div class="cutin-copy">
-							<span class="cutin-badge">
-								{#if tacMeta?.kind === 'field'}
-									🏟️ FIELD SPELL DEPLOY!
-								{:else}
-									🃏 SUPPORTER ACTIVATE
-								{/if}
-							</span>
-							<strong>{cardVfx.headline}</strong>
-							<p>{cardVfx.subline}</p>
 						</div>
 					</div>
 				{/if}
@@ -374,47 +374,6 @@
 		color: transparent;
 	}
 
-	/* Trainer Diagonal Cut-In */
-	.trainer-slash-bar {
-		width: min(560px, 94%);
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		padding: 0.75rem 1.15rem;
-		background: linear-gradient(105deg, rgba(15, 23, 42, 0.96) 20%, rgba(30, 41, 59, 0.92) 70%, var(--fx-glow));
-		border-top: 2px solid var(--fx-pri);
-		border-bottom: 2px solid var(--fx-pri);
-		transform: skewX(-8deg);
-		box-shadow: 0 18px 44px rgba(0, 0, 0, 0.75), 0 0 30px var(--fx-glow);
-		animation: slashIn 0.38s cubic-bezier(0.16, 1, 0.3, 1);
-	}
-	.cutin-card-holo {
-		width: 72px;
-		flex-shrink: 0;
-		transform: skewX(8deg);
-		filter: drop-shadow(0 0 16px var(--fx-glow));
-	}
-	.cutin-copy {
-		transform: skewX(8deg);
-	}
-	.cutin-badge {
-		font-size: 0.68rem;
-		font-weight: 900;
-		letter-spacing: 0.08em;
-		color: var(--fx-pri);
-	}
-	.cutin-copy strong {
-		display: block;
-		font-size: 1.02rem;
-		color: #fff;
-		margin: 0.1rem 0;
-	}
-	.cutin-copy p {
-		margin: 0;
-		font-size: 0.76rem;
-		color: #e2e8f0;
-	}
-
 	/* ---------------- ATTACK PROJECTILE & IMPACT ---------------- */
 	.attack-fx {
 		position: absolute;
@@ -539,6 +498,27 @@
 	.damage-pop.trap-hit {
 		--atk-pri: #f0abfc;
 		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	/* 회복과 피해 증가 */
+	.damage-pop.gain {
+		--atk-pri: #4ade80;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	.damage-pop.gain strong {
+		font-size: 2.3rem;
+		color: #bbf7d0;
+		text-shadow:
+			0 3px 0 #14532d,
+			0 0 18px rgba(74, 222, 128, 0.8);
+	}
+	.damage-pop.boost {
+		--atk-pri: #fb923c;
+	}
+	.damage-pop.boost strong {
+		color: #fed7aa;
+		text-shadow:
+			0 3px 0 #7c2d12,
+			0 0 18px rgba(251, 146, 60, 0.8);
 	}
 	@keyframes trapHitPop {
 		from {
@@ -712,16 +692,6 @@
 		}
 		to {
 			opacity: 0;
-		}
-	}
-	@keyframes slashIn {
-		from {
-			transform: skewX(-8deg) translateX(-90px);
-			opacity: 0;
-		}
-		to {
-			transform: skewX(-8deg) translateX(0);
-			opacity: 1;
 		}
 	}
 	@keyframes sparkFly {

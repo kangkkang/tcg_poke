@@ -22,6 +22,7 @@
 		choosable = false,
 		aimed = null,
 		readiness = null,
+		boost = 0,
 		isActor = false,
 		attackTargetId = undefined,
 		attackElement = 'Colorless',
@@ -55,6 +56,8 @@
 		aimed?: 'current' | 'option' | null;
 		/** 지금 공격할 수 있는지 알려 주는 글 */
 		readiness?: { ready: boolean; label: string } | null;
+		/** 이번 턴에 기술에 더해지는 피해 */
+		boost?: number;
 		isActor?: boolean;
 		attackTargetId?: string;
 		attackElement?: string;
@@ -230,6 +233,9 @@
 							<span class="badge-chip cond para">⚡마비</span>
 						{:else if monster.status === 'asleep'}
 							<span class="badge-chip cond sleep">💤잠듦</span>
+						{/if}
+						{#if boost > 0}
+							<span class="badge-chip hot">⚔️+{boost}</span>
 						{/if}
 						{#if monster.tempShield > 0}
 							<span class="badge-chip shield">🛡️-{monster.tempShield}</span>

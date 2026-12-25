@@ -1,9 +1,12 @@
+import { TRAINER_BODIES, type TrainerShaderId } from './trainer-shaders';
+
 /**
  * 배틀 이펙트 셰이더.
  * 좌표 p는 공격이면 맞는 포켓몬, 놓기면 놓은 자리를 중심으로 하고 존 너비에 비례한다.
  * c는 더하는 빛, al은 뒤를 가리는 정도.
  */
 export type FxShaderId =
+	| TrainerShaderId
 	| 'fire'
 	| 'water'
 	| 'lightning'
@@ -78,6 +81,7 @@ float rg=abs(l-.86*gr);c+=K2*.010*hit*fd/(rg+.008);
 `;
 
 const BODIES: Record<FxShaderId, string> = {
+	...TRAINER_BODIES,
 	fire:
 		ATTACK +
 		CHARGE('vec3(1.,.45,.1)') +
@@ -185,9 +189,9 @@ for(int i=0;i<2;i++){float f=float(i);vec2 q=rot(f*1.1-.5)*r*vec2(1.,3.1);float 
 vec2 bx=abs(p-vec2(0.,-.18))-vec2(.375,.53);float bd=abs(length(max(bx,0.))+min(max(bx.x,bx.y),0.)-.02);float ga=atan(p.y+.2,p.x);c+=K2*.007/(bd+.004)*(.35+1.2*pow(.5+.5*cos(ga+T*9.),4.))*ar*en;c+=sparks(r,5.,K2,.15+.5*smoothstep(.32,.7,T),.010,0.)*ar*en;`
 };
 
-/** 미리 준비할 셰이더. 함정 효과는 카드가 열리는 동안 준비한다 */
+/** 미리 준비할 셰이더. 함정 효과는 카드가 열리는 동안, 서포트와 아이템은 덱에 있는 것만 준비한다 */
 export const FX_WARM_IDS = (Object.keys(BODIES) as FxShaderId[]).filter(
-	(id) => id === 'trap-set' || !id.startsWith('trap-')
+	(id) => id === 'trap-set' || !/^(trap|item)-/.test(id)
 );
 
 export function fxFragmentSource(id: FxShaderId): string {

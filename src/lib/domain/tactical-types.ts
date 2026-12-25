@@ -1,3 +1,4 @@
+import type { TacticalSpot } from './tactical-choices';
 import type { StadiumThemeId } from '#lib/components/battle/battle-vfx';
 import type { SpecialCondition } from './ability-effects';
 import type { BattleLogItem, PlayerId } from './battle-engine';
@@ -119,6 +120,18 @@ export interface TacticalTrapActivation {
 	targets: TacticalTrapTarget[];
 }
 
+/** 서포트나 아이템을 쓴 기록. 화면이 효과를 받은 자리에 이펙트를 그리는 데 쓴다 */
+export interface TacticalTrainerPlay {
+	cardName: string;
+	owner: PlayerId;
+	/** 효과를 받은 포켓몬이 있던 자리 */
+	targets: TacticalSpot[];
+	/** 에너지가 나온 자리나 대신 나온 포켓몬이 있던 자리 */
+	sources: TacticalSpot[];
+	/** 대상 위에 띄울 숫자 */
+	amount?: number;
+}
+
 export interface TacticalMatchState {
 	roomId: string;
 	mode: 'online-sim' | 'local-pvp';
@@ -135,13 +148,14 @@ export interface TacticalMatchState {
 	winner: PlayerId | null;
 	winReason: string | null;
 	/** 이긴 까닭. 결과 화면의 설명에 쓴다 */
-	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | null;
+	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | 'time-out' | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
 	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
 	trapActivations: TacticalTrapActivation[]; // 이번 경기에서 발동한 함정 순서
+	trainerPlay: TacticalTrainerPlay | null; // 가장 최근에 쓴 서포트나 아이템
 }
 
 /** 전멸한 뒤 포켓몬을 다시 내보낼 수 있는 자기 턴 수 */

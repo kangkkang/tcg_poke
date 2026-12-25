@@ -25,6 +25,8 @@ interface FlightOptions {
 	back: string | null;
 	/** 뒤집힌 뒤 테두리에 빛이 한 바퀴 돈다 */
 	glow: boolean;
+	/** 덱에서 일어나는 이펙트를 기다리는 시간 */
+	waitMs: number;
 }
 
 export class DrawFlights {
@@ -54,7 +56,7 @@ export class DrawFlights {
 	fly(card: HTMLElement, id: string, options: FlightOptions) {
 		if (!this.#inDeck.delete(id)) return;
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const { side, angle, back, glow } = options;
+		const { side, angle, back, glow, waitMs } = options;
 		const deck = card.closest('.tac-table')?.querySelector(`[data-deck="${side}"]`);
 		if (!deck) return;
 		const from = deck.getBoundingClientRect();
@@ -66,13 +68,13 @@ export class DrawFlights {
 		if (order === 0) {
 			queueMicrotask(() => {
 				// 뒤에 오는 카드가 가리지 않게 마지막 카드가 꽂힌 다음에 빛난다
-				const landed = (this.#order[side] - 1) * FLIGHT[side].stagger + FLIGHT[side].duration;
+				const landed = waitMs + (this.#order[side] - 1) * FLIGHT[side].stagger + FLIGHT[side].duration;
 				this.#shiny.splice(0).forEach((shiny) => this.#glow(shiny, landed));
 				this.#order[side] = 0;
 			});
 		}
 		const { stagger, duration, flipFrom, flipMs, rise } = FLIGHT[side];
-		const delay = order * stagger;
+		const delay = waitMs + order * stagger;
 
 		const dx = from.left + from.width / 2 - to.left - to.width / 2;
 		const dy = from.top + from.height / 2 - to.top - to.height / 2;
