@@ -4,6 +4,8 @@
 	--opp: calc(var(--my) * 0.71);
 	--my-back: min(13.2cqw, 6.2cqh);
 	--opp-back: calc(var(--my) * 0.28);
+	/* 브라우저가 누른 자리에 그리는 파란 사각형을 끈다. 움직이는 카드 위에 잔상처럼 남는다 */
+	-webkit-tap-highlight-color: transparent;
 	--hand: min(24cqw, 11.6cqh);
 	--fan: calc(100cqw - 34px - var(--hand) * 0.4);
 	position: absolute;
@@ -360,9 +362,7 @@
 	margin-left: calc(var(--step) - var(--hand));
 	transform: translateY(var(--drop)) rotate(var(--angle));
 	transform-origin: 50% 120%;
-	transition:
-		transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-		opacity 0.2s;
+	transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 	cursor: pointer;
 }
 .hand-card:first-child {
@@ -374,8 +374,20 @@
 	isolation: isolate;
 	box-shadow: -3px 2px 9px rgba(0, 0, 0, 0.55);
 }
-.has-picked .hand-card:not(.picked) {
-	opacity: 0.72;
+/* 고르지 않은 카드는 어둡게 덮는다. 반투명하게 하면 겹친 뒤 카드가 비쳐 잔상처럼 보인다 */
+.hand-visual::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	border-radius: inherit;
+	background: rgba(4, 7, 18, 0.45);
+	opacity: 0;
+	transition: opacity 0.2s;
+	pointer-events: none;
+}
+.has-picked .hand-card:not(.picked) .hand-visual::after {
+	opacity: 1;
 }
 .hand-card.picked {
 	z-index: 12;
@@ -694,7 +706,9 @@
 .wide .hand-card:not(.picked):hover {
 	z-index: 11;
 	transform: translateY(-20px) scale(1.08);
-	opacity: 1;
+}
+.wide .hand-card:not(.picked):hover .hand-visual::after {
+	opacity: 0;
 }
 .wide .hand-card.picked {
 	transform: translateY(-46px) scale(1.18);
