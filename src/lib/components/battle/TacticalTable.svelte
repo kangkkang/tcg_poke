@@ -3,7 +3,7 @@
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
-	import { getTrainerSpots, type TacticalSpot } from '#lib/domain/tactical-choices';
+	import { getTrainerAim, type TacticalSpot } from '#lib/domain/tactical-choices';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
 	import type {
 		TacticalKnockout,
@@ -73,6 +73,7 @@
 		onOpenMenu: () => void;
 		onOpenDeck: () => void;
 		onOpenRetreat: () => void;
+		onDiscardFossil: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (faceDown: boolean) => void;
 		onPlayInstantCard: () => void;
@@ -119,6 +120,7 @@
 		onOpenMenu,
 		onOpenDeck,
 		onOpenRetreat,
+		onDiscardFossil,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
@@ -174,12 +176,26 @@
 		const spot = choosable(owner, zone, slotIndex);
 		if (spot) choice.choose(spot);
 	}
+	/** 고른 트레이너 카드를 쓸 수 있는 자리 */
+	const trainerAim = $derived(
+		isMyTurn && !choice && picked?.supertype === 'Trainer' && picked.tactical.kind === 'standard'
+			? getTrainerAim(match, picked)
+			: null
+	);
+	const aimedByTrainer = (owner: PlayerId, zone: TacticalSpot['zone'], slotIndex: number) =>
+		trainerAim?.spots.some((s) => s.owner === owner && s.zone === zone && s.slotIndex === slotIndex) ??
+		false;
 	const wantsFieldDrop = $derived(
 		isMyTurn &&
 			picked !== null &&
 			(picked.tactical.kind === 'field' ||
 				(picked.supertype === 'Trainer' && picked.tactical.kind === 'standard'))
 	);
+	/** 지금 고른 화석. 대기 자리에서 고른 것이 먼저다 */
+	const fossilName = $derived.by(() => {
+		const mon = selectedBenchSlot !== null ? me.bench[selectedBenchSlot] : attacker;
+		return isMyTurn && mon && !mon.faceDown && mon.card.tactical.fossil ? mon.card.name : null;
+	});
 	const canRetreat = $derived(isMyTurn && attacker !== null && !attacker.faceDown);
 	const targetPrizes = $derived(Math.max(me.targetKnockouts, me.prizes.length, opp.prizes.length));
 
@@ -198,9 +214,7 @@
 		if (!picked) return false;
 		if (picked.supertype === 'Energy') return mon !== null;
 		if (picked.supertype === 'Trainer') {
-			if (picked.tactical.kind !== 'standard') return false;
-			const spots = getTrainerSpots(match, picked);
-			return !spots || spots.some((s) => me.frontRow[s.slotIndex] === mon);
+			return picked.tactical.kind === 'standard' && !trainerAim;
 		}
 		return picked.evolvesFrom
 			? mon !== null && !mon.faceDown && mon.card.name === picked.evolvesFrom
@@ -247,7 +261,7 @@
 		inChain={inChain(isOwner ? 'me' : 'opp', 'front', index)}
 		heldDamage={heldFor(side.id, index)}
 		selected={mon !== null && index === (isOwner ? selectedAttackerSlot : selectedTargetSlot)}
-		dropHint={isOwner && canUseOnFront(mon)}
+		dropHint={(isOwner && canUseOnFront(mon)) || aimedByTrainer(side.id, 'front', index)}
 		choosable={choosable(side.id, 'front', index) !== undefined}
 		isActor={mon !== null &&
 			attackVfx?.attacker === side.id &&
@@ -406,7 +420,7 @@
 				{monster}
 				isOwner={true}
 				selected={selectedBenchSlot === i}
-				dropHint={canUseOnBench(monster)}
+				dropHint={canUseOnBench(monster) || aimedByTrainer(me.id, 'bench', i)}
 				choosable={choosable(me.id, 'bench', i) !== undefined}
 				onSlotClick={() => clickSlot(me.id, 'bench', i, () => onClickMyBenchSlot(i))}
 				{onInspect}
@@ -469,7 +483,11 @@
 	</div>
 	<div class="t-actions">
 		<div class="t-status">
-			{#if canRetreat && attacker}
+			{#if fossilName}
+				<button type="button" class="retreat-btn" disabled={Boolean(attackVfx)} onclick={onDiscardFossil}>
+					🗑 {fossilName} 버리기
+				</button>
+			{:else if canRetreat && attacker}
 				<button
 					type="button"
 					class="retreat-btn"

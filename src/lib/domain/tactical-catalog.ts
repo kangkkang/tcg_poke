@@ -59,6 +59,8 @@ export interface TacticalCardMeta {
 	fieldElement?: string;
 	stadiumTheme?: StadiumThemeId;
 	fieldEffect?: string;
+	/** 아이템이지만 포켓몬으로 내보내는 화석 */
+	fossil?: boolean;
 }
 
 export interface TacticalCard extends TcgCard {
@@ -740,6 +742,29 @@ export function estimateStandardCardCp(card: TcgCard): number {
 	if (card.subtypes.includes('2진화') || card.subtypes.includes('Stage 2')) return 5;
 	if (card.subtypes.includes('1진화') || card.subtypes.includes('Stage 1')) return 3;
 	return 2;
+}
+
+const FOSSIL_NAMES = new Set(['조개화석', '껍질화석', '비밀의호박']);
+
+/** 대전에서 화석을 체력 40의 무색 기본 포켓몬으로 바꾼다. 다른 카드는 그대로 둔다 */
+export function toBattleFossil(card: TacticalCard): TacticalCard {
+	if (card.supertype !== 'Trainer' || !FOSSIL_NAMES.has(card.name)) return card;
+	return {
+		...card,
+		supertype: 'Pokémon',
+		subtypes: ['화석'],
+		hp: 40,
+		types: ['Colorless'],
+		attacks: [],
+		weaknesses: [],
+		convertedRetreatCost: 0,
+		tactical: { ...card.tactical, fossil: true }
+	};
+}
+
+/** 진화 전 단계가 없는 진짜 포켓몬인지. 화석은 덱에서 찾거나 시작 손패로 보장하지 않는다 */
+export function isTrueBasic(card: TacticalCard): boolean {
+	return card.supertype === 'Pokémon' && !card.evolvesFrom && !card.tactical.fossil;
 }
 
 export function wrapAsTacticalCard(card: TcgCard): TacticalCard {

@@ -149,7 +149,7 @@ export function applyAttackEffects(ctx: AttackEffectContext) {
 }
 
 /** 고른 대기 포켓몬과, 고르지 않았으면 체력이 가장 많이 남은 포켓몬과 바꾼다. 바꿀 포켓몬이 없으면 null */
-function switchWithBench(
+export function switchWithBench(
 	match: TacticalMatchState,
 	side: TacticalPlayerState,
 	mon: TacticalMonsterSlot,
@@ -191,7 +191,9 @@ export function applyAttackMoves(ctx: AttackEffectContext) {
 		const front = defSide.frontRow.findIndex((m) => m?.instanceId === defender.instanceId);
 		if (front < 0) return;
 		defSide.frontRow[front] = null;
-		defSide.deck.splice(randomIndex(defSide.deck.length + 1), 0, defender.card);
+		for (const card of [...defender.evolvedFrom, defender.card]) {
+			defSide.deck.splice(randomIndex(defSide.deck.length + 1), 0, card);
+		}
 		badges.push('🌀 덱으로 되돌림!');
 	}
 }

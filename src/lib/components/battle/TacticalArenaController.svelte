@@ -10,6 +10,7 @@
 		deployFromBench,
 		getDeployBlockReason,
 		getRetreatBlockReason,
+		discardFossil,
 		placeOnBench,
 		manualFlipMonster,
 		playTacticalFieldOrSupporter,
@@ -32,7 +33,8 @@
 		getEndTurnBlockReason,
 		getForcedSwitchSpots,
 		getMonsterAt,
-		getTrainerSpots,
+		getExitSpots,
+		getTrainerAim,
 		getTrapSpots,
 		nextAttackChoice,
 		type AttackChoices,
@@ -1028,7 +1030,7 @@
 			);
 			selectedHandCardId = null;
 		} else if (card.supertype === 'Trainer' && card.tactical.kind === 'standard') {
-			handlePlayInstant(slotIdx);
+			handlePlayInstant({ owner: viewerId, zone: 'front', slotIndex: slotIdx });
 		} else if (card.tactical.kind === 'field') {
 			showError('필드 카드는 중앙 공유 필드 존을 클릭해 세팅하세요.');
 		} else if (card.tactical.kind === 'trap') {
@@ -1064,29 +1066,46 @@
 	}
 
 	/** 대상이 있는 카드는 누른 포켓몬에게 쓰고, 누르지 않았으면 고르게 한다 */
-	function handlePlayInstant(pressedSlot?: number) {
+	function handlePlayInstant(pressed?: TacticalSpot) {
 		const me = getTacticalPlayer(match, viewerId);
 		const card = me.hand.find((c) => c.id === selectedHandCardId);
 		if (!card) return;
-		const spots = getTrainerSpots(match, card);
-		if (!spots || spots.length === 0) return playInstant(card);
-		const pressed = pressedSlot === undefined ? null : me.frontRow[pressedSlot];
-		if (!pressed) {
+		const aim = card.supertype === 'Trainer' ? getTrainerAim(match, card) : null;
+		if (!aim) return playInstant(card);
+		if (aim.spots.length === 0) return showError(aim.missing);
+		if (!pressed || !getMonsterAt(match, pressed)) {
 			return askSpot({
-				title: `${card.name}: 쓸 포켓몬을 고르세요`,
-				spots,
+				title: aim.title,
+				spots: aim.spots,
 				cancel: () => {},
-				choose: (spot) => playInstant(card, spot.slotIndex)
+				choose: (spot) => playAimed(card, spot)
 			});
 		}
-		if (!spots.some((s) => s.slotIndex === pressedSlot)) {
-			return showError(`밝게 표시된 포켓몬에게 '${card.name}' 카드를 쓰세요.`);
-		}
-		playInstant(card, pressedSlot);
+		const fits = aim.spots.some(
+			(s) =>
+				s.owner === pressed.owner && s.zone === pressed.zone && s.slotIndex === pressed.slotIndex
+		);
+		if (!fits) return showError(`밝게 표시된 포켓몬에게 '${card.name}' 카드를 쓰세요.`);
+		playAimed(card, pressed);
 	}
 
-	function playInstant(card: TacticalCard, targetSlot?: number) {
-		const err = playTacticalFieldOrSupporter(match, card.id, targetSlot);
+	/** 초련은 나올 포켓몬을 맞는 쪽이 고른다. AI는 스스로 고른다 */
+	function playAimed(card: TacticalCard, target: TacticalSpot) {
+		if (card.name !== '초련' || match.mode !== 'local-pvp') return playInstant(card, { target });
+		askSpot({
+			title: '초련: 대신 나갈 포켓몬을 고르세요',
+			chooser: getTacticalPlayer(match, target.owner).name,
+			spots: getExitSpots(match),
+			choose: (spot) =>
+				playInstant(card, { target, exitId: getMonsterAt(match, spot)?.instanceId })
+		});
+	}
+
+	function playInstant(
+		card: TacticalCard,
+		picked?: Parameters<typeof playTacticalFieldOrSupporter>[2]
+	) {
+		const err = playTacticalFieldOrSupporter(match, card.id, picked);
 		if (err) return showError(err);
 		emitCardVfx(
 			card.tactical.kind === 'field' ? 'field-deploy' : 'trainer-cutin',
@@ -1210,7 +1229,12 @@
 				return;
 			}
 			const blocked = getDeployBlockReason(match, benchIdx);
+			// 화석은 출전할 자리가 없어도 버릴 수 있게 고른다
 			if (blocked) return showError(blocked);
+			if (!me.frontRow.includes(null) && mon.card.tactical.fossil) {
+				selectedBenchSlot = benchIdx;
+				return;
+			}
 			if (!me.frontRow.includes(null)) {
 				return showError('출전 존이 가득 찼습니다. 출전 중인 포켓몬을 후퇴시켜 교대하세요.');
 			}
@@ -1229,6 +1253,8 @@
 			const err = attachTacticalEnergy(match, card.id, benchIdx, 'bench');
 			if (err) return showError(err);
 			emitCardVfx('energy-attach', card, viewerId, card.name, '대기', me.bench[benchIdx]?.instanceId);
+		} else if (mon && card.supertype === 'Trainer' && card.tactical.kind === 'standard') {
+			return handlePlayInstant({ owner: viewerId, zone: 'bench', slotIndex: benchIdx });
 		} else {
 			return showError('이 카드는 대기 자리에 쓸 수 없습니다.');
 		}
@@ -1242,6 +1268,14 @@
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
 		retreatOpen = true;
+	}
+
+	function handleDiscardFossil() {
+		if (!canOpenAttackPicker || resolvingAttack) return;
+		const onBench = selectedBenchSlot !== null;
+		const slot = selectedBenchSlot ?? selectedAttackerSlot;
+		selectedBenchSlot = null;
+		showError(discardFossil(match, onBench ? 'bench' : 'front', slot));
 	}
 
 	const retreatOptions = $derived.by<RetreatOption[]>(() => {
@@ -1273,6 +1307,11 @@
 	function handleClickOppFrontSlot(slotIdx: number) {
 		const opp = getTacticalPlayer(match, viewerId === 'p1' ? 'p2' : 'p1');
 		if (!opp.frontRow[slotIdx]) return;
+		const card = getTacticalPlayer(match, viewerId).hand.find((c) => c.id === selectedHandCardId);
+		// 상대에게 쓰는 카드를 골랐으면 공격하지 않고 그 카드를 쓴다
+		if (card?.supertype === 'Trainer' && getTrainerAim(match, card)?.spots.some((s) => s.owner === opp.id)) {
+			return handlePlayInstant({ owner: opp.id, zone: 'front', slotIndex: slotIdx });
+		}
 		selectedTargetSlot = slotIdx;
 		openAttackPicker();
 	}
@@ -1529,9 +1568,10 @@
 	{onOpenMenu}
 	onOpenDeck={() => (showDeck = true)}
 	onOpenRetreat={handleOpenRetreat}
+	onDiscardFossil={handleDiscardFossil}
 	onPickHandCard={handlePickHandCard}
 	onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
-	onPlayInstantCard={handlePlayInstant}
+	onPlayInstantCard={() => handlePlayInstant()}
 	onClickMyFrontSlot={handleClickMyFrontSlot}
 	onClickOppFrontSlot={handleClickOppFrontSlot}
 	onClickMyBenchSlot={handleClickMyBenchSlot}

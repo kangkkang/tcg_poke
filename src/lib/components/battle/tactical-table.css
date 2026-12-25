@@ -550,6 +550,12 @@
 	display: none;
 }
 
+/* 카드를 쓸 수 있는 상대는 지금 겨눈 포켓몬이어도 표시를 바꾼다 */
+.tac-table .tslot.opp.drop-hint.drop-hint .mon-card-holder {
+	border-color: #38bdf8;
+	box-shadow: 0 0 16px rgba(56, 189, 248, 0.75);
+}
+
 /* 순서가 정해지기 전에는 손패를 보여 주지 않는다 */
 .opening .t-hand {
 	visibility: hidden;

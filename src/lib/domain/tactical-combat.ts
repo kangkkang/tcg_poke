@@ -718,7 +718,7 @@ export function commitTacticalAttack(
 		if (bonus.searchBasicCount > 0) {
 			let found = 0;
 			for (let i = 0; i < bonus.searchBasicCount; i += 1) {
-				const bIdx = atkSide.deck.findIndex((c) => isBasicPokemon(c));
+				const bIdx = atkSide.deck.findIndex((c) => isBasicPokemon(c) && !c.tactical.fossil);
 				if (bIdx === -1) break;
 				const [picked] = atkSide.deck.splice(bIdx, 1);
 				atkSide.hand.push(picked);
@@ -1079,8 +1079,14 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 	}
 
 	if (!ai.supporterUsedThisTurn) {
-		const supCard = ai.hand.find((c) => c.supertype === 'Trainer' && c.tactical.kind === 'standard');
-		if (supCard && playTacticalFieldOrSupporter(match, supCard.id) === null) {
+		// 쓸 대상이 없는 카드는 건너뛴다
+		const supCard = ai.hand.find(
+			(c) =>
+				c.supertype === 'Trainer' &&
+				c.tactical.kind === 'standard' &&
+				playTacticalFieldOrSupporter(match, c.id) === null
+		);
+		if (supCard) {
 			yield {
 				kind: 'trainer-cutin',
 				card: supCard,
