@@ -192,7 +192,7 @@
 							handleRemoveCard(card);
 						}}
 					>
-						✕ 제거
+						✕<span> 제거</span>
 					</button>
 				</div>
 				<span class="slot-card-name">{card.name}</span>
@@ -472,5 +472,23 @@
 		border: 1px solid rgba(52, 211, 153, 0.3);
 		padding: 0.35rem 0.7rem;
 		border-radius: 9px;
+	}
+
+	@media (max-width: 640px) {
+		.deck-20-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 0.8rem 0.55rem;
+		}
+		/* 카드가 작아 그림을 가리지 않게 ✕만 둔다 */
+		.floating-remove-btn {
+			top: 3px;
+			right: 3px;
+			width: 32px;
+			height: 32px;
+			padding: 0;
+		}
+		.floating-remove-btn span {
+			display: none;
+		}
 	}
 </style>

@@ -1,9 +1,10 @@
 import { getActiveAbilitySpecs, type SpecialCondition } from './ability-effects';
 import type { PlayerId } from './battle-engine';
-import type {
-	TacticalMatchState,
-	TacticalMonsterSlot,
-	TacticalPlayerState
+import {
+	RESCUE_TURNS,
+	type TacticalMatchState,
+	type TacticalMonsterSlot,
+	type TacticalPlayerState
 } from './tactical-types';
 
 let logSeq = 1;
@@ -102,13 +103,43 @@ export function applyEnterOrEvolveAbilities(
 	}
 }
 
+/** 전멸했고 손패에도 내보낼 포켓몬이 없는 쪽의 카운트다운을 시작한다 */
+function updateRescue(match: TacticalMatchState) {
+	for (const side of [match.p1, match.p2]) {
+		if ([...side.frontRow, ...side.bench].some(Boolean)) {
+			side.rescue = null;
+			continue;
+		}
+		// 첫 차례를 마치기 전의 빈 판은 전멸이 아니다
+		const firstTurn = side.id === match.firstPlayer ? 1 : 2;
+		const played =
+			match.turnNumber > firstTurn || match.knockouts.some((k) => k.owner === side.id);
+		const canSummon = side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		if (side.rescue || !played || canSummon) continue;
+		side.rescue = { turnsLeft: RESCUE_TURNS, startedTurn: match.turnNumber };
+		pushTacticalLog(match, side.id, `포켓몬이 모두 쓰러졌습니다. ${RESCUE_TURNS}턴 안에 내보내야 합니다.`, 'rule');
+	}
+}
+
+/** 전멸한 채로 자기 턴을 끝내면 남은 턴을 줄이고, 다 쓰면 진다 */
+export function countDownRescue(match: TacticalMatchState, side: TacticalPlayerState) {
+	if (!side.rescue || side.rescue.startedTurn === match.turnNumber) return;
+	side.rescue.turnsLeft -= 1;
+	if (side.rescue.turnsLeft > 0) return;
+	const winner = getTacticalOpponent(match, side.id);
+	match.winner = winner.id;
+	match.endedBy = 'wipe-out';
+	match.winReason = `${side.name}이(가) 포켓몬을 내보내지 못해 ${winner.name} 승리!`;
+	pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
+}
+
 export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 	if (match.winner) return;
 	const p1Goal =
 		match.p1.knockoutsScored >= match.p1.targetKnockouts || match.p1.prizes.length === 0;
 	const p2Goal =
 		match.p2.knockoutsScored >= match.p2.targetKnockouts || match.p2.prizes.length === 0;
-	if (!p1Goal && !p2Goal) return;
+	if (!p1Goal && !p2Goal) return updateRescue(match);
 
 	let winnerSide: TacticalPlayerState;
 	if (p1Goal && !p2Goal) {
@@ -128,6 +159,7 @@ export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 	}
 
 	match.winner = winnerSide.id;
+	match.endedBy = 'prizes';
 	match.winReason =
 		p1Goal && p2Goal
 			? `양측 동시 목표 달성 타이브레이커 ▶ ${winnerSide.name} 최종 승리!`
@@ -155,6 +187,7 @@ export function destroyMonsterDirectly(
 	const prizeTake = isEx ? 2 : 1;
 
 	victimSide.discard.push(...mon.evolvedFrom, monCard);
+	victimSide.trashedEnergy += mon.attachedEnergies.length;
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	const taken = scorer.prizes.splice(0, prizeTake);
@@ -301,6 +334,7 @@ export function triggerMonsterFlip(
 				const oppMon = opp.frontRow.find((m) => m && m.attachedEnergies.length > 0);
 				if (oppMon) {
 					oppMon.attachedEnergies.pop();
+					opp.trashedEnergy += 1;
 					summary += ' + 상대 에너지 1개 바운스!';
 				}
 			}
@@ -312,6 +346,7 @@ export function triggerMonsterFlip(
 				.sort((a, b) => b.attachedEnergies.length - a.attachedEnergies.length)[0];
 			if (richest) {
 				richest.attachedEnergies.pop();
+				opp.trashedEnergy += 1;
 				summary = `${richest.faceDown ? '뒷면 포켓몬' : richest.card.name}의 에너지 1개 파괴`;
 			} else {
 				summary = '파괴할 상대 에너지 없음';

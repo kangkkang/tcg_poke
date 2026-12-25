@@ -77,7 +77,7 @@
 		const gained = collectionStore.disenchantExtras();
 		toastMsg =
 			gained > 0
-				? `4장 초과 중복 카드를 분해해 +${gained}✦ 크래프팅 더스트를 획득했습니다!`
+				? `4장 초과 중복 카드를 분해해 +${gained}✦ 더스트를 획득했습니다!`
 				: '분해할 4장 초과 중복 카드가 없습니다.';
 	}
 </script>
@@ -151,7 +151,7 @@
 					</span>
 				{:else}
 					<span>
-						<strong>📖 내 바인더 수집 앨범</strong> · 수집 <strong>{collectionStore.uniqueOwnedCount}종</strong> (총 {collectionStore.totalOwnedCopies}장 · 크래프팅 더스트 <strong>{collectionStore.craftDust}✦</strong>) — 카드를 클릭하면 홀로그램을 자세히 볼 수 있습니다.
+						<strong>📖 내 바인더 수집 앨범</strong> · 수집 <strong>{collectionStore.uniqueOwnedCount}종</strong> (총 {collectionStore.totalOwnedCopies}장 · 더스트 <strong>{collectionStore.craftDust}✦</strong>) — 카드를 클릭하면 홀로그램을 자세히 볼 수 있습니다.
 					</span>
 				{/if}
 			</div>
@@ -260,6 +260,13 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
 		gap: 1.4rem 1.1rem;
+	}
+
+	@media (max-width: 640px) {
+		.card-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 1rem 0.7rem;
+		}
 	}
 
 	.grid-item {

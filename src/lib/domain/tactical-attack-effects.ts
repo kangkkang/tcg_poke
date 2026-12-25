@@ -136,6 +136,7 @@ export function applyAttackEffects(ctx: AttackEffectContext) {
 
 	for (let i = 0; i < bonus.trashEnemyEnergy && defender.attachedEnergies.length > 0; i += 1) {
 		defender.attachedEnergies.splice(randomIndex(defender.attachedEnergies.length), 1);
+		defSide.trashedEnergy += 1;
 		badges.push('에너지 1개 버림!');
 	}
 	if (bonus.lockEnemyAttack) {
@@ -191,6 +192,7 @@ export function applyAttackMoves(ctx: AttackEffectContext) {
 		const front = defSide.frontRow.findIndex((m) => m?.instanceId === defender.instanceId);
 		if (front < 0) return;
 		defSide.frontRow[front] = null;
+		defSide.trashedEnergy += defender.attachedEnergies.length;
 		for (const card of [...defender.evolvedFrom, defender.card]) {
 			defSide.deck.splice(randomIndex(defSide.deck.length + 1), 0, card);
 		}

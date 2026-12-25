@@ -22,6 +22,7 @@
 	import type { AttackOption } from './battle-helpers';
 	import CoinToss from './CoinToss.svelte';
 	import ChainResponse from './ChainResponse.svelte';
+	import RescueCount from './RescueCount.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
 	import {
 		getElementVfx,
@@ -305,6 +306,16 @@
 	</span>
 {/snippet}
 
+{#snippet rescue(side: TacticalMatchState['p1'])}
+	{#if side.rescue && !side.frontRow.some(Boolean) && knockouts.length === 0 && !match.winner}
+		<RescueCount
+			turnsLeft={side.rescue.turnsLeft}
+			mine={side.id === viewerId}
+			active={match.activePlayer === side.id}
+		/>
+	{/if}
+{/snippet}
+
 {#snippet front(mon: TacticalMonsterSlot | null, index: number, isOwner: boolean)}
 	{@const side = isOwner ? me : opp}
 	<TacticalFieldSlot
@@ -436,6 +447,7 @@
 		{#each opp.frontRow as mon, i (i)}
 			{@render front(mon, i, false)}
 		{/each}
+		{@render rescue(opp)}
 	</div>
 
 	<div class="t-center">
@@ -462,6 +474,7 @@
 		{#each me.frontRow as mon, i (i)}
 			{@render front(mon, i, true)}
 		{/each}
+		{@render rescue(me)}
 	</div>
 	<div class="t-row my-traps">
 		{#each me.trapRow as trap, i (i)}
@@ -557,7 +570,7 @@
 	<div class="t-deck">
 		<button type="button" class="deck-btn" onclick={onOpenDeck}>내 덱</button>
 		{@render prizeDots(me.prizes.length, 'me')}
-		{#if wide}<span class="pile">덱 {me.deck.length} · 트래시 {me.discard.length}</span>{/if}
+		{#if wide}<span class="pile">덱 {me.deck.length} · 트래시 {me.discard.length + me.trashedEnergy}</span>{/if}
 		{#if me.lastEmote}<span class="emote">{me.lastEmote}</span>{/if}
 	</div>
 	<div class="t-actions">

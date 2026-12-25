@@ -575,6 +575,18 @@
 	white-space: nowrap;
 }
 
+/* 휴대폰에서는 상대의 작은 카드를 고르는 동안만 키운다 */
+.tac-table:not(.wide):is(.aiming, .choosing) :is(.opp-bench, .opp-traps):has(.aimed, .choosable) {
+	z-index: 9;
+	transform: scale(1.42);
+}
+.opp-bench {
+	transform-origin: 0 20%;
+}
+.opp-traps {
+	transform-origin: 100% 20%;
+}
+
 /* 카드를 쓸 수 있는 상대는 지금 겨눈 포켓몬이어도 표시를 바꾼다 */
 .tac-table .tslot.opp.drop-hint.drop-hint .mon-card-holder {
 	border-color: #38bdf8;
@@ -732,6 +744,10 @@
 
 /* 가로로 돌린 휴대폰 */
 @container (max-height: 520px) {
+	.tac-table:is(.aiming, .choosing) :is(.opp-bench, .opp-traps):has(.aimed, .choosable) {
+		z-index: 9;
+		transform: scale(1.6);
+	}
 	.tac-table.wide {
 		padding-top: 6px;
 	}

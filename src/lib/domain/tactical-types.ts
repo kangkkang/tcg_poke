@@ -70,6 +70,9 @@ export interface TacticalPlayerState {
 	deck: TacticalCard[];
 	prizes: TacticalCard[];
 	discard: TacticalCard[];
+	/** 전멸해서 다시 포켓몬을 내보내야 하는 동안의 남은 턴. 아니면 null */
+	rescue: { turnsLeft: number; startedTurn: number } | null;
+	trashedEnergy: number; // 포켓몬에게 붙어 있다가 버려진 에너지 수
 	summonedThisTurn: boolean;
 	energyAttachedThisTurn: boolean;
 	supporterUsedThisTurn: boolean;
@@ -131,6 +134,8 @@ export interface TacticalMatchState {
 	pendingChain: TacticalChainPrompt | null;
 	winner: PlayerId | null;
 	winReason: string | null;
+	/** 이긴 까닭. 결과 화면의 설명에 쓴다 */
+	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
@@ -138,6 +143,9 @@ export interface TacticalMatchState {
 	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
 	trapActivations: TacticalTrapActivation[]; // 이번 경기에서 발동한 함정 순서
 }
+
+/** 전멸한 뒤 포켓몬을 다시 내보낼 수 있는 자기 턴 수 */
+export const RESCUE_TURNS = 3;
 
 export const TACTICAL_CP_CAPS: Record<BattleLeagueId, { cpCap: number; targetKos: number }> = {
 	rookie20: { cpCap: 45, targetKos: 3 }

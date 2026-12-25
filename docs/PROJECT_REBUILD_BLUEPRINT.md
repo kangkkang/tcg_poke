@@ -10035,6 +10035,9 @@ export interface TacticalPlayerState {
 	deck: TacticalCard[];
 	prizes: TacticalCard[];
 	discard: TacticalCard[];
+	/** 전멸해서 다시 포켓몬을 내보내야 하는 동안의 남은 턴. 아니면 null */
+	rescue: { turnsLeft: number; startedTurn: number } | null;
+	trashedEnergy: number; // 포켓몬에게 붙어 있다가 버려진 에너지 수
 	summonedThisTurn: boolean;
 	energyAttachedThisTurn: boolean;
 	supporterUsedThisTurn: boolean;
@@ -10096,6 +10099,8 @@ export interface TacticalMatchState {
 	pendingChain: TacticalChainPrompt | null;
 	winner: PlayerId | null;
 	winReason: string | null;
+	/** 이긴 까닭. 결과 화면의 설명에 쓴다 */
+	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
@@ -10103,6 +10108,9 @@ export interface TacticalMatchState {
 	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
 	trapActivations: TacticalTrapActivation[]; // 이번 경기에서 발동한 함정 순서
 }
+
+/** 전멸한 뒤 포켓몬을 다시 내보낼 수 있는 자기 턴 수 */
+export const RESCUE_TURNS = 3;
 
 export const TACTICAL_CP_CAPS: Record<BattleLeagueId, { cpCap: number; targetKos: number }> = {
 	rookie20: { cpCap: 45, targetKos: 3 }
@@ -10247,6 +10255,8 @@ function setupSide(
 		deck: pool,
 		prizes,
 		discard: [],
+		rescue: null,
+		trashedEnergy: 0,
 		summonedThisTurn: false,
 		energyAttachedThisTurn: false,
 		supporterUsedThisTurn: false,
@@ -10317,6 +10327,7 @@ export function createTacticalMatch(
 		pendingChain: null,
 		winner: null,
 		winReason: null,
+		endedBy: null,
 		notice: null,
 		p1,
 		p2,
@@ -10406,6 +10417,7 @@ export function summonTacticalMonster(
 	me.hand.splice(cardIdx, 1);
 	me.frontRow[slotIndex] = createMonsterSlot(card, slotIndex, faceDown, match.turnNumber);
 	me.summonedThisTurn = true;
+	me.rescue = null;
 
 	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
 	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
@@ -10625,6 +10637,7 @@ function applyAimedTrainer(
 		}
 		case '독수':
 			removeFromBoard(me, target);
+			me.trashedEnergy += target.attachedEnergies.length;
 			me.hand.push(...target.evolvedFrom, target.card);
 			return log(`'${target.card.name}'을(를) 손패로`);
 		case '초련': {
@@ -10654,6 +10667,7 @@ export function discardFossil(
 	if (!mon?.card.tactical.fossil) return '화석만 버릴 수 있습니다.';
 	if (!hasOtherPokemon(me, mon)) return '다른 포켓몬이 있어야 화석을 버릴 수 있습니다.';
 	removeFromBoard(me, mon);
+	me.trashedEnergy += mon.attachedEnergies.length;
 	me.discard.push(mon.card);
 	pushTacticalLog(match, me.id, `'${mon.card.name}'을(를) 버렸습니다.`, 'rule');
 	return null;
@@ -10713,6 +10727,7 @@ export function placeOnBench(
 	me.hand.splice(cardIdx, 1);
 	me.bench[benchIndex] = createMonsterSlot(card, benchIndex, false, match.turnNumber);
 	me.summonedThisTurn = true;
+	me.rescue = null;
 	pushTacticalLog(match, me.id, `대기 ${benchIndex + 1}에 '${card.name}' 배치!`, 'rule');
 	return null;
 }
@@ -10853,6 +10868,8 @@ import {
 	getTacticalOpponent,
 	getTacticalPlayer,
 	pushTacticalLog,
+	countDownRescue,
+	resolveTacticalVictoryCheck,
 	sweepKnockouts,
 	triggerMonsterFlip
 } from './tactical-effects';
@@ -11376,6 +11393,7 @@ export function commitTacticalAttack(
 		overchargedCount = Math.max(0, liveAttacker.attachedEnergies.length - baseCostLen);
 		if (overchargedCount > 0) {
 			liveAttacker.attachedEnergies.splice(baseCostLen, overchargedCount);
+			atkSide.trashedEnergy += overchargedCount;
 			const ocBonus = overchargedCount * bonus.overchargePerEnergy;
 			coreDmg += ocBonus;
 			fxNotes.push(`⚡오버차지 ×${overchargedCount} (+${ocBonus})`);
@@ -11488,6 +11506,7 @@ export function commitTacticalAttack(
 					: liveAttacker.attachedEnergies.length - 1;
 				if (at < 0) break;
 				liveAttacker.attachedEnergies.splice(at, 1);
+				atkSide.trashedEnergy += 1;
 			}
 			fxNotes.push(`에너지 -${bonus.discardSelfEnergy === 99 ? '전량' : bonus.discardSelfEnergy}`);
 		}
@@ -11519,6 +11538,7 @@ export function commitTacticalAttack(
 		}
 		if (bonus.disruptEnemyEnergy && !evading && liveDefender.attachedEnergies.length > 0) {
 			liveDefender.attachedEnergies.pop();
+			defSide.trashedEnergy += 1;
 			fxNotes.push('상대 에너지 -1 교란');
 			effectBadges.push('🔮 에너지 해킹!');
 		}
@@ -11629,7 +11649,10 @@ export function commitTacticalAttack(
 	const revealedHand = bonus.revealEnemyHand && !attackFailedOnCoin ? [...defSide.hand] : undefined;
 	sweepKnockouts(match, liveAttacker);
 	if (!match.winner) {
-		if (!attackFailedOnCoin) applyAttackMoves(effects);
+		if (!attackFailedOnCoin) {
+			applyAttackMoves(effects);
+			resolveTacticalVictoryCheck(match);
+		}
 		endTacticalTurn(match);
 	}
 	return {
@@ -11725,6 +11748,8 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	sweepKnockouts(match);
 	if (match.winner) return;
 	fillEmptyFront(match, ending);
+	countDownRescue(match, ending);
+	if (match.winner) return;
 
 	const nextId = match.activePlayer === 'p1' ? 'p2' : 'p1';
 	match.activePlayer = nextId;
@@ -11747,6 +11772,7 @@ export function endTacticalTurn(match: TacticalMatchState) {
 
 	if (drawCards(nextSide, 1) === 0 && nextSide.deck.length === 0) {
 		match.winner = ending.id;
+		match.endedBy = 'deck-out';
 		match.winReason = `${nextSide.name} 덱 소진(Deck Out)으로 ${ending.name} 승리!`;
 		pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
 		return;
@@ -11916,6 +11942,13 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 		}
 	}
 
+	// 카드를 써서 기본 포켓몬을 새로 얻었으면 빈 출전 존에 내보낸다
+	const drewBasic = ai.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+	if (!ai.frontRow.some(Boolean) && !ai.summonedThisTurn && drewBasic) {
+		yield* tacticalAiActions(match);
+		return;
+	}
+
 	while (ai.trapRow.some((s) => s === null)) {
 		const trapInHand = ai.hand.find((c) => c.tactical.kind === 'trap');
 		if (!trapInHand) break;
@@ -11948,40 +11981,17 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 		}
 	}
 }
-
-export function chooseTacticalAiAttack(match: TacticalMatchState): {
-	attackerSlotIndex: number;
-	attackIndex: number;
-	targetSlotIndex: number;
-} | null {
-	const ai = match.p2;
-	const p1 = match.p1;
-	const targetSlotIndex = p1.frontRow.findIndex((m) => m !== null);
-	if (targetSlotIndex < 0) return null;
-
-	for (let aIdx = 0; aIdx < 3; aIdx += 1) {
-		const m = ai.frontRow[aIdx];
-		if (!m || m.faceDown || getAttackLockReason(m, match.turnNumber) || !m.card.attacks?.length) continue;
-		for (let k = m.card.attacks.length - 1; k >= 0; k -= 1) {
-			const atk = m.card.attacks[k];
-			if (isAttackLockedByOverheat(m, k, match.turnNumber)) continue;
-			if (canPayAttackCost(m.attachedEnergies, atk.cost)) {
-				return { attackerSlotIndex: aIdx, attackIndex: k, targetSlotIndex };
-			}
-		}
-	}
-	return null;
-}
 ```
 
 #### F-6. 플립 · 특성 · 기절 정산 (`src/lib/domain/tactical-effects.ts`)
 ```ts
 import { getActiveAbilitySpecs, type SpecialCondition } from './ability-effects';
 import type { PlayerId } from './battle-engine';
-import type {
-	TacticalMatchState,
-	TacticalMonsterSlot,
-	TacticalPlayerState
+import {
+	RESCUE_TURNS,
+	type TacticalMatchState,
+	type TacticalMonsterSlot,
+	type TacticalPlayerState
 } from './tactical-types';
 
 let logSeq = 1;
@@ -12080,13 +12090,43 @@ export function applyEnterOrEvolveAbilities(
 	}
 }
 
+/** 전멸했고 손패에도 내보낼 포켓몬이 없는 쪽의 카운트다운을 시작한다 */
+function updateRescue(match: TacticalMatchState) {
+	for (const side of [match.p1, match.p2]) {
+		if ([...side.frontRow, ...side.bench].some(Boolean)) {
+			side.rescue = null;
+			continue;
+		}
+		// 첫 차례를 마치기 전의 빈 판은 전멸이 아니다
+		const firstTurn = side.id === match.firstPlayer ? 1 : 2;
+		const played =
+			match.turnNumber > firstTurn || match.knockouts.some((k) => k.owner === side.id);
+		const canSummon = side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		if (side.rescue || !played || canSummon) continue;
+		side.rescue = { turnsLeft: RESCUE_TURNS, startedTurn: match.turnNumber };
+		pushTacticalLog(match, side.id, `포켓몬이 모두 쓰러졌습니다. ${RESCUE_TURNS}턴 안에 내보내야 합니다.`, 'rule');
+	}
+}
+
+/** 전멸한 채로 자기 턴을 끝내면 남은 턴을 줄이고, 다 쓰면 진다 */
+export function countDownRescue(match: TacticalMatchState, side: TacticalPlayerState) {
+	if (!side.rescue || side.rescue.startedTurn === match.turnNumber) return;
+	side.rescue.turnsLeft -= 1;
+	if (side.rescue.turnsLeft > 0) return;
+	const winner = getTacticalOpponent(match, side.id);
+	match.winner = winner.id;
+	match.endedBy = 'wipe-out';
+	match.winReason = `${side.name}이(가) 포켓몬을 내보내지 못해 ${winner.name} 승리!`;
+	pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
+}
+
 export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 	if (match.winner) return;
 	const p1Goal =
 		match.p1.knockoutsScored >= match.p1.targetKnockouts || match.p1.prizes.length === 0;
 	const p2Goal =
 		match.p2.knockoutsScored >= match.p2.targetKnockouts || match.p2.prizes.length === 0;
-	if (!p1Goal && !p2Goal) return;
+	if (!p1Goal && !p2Goal) return updateRescue(match);
 
 	let winnerSide: TacticalPlayerState;
 	if (p1Goal && !p2Goal) {
@@ -12106,6 +12146,7 @@ export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 	}
 
 	match.winner = winnerSide.id;
+	match.endedBy = 'prizes';
 	match.winReason =
 		p1Goal && p2Goal
 			? `양측 동시 목표 달성 타이브레이커 ▶ ${winnerSide.name} 최종 승리!`
@@ -12133,6 +12174,7 @@ export function destroyMonsterDirectly(
 	const prizeTake = isEx ? 2 : 1;
 
 	victimSide.discard.push(...mon.evolvedFrom, monCard);
+	victimSide.trashedEnergy += mon.attachedEnergies.length;
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	const taken = scorer.prizes.splice(0, prizeTake);
@@ -12279,6 +12321,7 @@ export function triggerMonsterFlip(
 				const oppMon = opp.frontRow.find((m) => m && m.attachedEnergies.length > 0);
 				if (oppMon) {
 					oppMon.attachedEnergies.pop();
+					opp.trashedEnergy += 1;
 					summary += ' + 상대 에너지 1개 바운스!';
 				}
 			}
@@ -12290,6 +12333,7 @@ export function triggerMonsterFlip(
 				.sort((a, b) => b.attachedEnergies.length - a.attachedEnergies.length)[0];
 			if (richest) {
 				richest.attachedEnergies.pop();
+				opp.trashedEnergy += 1;
 				summary = `${richest.faceDown ? '뒷면 포켓몬' : richest.card.name}의 에너지 1개 파괴`;
 			} else {
 				summary = '파괴할 상대 에너지 없음';
@@ -12549,7 +12593,7 @@ export function resolveTrapSlot(
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
 				mark(opp.id, sumIdx);
-				if (sumMon.attachedEnergies.length > 0) sumMon.attachedEnergies.pop();
+				if (sumMon.attachedEnergies.pop()) opp.trashedEnergy += 1;
 				sumMon.overheatUntilTurn = match.turnNumber + 1;
 				effectLog = `상대 출전 몬스터 에너지 파괴 & 1턴 오버히트 봉인!`;
 			}
@@ -14216,26 +14260,22 @@ class CollectionStore {
 			this.grantCardBundle(pkg.entries);
 		}
 
-		const now = new Date().toISOString();
-		const deckCards: Record<string, number> = {};
-		for (const item of pkg.entries) {
-			deckCards[item.card.id] = (deckCards[item.card.id] ?? 0) + item.qty;
-		}
-
 		const deckId = `starter-rookie-${archetypeId}`;
-		const starterDeck: Deck60 = {
-			id: deckId,
-			name: pkg.deckTitle,
-			format: 'pocket20',
-			archetypeSlug: archetypeId,
-			cards: deckCards,
-			updatedAt: now
-		};
-
-		const existingIdx = this.decks.findIndex((d) => d.id === deckId);
-		if (existingIdx >= 0) {
-			this.decks[existingIdx] = starterDeck;
-		} else {
+		// 이미 받은 덱은 장착만 한다. 고친 구성을 되돌리지 않는다
+		let starterDeck = this.decks.find((d) => d.id === deckId);
+		if (!starterDeck) {
+			const cards: Record<string, number> = {};
+			for (const item of pkg.entries) {
+				cards[item.card.id] = (cards[item.card.id] ?? 0) + item.qty;
+			}
+			starterDeck = {
+				id: deckId,
+				name: pkg.deckTitle,
+				format: 'pocket20',
+				archetypeSlug: archetypeId,
+				cards,
+				updatedAt: new Date().toISOString()
+			};
 			this.decks = [starterDeck, ...this.decks];
 		}
 		this.activeDeckId = deckId;
@@ -14274,6 +14314,12 @@ class CollectionStore {
 		};
 	}
 
+
+	/** 도중에 그만둔 경기. 패배로 남기지만, 들어갔다 나오기를 되풀이해 얻지 못하게 경험치는 주지 않는다 */
+	recordForfeit() {
+		this.progression.battlesPlayed += 1;
+		this.persist();
+	}
 
 	/**
 	 * 활성 덱이 목표 리그 포맷과 호환되어 실제 배틀에 투입 가능한 경우 카드 배열로 실체화

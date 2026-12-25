@@ -114,6 +114,8 @@ function setupSide(
 		deck: pool,
 		prizes,
 		discard: [],
+		rescue: null,
+		trashedEnergy: 0,
 		summonedThisTurn: false,
 		energyAttachedThisTurn: false,
 		supporterUsedThisTurn: false,
@@ -184,6 +186,7 @@ export function createTacticalMatch(
 		pendingChain: null,
 		winner: null,
 		winReason: null,
+		endedBy: null,
 		notice: null,
 		p1,
 		p2,
@@ -273,6 +276,7 @@ export function summonTacticalMonster(
 	me.hand.splice(cardIdx, 1);
 	me.frontRow[slotIndex] = createMonsterSlot(card, slotIndex, faceDown, match.turnNumber);
 	me.summonedThisTurn = true;
+	me.rescue = null;
 
 	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
 	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
@@ -492,6 +496,7 @@ function applyAimedTrainer(
 		}
 		case '독수':
 			removeFromBoard(me, target);
+			me.trashedEnergy += target.attachedEnergies.length;
 			me.hand.push(...target.evolvedFrom, target.card);
 			return log(`'${target.card.name}'을(를) 손패로`);
 		case '초련': {
@@ -521,6 +526,7 @@ export function discardFossil(
 	if (!mon?.card.tactical.fossil) return '화석만 버릴 수 있습니다.';
 	if (!hasOtherPokemon(me, mon)) return '다른 포켓몬이 있어야 화석을 버릴 수 있습니다.';
 	removeFromBoard(me, mon);
+	me.trashedEnergy += mon.attachedEnergies.length;
 	me.discard.push(mon.card);
 	pushTacticalLog(match, me.id, `'${mon.card.name}'을(를) 버렸습니다.`, 'rule');
 	return null;
@@ -580,6 +586,7 @@ export function placeOnBench(
 	me.hand.splice(cardIdx, 1);
 	me.bench[benchIndex] = createMonsterSlot(card, benchIndex, false, match.turnNumber);
 	me.summonedThisTurn = true;
+	me.rescue = null;
 	pushTacticalLog(match, me.id, `대기 ${benchIndex + 1}에 '${card.name}' 배치!`, 'rule');
 	return null;
 }

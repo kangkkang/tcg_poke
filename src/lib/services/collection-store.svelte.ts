@@ -317,26 +317,22 @@ class CollectionStore {
 			this.grantCardBundle(pkg.entries);
 		}
 
-		const now = new Date().toISOString();
-		const deckCards: Record<string, number> = {};
-		for (const item of pkg.entries) {
-			deckCards[item.card.id] = (deckCards[item.card.id] ?? 0) + item.qty;
-		}
-
 		const deckId = `starter-rookie-${archetypeId}`;
-		const starterDeck: Deck60 = {
-			id: deckId,
-			name: pkg.deckTitle,
-			format: 'pocket20',
-			archetypeSlug: archetypeId,
-			cards: deckCards,
-			updatedAt: now
-		};
-
-		const existingIdx = this.decks.findIndex((d) => d.id === deckId);
-		if (existingIdx >= 0) {
-			this.decks[existingIdx] = starterDeck;
-		} else {
+		// 이미 받은 덱은 장착만 한다. 고친 구성을 되돌리지 않는다
+		let starterDeck = this.decks.find((d) => d.id === deckId);
+		if (!starterDeck) {
+			const cards: Record<string, number> = {};
+			for (const item of pkg.entries) {
+				cards[item.card.id] = (cards[item.card.id] ?? 0) + item.qty;
+			}
+			starterDeck = {
+				id: deckId,
+				name: pkg.deckTitle,
+				format: 'pocket20',
+				archetypeSlug: archetypeId,
+				cards,
+				updatedAt: new Date().toISOString()
+			};
 			this.decks = [starterDeck, ...this.decks];
 		}
 		this.activeDeckId = deckId;
@@ -375,6 +371,12 @@ class CollectionStore {
 		};
 	}
 
+
+	/** 도중에 그만둔 경기. 패배로 남기지만, 들어갔다 나오기를 되풀이해 얻지 못하게 경험치는 주지 않는다 */
+	recordForfeit() {
+		this.progression.battlesPlayed += 1;
+		this.persist();
+	}
 
 	/**
 	 * 활성 덱이 목표 리그 포맷과 호환되어 실제 배틀에 투입 가능한 경우 카드 배열로 실체화
