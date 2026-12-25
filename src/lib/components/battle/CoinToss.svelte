@@ -110,7 +110,7 @@
 	}
 	.calls {
 		display: flex;
-		gap: 1.6rem;
+		gap: 2rem;
 	}
 	.calls button {
 		display: flex;
@@ -128,7 +128,7 @@
 		cursor: pointer;
 	}
 	.calls img {
-		width: min(132px, 34cqh);
+		width: min(104px, 28cqh);
 		aspect-ratio: 1;
 		filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.6));
 		transition: transform 0.18s cubic-bezier(0.2, 1.3, 0.4, 1);
@@ -138,7 +138,7 @@
 	}
 	.outcome {
 		min-height: 2.2rem;
-		margin-top: 2rem;
+		margin-top: 1.8rem;
 	}
 	.turn {
 		--glow: #fb7185;

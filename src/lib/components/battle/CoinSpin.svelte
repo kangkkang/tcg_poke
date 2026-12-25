@@ -16,7 +16,7 @@
 	/** 미리 렌더링한 회전 장면: 5도 간격 72장이 9칸씩 놓여 있다. 0번은 앞면, 36번은 뒷면이다 */
 	const FRAMES = 72;
 	const COLUMNS = 9;
-	const CELL = 272;
+	const CELL = 216;
 	const TOSS_MS = 1450;
 	const SETTLE_MS = 900;
 	const TURNS = 5;
@@ -106,7 +106,7 @@
 		{#each { length: 14 } as _, i (i)}
 			<i
 				class="spark"
-				style="--a:{i * 25.7 + (i % 3) * 9}deg; --d:{104 + ((i * 37) % 62)}px; --s:{5 + ((i * 5) % 9)}px; --w:{(i * 23) % 110}ms"
+				style="--a:{i * 25.7 + (i % 3) * 9}deg; --d:{79 + ((i * 37) % 47)}px; --s:{4 + ((i * 5) % 7)}px; --w:{(i * 23) % 110}ms"
 			></i>
 		{/each}
 	{/if}
@@ -114,7 +114,7 @@
 
 <style>
 	.coin {
-		--size: min(168px, 40cqh);
+		--size: min(128px, 32cqh);
 		position: relative;
 		width: var(--size);
 		height: var(--size);
@@ -177,7 +177,7 @@
 	@keyframes sparkle {
 		from {
 			opacity: 1;
-			transform: rotate(var(--a)) translateX(60px) scale(0.4);
+			transform: rotate(var(--a)) translateX(46px) scale(0.4);
 		}
 		to {
 			opacity: 0;
