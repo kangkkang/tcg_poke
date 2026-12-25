@@ -3,6 +3,7 @@
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
+	import { getTrainerSpots, type TacticalSpot } from '#lib/domain/tactical-choices';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
 	import type {
 		TacticalKnockout,
@@ -14,6 +15,8 @@
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import BenchSlot from './BenchSlot.svelte';
 	import ChainLinks from './ChainLinks.svelte';
+	import ChoiceBar, { type BoardChoice } from './ChoiceBar.svelte';
+	import CoinToss from './CoinToss.svelte';
 	import ChainResponse from './ChainResponse.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
 	import {
@@ -44,6 +47,11 @@
 		knockouts: TacticalKnockout[];
 		knockoutsHeld: boolean;
 		trapStage: TrapStage | null;
+		/** 판에서 자리를 고르는 중 */
+		choice: BoardChoice | null;
+		/** 먼저 할 쪽을 정하는 동전 던지기. 끝났으면 null */
+		opening: { won: boolean; caller?: string; turnLabel: string } | null;
+		onOpened: () => void;
 		/** 기술을 고르는 중이라 고른 두 포켓몬만 밝게 둔다 */
 		picking: boolean;
 		/** 숫자가 뜨기 전이라 체력 막대에 아직 보이지 않게 할 피해 */
@@ -92,6 +100,9 @@
 		knockouts,
 		knockoutsHeld,
 		trapStage,
+		choice,
+		opening,
+		onOpened,
 		picking,
 		heldDamage,
 		chainLinks,
@@ -150,6 +161,19 @@
 			responder !== null &&
 			(side === 'me') === (responder.id === viewerId) &&
 			responseTraps.some((t) => t.slotIndex === index));
+	const choosable = (owner: PlayerId, zone: TacticalSpot['zone'], slotIndex: number) =>
+		choice?.spots.find((s) => s.owner === owner && s.zone === zone && s.slotIndex === slotIndex);
+	/** 고르는 중이면 그 자리를 고르고, 아니면 평소 동작을 한다 */
+	function clickSlot(
+		owner: PlayerId,
+		zone: TacticalSpot['zone'],
+		slotIndex: number,
+		otherwise?: () => void
+	) {
+		if (!choice) return otherwise?.();
+		const spot = choosable(owner, zone, slotIndex);
+		if (spot) choice.choose(spot);
+	}
 	const wantsFieldDrop = $derived(
 		isMyTurn &&
 			picked !== null &&
@@ -173,7 +197,11 @@
 		if (selectedBenchSlot !== null && mon === null) return true;
 		if (!picked) return false;
 		if (picked.supertype === 'Energy') return mon !== null;
-		if (picked.supertype === 'Trainer') return picked.tactical.kind === 'standard';
+		if (picked.supertype === 'Trainer') {
+			if (picked.tactical.kind !== 'standard') return false;
+			const spots = getTrainerSpots(match, picked);
+			return !spots || spots.some((s) => me.frontRow[s.slotIndex] === mon);
+		}
 		return picked.evolvesFrom
 			? mon !== null && !mon.faceDown && mon.card.name === picked.evolvesFrom
 			: mon === null;
@@ -220,6 +248,7 @@
 		heldDamage={heldFor(side.id, index)}
 		selected={mon !== null && index === (isOwner ? selectedAttackerSlot : selectedTargetSlot)}
 		dropHint={isOwner && canUseOnFront(mon)}
+		choosable={choosable(side.id, 'front', index) !== undefined}
 		isActor={mon !== null &&
 			attackVfx?.attacker === side.id &&
 			attackVfx.attackerInstanceId === mon.instanceId}
@@ -236,7 +265,10 @@
 			cardVfx?.kind === 'basic-summon' &&
 			cardVfx.targetInstanceId === mon.instanceId}
 		auraColor={cardVfx ? getElementVfx(cardVfx.element).primary : '#fde047'}
-		onSlotClick={() => (isOwner ? onClickMyFrontSlot(index) : onClickOppFrontSlot(index))}
+		onSlotClick={() =>
+			clickSlot(side.id, 'front', index, () =>
+				isOwner ? onClickMyFrontSlot(index) : onClickOppFrontSlot(index)
+			)}
 		{onInspect}
 	/>
 {/snippet}
@@ -246,6 +278,8 @@
 	class:wide
 	class:calm
 	class:picking
+	class:choosing={choice !== null}
+	class:opening={opening !== null}
 	class:chaining={chainLinks.length > 0}
 	class:arena-impact-shake={(attackVfx?.phase === 'impact' && !attackVfx.selfOnly) ||
 		(trapStage?.phase === 'effect' && trapStage.activation.card.tactical.trapTier === 'ultra')}
@@ -276,11 +310,15 @@
 		<span class="opp-face" data-hand="opp" aria-hidden="true">{opp.avatarEmoji}</span>
 		<div class="opp-info">
 			<strong>{opp.name}</strong>
-			<span>{@render prizeDots(opp.prizes.length, 'opp')} 손패 {opp.hand.length}{wide ? ` · 덱 ${opp.deck.length}` : ''}</span>
+			<span>{@render prizeDots(opp.prizes.length, 'opp')} 손패 {opp.hand.length - (opening && match.firstPlayer === opp.id ? 1 : 0)}{wide && !opening ? ` · 덱 ${opp.deck.length}` : ''}</span>
 		</div>
 		{#if opp.lastEmote}<span class="emote">{opp.lastEmote}</span>{/if}
-		<span class="turn-pill" class:mine={isMyTurn}>
-			{match.turnNumber}턴 · {match.winner ? '경기 끝' : isMyTurn ? '내 차례' : '상대 차례'}
+		<span class="turn-pill" class:mine={isMyTurn && !opening}>
+			{#if opening}순서 정하는 중{:else}{match.turnNumber}턴 · {match.winner
+					? '경기 끝'
+					: isMyTurn
+						? '내 차례'
+						: '상대 차례'}{/if}
 		</span>
 		<button type="button" class="round-btn" aria-label="아레나 설정" onclick={onOpenMenu}>⚙</button>
 	</header>
@@ -295,14 +333,22 @@
 				compact={!wide}
 				turnNumber={match.turnNumber}
 				{trap}
-				onSlotClick={() => {}}
+				choosable={choosable(opp.id, 'trap', i) !== undefined}
+				onSlotClick={() => clickSlot(opp.id, 'trap', i)}
 				{onInspect}
 			/>
 		{/each}
 	</div>
 	<div class="t-row opp-bench">
 		{#each opp.bench as monster, i (i)}
-			<BenchSlot index={i} {monster} isOwner={false} onSlotClick={() => {}} {onInspect} />
+			<BenchSlot
+				index={i}
+				{monster}
+				isOwner={false}
+				choosable={choosable(opp.id, 'bench', i) !== undefined}
+				onSlotClick={() => clickSlot(opp.id, 'bench', i)}
+				{onInspect}
+			/>
 		{/each}
 	</div>
 	<div class="t-row opp-front">
@@ -347,7 +393,7 @@
 				turnNumber={match.turnNumber}
 				{trap}
 				dropHint={isMyTurn && picked?.tactical.kind === 'trap' && trap === null}
-				onSlotClick={() => onClickMyTrapSlot(i)}
+				onSlotClick={() => clickSlot(me.id, 'trap', i, () => onClickMyTrapSlot(i))}
 				onFireTrap={() => onFireFreeTrap(i)}
 				{onInspect}
 			/>
@@ -361,7 +407,8 @@
 				isOwner={true}
 				selected={selectedBenchSlot === i}
 				dropHint={canUseOnBench(monster)}
-				onSlotClick={() => onClickMyBenchSlot(i)}
+				choosable={choosable(me.id, 'bench', i) !== undefined}
+				onSlotClick={() => clickSlot(me.id, 'bench', i, () => onClickMyBenchSlot(i))}
 				{onInspect}
 			/>
 		{/each}
@@ -441,12 +488,15 @@
 		<button
 			type="button"
 			class="end-btn"
-			disabled={!isMyTurn || Boolean(attackVfx)}
+			disabled={!isMyTurn || Boolean(attackVfx) || choice !== null || opening !== null}
 			onclick={onEndTurn}>턴 종료</button
 		>
 	</div>
 
-	{#if respondingTrap !== null && match.pendingChain && responseTraps.length > 0}
+	{#if opening}<CoinToss {...opening} ondone={onOpened} />{/if}
+	{#if choice}
+		<ChoiceBar {choice} />
+	{:else if respondingTrap !== null && match.pendingChain && responseTraps.length > 0}
 		<ChainResponse
 			trigger={match.pendingChain.trigger}
 			responder={match.mode === 'local-pvp' ? responder?.name : undefined}

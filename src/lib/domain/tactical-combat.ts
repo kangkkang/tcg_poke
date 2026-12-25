@@ -25,6 +25,7 @@ import {
 	getAttackLockReason,
 	type TacticalExtraHit
 } from './tactical-attack-effects';
+import type { AttackChoices } from './tactical-choices';
 import type { FieldEffectId, TacticalCard } from './tactical-catalog';
 import {
 	CONDITION_KO_META,
@@ -164,10 +165,10 @@ function getConditionalDamage(
 	return extra;
 }
 
-/** 고른 상대의 기술 중 에너지가 되는 가장 센 기술. 복사하는 기술은 다시 복사하지 않는다 */
-function pickCopiedAttack(attacker: TacticalMonsterSlot, target: TacticalMonsterSlot | null) {
-	if (!target || target.faceDown) return undefined;
-	return (target.card.attacks ?? [])
+/** 상대 포켓몬들의 기술 중 에너지가 되는 가장 센 기술. 복사하는 기술은 다시 복사하지 않는다 */
+function pickCopiedAttack(attacker: TacticalMonsterSlot, opponent: TacticalPlayerState) {
+	return [...opponent.frontRow, ...opponent.bench]
+		.flatMap((mon) => (mon && !mon.faceDown ? (mon.card.attacks ?? []) : []))
 		.filter(
 			(a) =>
 				canPayAttackCost(attacker.attachedEnergies, a.cost) &&
@@ -188,7 +189,7 @@ export function previewTacticalDamage(
 	const rawBase = getBaseDamage({ damage: rawDamage, text: attackText });
 	const bonus = parseAttackBonusSpec(attackText, rawDamage);
 	if (bonus.copyAttack) {
-		const copied = pickCopiedAttack(attacker, defender);
+		const copied = pickCopiedAttack(attacker, getTacticalOpponent(match, attackerSide.id));
 		if (!copied) return { total: 0, hitWeakness: false };
 		return previewTacticalDamage(match, attackerSide, attacker, defender, copied.damage, copied.text, copied.cost);
 	}
@@ -304,7 +305,8 @@ export function prepareTacticalAttack(
 	attackerSlotIndex: number,
 	attackIndex: number,
 	targetSlotIndex: number,
-	skipChainCheck = false
+	skipChainCheck = false,
+	choices?: AttackChoices
 ): PreparedTacticalAttack {
 	if (match.winner || match.pendingChain) return { error: '현재 체인 응답 대기 중입니다.' };
 	if (match.turnNumber === 1 && match.activePlayer === match.firstPlayer) {
@@ -375,19 +377,13 @@ export function prepareTacticalAttack(
 		}
 	}
 
-	const calc = previewTacticalDamage(
-		match,
-		me,
-		attacker,
-		defender,
-		atk.damage,
-		atk.text,
-		atk.cost
-	);
-	const spec = parseAttackBonusSpec(atk.text, atk.damage);
+	// 복사한 기술을 골랐으면 그 기술로 계산하고 보여 준다
+	const used = choices?.copied ?? atk;
+	const calc = previewTacticalDamage(match, me, attacker, defender, used.damage, used.text, used.cost);
+	const spec = parseAttackBonusSpec(used.text, used.damage);
 	const willKo = !defender.faceDown && defender.damage + calc.total >= (defender.card.hp ?? 70);
 	const elem =
-		atk.cost.find((c) => c !== 'Colorless') ?? attacker.card.types?.[0] ?? 'Colorless';
+		used.cost.find((c) => c !== 'Colorless') ?? attacker.card.types?.[0] ?? 'Colorless';
 
 	return {
 		ready: true,
@@ -405,7 +401,7 @@ export function prepareTacticalAttack(
 		hitWeakness: calc.hitWeakness,
 		willKo,
 		selfOnly:
-			getBaseDamage(atk) === 0 &&
+			getBaseDamage(used) === 0 &&
 			Boolean(spec.chargeEnergy || spec.callToBench || spec.switchSelf)
 	};
 }
@@ -429,7 +425,8 @@ export function commitTacticalAttack(
 	attackerSlotIndex: number,
 	attackIndex: number,
 	initialTargetSlot: number,
-	trapOutcome?: TrapResolutionOutcome
+	trapOutcome?: TrapResolutionOutcome,
+	choices?: AttackChoices
 ): TacticalAttackCommitResult {
 	if (match.winner) return {};
 	const atkSide = getTacticalPlayer(match, match.activePlayer);
@@ -456,8 +453,11 @@ export function commitTacticalAttack(
 
 	let atkSpec = attacker.card.attacks?.[attackIndex] ?? attacker.card.attacks?.[0];
 
+	// 대기 자리를 노리는 기술은 앞의 포켓몬을 건드리지 않는다
+	const snipedIdx = defSide.bench.findIndex((m) => m !== null && m.instanceId === choices?.snipeId);
+
 	let flippedCard: TacticalCard | undefined;
-	const wasFaceDown = defender.faceDown;
+	const wasFaceDown = defender.faceDown && snipedIdx < 0;
 	if (wasFaceDown) {
 		flippedCard = defender.card;
 		triggerMonsterFlip(match, defSide.id, targetIdx, false);
@@ -473,8 +473,7 @@ export function commitTacticalAttack(
 
 	const effectBadges: string[] = [];
 	if (parseAttackBonusSpec(atkSpec?.text, atkSpec?.damage).copyAttack) {
-		// 뒷면이던 포켓몬은 방금 앞면이 되었으므로 그 기술을 복사할 수 있다
-		const copied = pickCopiedAttack(liveAttacker, liveDefender);
+		const copied = choices?.copied ?? pickCopiedAttack(liveAttacker, defSide);
 		effectBadges.push(copied ? `복사: ${copied.name}` : '쓸 수 있는 기술 없음');
 		if (copied) atkSpec = copied;
 	}
@@ -501,6 +500,10 @@ export function commitTacticalAttack(
 		}
 		coreDmg = randomHits[targetIdx] * rawBaseDmg;
 	}
+	const sniping = bonus.snipe !== null && snipedIdx >= 0;
+	if (sniping) coreDmg = 0;
+	let snipedDmg = 0;
+	let snipedKo = false;
 
 	if (bonus.allyCountScaling) {
 		const allies = countMatchingFrontAllies(atkSide, bonus.allyCountScaling.element);
@@ -510,7 +513,7 @@ export function commitTacticalAttack(
 	}
 
 	if (bonus.coinFlips) {
-		coinResults = rollCoinFlips(bonus.coinFlips.count);
+		coinResults = choices?.coins ? [...choices.coins] : rollCoinFlips(bonus.coinFlips.count);
 		// 끝없이 이어지지 않게 12번까지만 던진다
 		while (bonus.coinFlips.untilTails && coinResults.at(-1) && coinResults.length < 12) {
 			coinResults.push(...rollCoinFlips(1));
@@ -581,7 +584,7 @@ export function commitTacticalAttack(
 	let hitWeakness = false;
 	const moveCostLen = atkSpec?.cost.length ?? 1;
 
-	if (!attackFailedOnCoin && (coreDmg > 0 || (rawBaseDmg > 0 && !bonus.randomHits))) {
+	if (!attackFailedOnCoin && (coreDmg > 0 || (rawBaseDmg > 0 && !bonus.randomHits && !sniping))) {
 		const auraBoost = computeTacticalAuraAttackBoost(atkSide, atkElem, moveCostLen);
 		if (auraBoost > 0) fxNotes.push(`오라 +${auraBoost}`);
 
@@ -736,6 +739,12 @@ export function commitTacticalAttack(
 			}
 			if (hit.length > 0) fxNotes.push(`스플래시 ${splashTotal} ×${hit.length}`);
 		}
+		const sniped = sniping ? defSide.bench[snipedIdx] : null;
+		if (sniped && sniped.evadeTurn !== match.turnNumber) {
+			sniped.damage += rawBaseDmg;
+			snipedDmg = rawBaseDmg;
+			snipedKo = sniped.damage >= (sniped.card.hp ?? 70);
+		}
 		randomHits.forEach((count, slotIndex) => {
 			if (count === 0 || slotIndex === targetIdx) return;
 			if (defSide.frontRow[slotIndex]?.faceDown) triggerMonsterFlip(match, defSide.id, slotIndex, false);
@@ -773,7 +782,8 @@ export function commitTacticalAttack(
 		bonus,
 		heads,
 		badges: effectBadges,
-		extraHits
+		extraHits,
+		choices
 	};
 	if (!attackFailedOnCoin) applyAttackEffects(effects);
 
@@ -805,11 +815,11 @@ export function commitTacticalAttack(
 	return {
 		flippedCard,
 		coinResults,
-		finalDamage: total,
+		finalDamage: total + snipedDmg,
 		hitWeakness,
-		isKo: defenderKo,
+		isKo: defenderKo || snipedKo,
 		effectBadges,
-		missed: attackFailedOnCoin || evading || (total === 0 && rawBaseDmg > 0),
+		missed: attackFailedOnCoin || (evading && !sniping) || (total + snipedDmg === 0 && rawBaseDmg > 0),
 		extraHits,
 		revealedHand
 	};

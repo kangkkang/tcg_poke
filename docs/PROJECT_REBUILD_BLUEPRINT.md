@@ -329,7 +329,7 @@ src/
   - **특성 4종(`ability-effects.ts` — 부록 E-1) & 후퇴**: 벤치 소환 시 `on-enter`, 진화 시 `on-evolve` 특성(상대 세트 함정 1장 투시 — 택티컬 전용 / 아군 전원 HP 회복, 합성 특성은 `15` / 자신에게 주력 기본 에너지 1개 부착), 생존 중 `aura` 특성(**동명 오라 중복 중첩 불가**: 아군 공격 `+10`, 아군 중갑 피격 `-10`, 후퇴 비용 `-1` + **1에너지 기술 `+5`**), 기절 시 `last-wish` 유언 특성(1장 드로우 / 공격자 화상·독·마비 / 공격자 `15`·`20` 반격)이 자동 발동합니다. 후퇴는 **손패가 아닌 배틀 포켓몬에 부착된 에너지를 `max(0, retreatCost - retreatDiscount)`개 트래쉬**하여 벤치와 교대합니다(`asleep`/`paralyzed` 상태에서는 공격·후퇴 모두 불가).
   - **공격 정산 & 동시 기절 & 체크업**: `parseAttackBonusSpec`으로 코인 토스(`rollCoinFlips`), 개체수 비례, 오버차지(`초과 에너지 × +25`), 부상·선제·역경·상대 에너지 비례, 지형 공명(`stadiumTheme`), 다중 약점(`+20` 가산식), 중갑 오라(`-10`) 및 `tempShield`(관통 기술/성소 공명 시 무시, **비관통 피격에 적용되는 즉시 `tempShield = 0` 소모**)를 계산하고 가시 반사(`thornsDamage` — **실피해 `finalDmg > 0` 발생 시 반격 후 즉시 `thornsDamage = 0` 소모**)·자힐·벤치 치유·에너지 가속(`열풍 날개` 등)/트래쉬(`홍련의 폭풍` `-2`, `10만볼트` `-1`)·벤치 스플래시·반동(`selfRecoil`)·상태이상(`poisoned`/`burned`/`paralyzed`/`asleep`)을 적용합니다. 이후 **수비 활성 기절 → 공격자 반동/가시/유언 기절 → 수비 벤치 스플래시 기절** 순으로 정산하며(프라이즈는 `VMAX 3장`, `ex/V/VSTAR/GX 2장`, 일반 `1장`), 양측 승리 조건 동시 충족 시 **승리 조건 충족 수(`프라이즈 0장` + `상대 필드 전멸`, 최대 2개) → 남은 벤치 포켓몬 수 → 현재 공격 플레이어** 순으로 승자를 가립니다. 턴 종료 체크업 시 종료 진영 `paralyzed` 자동 해제 후 `['p1', 'p2']` 순서로 배틀 포켓몬의 `poisoned`(`10` 피해), `burned`(`15` 피해 + `50%` 동전 회복), `asleep`(`50%` 동전 기상)을 순차 처리(도중 승자 발생 시 즉시 반환)하고, 다음 턴 시작 진영의 미소모 `tempShield = 0, thornsDamage = 0`을 해제한 뒤 1장을 드로우합니다.
 - **택티컬(`tactical`) 오프닝 · 행동 가드 · 오버히트 · 전투 커밋 공식 (`tactical-battle-engine.ts` + `tactical-combat.ts`)**:
-  - **오프닝 손패 확보 순서 & 초기 배치**: 각 플레이어 `frontRow 3칸` + `trapRow 3칸` + 중앙 공유 `activeField 1칸`, `3킬`(프라이즈 3점) 선취 승리. 셔플된 20장 풀에서 기본 포켓몬 1장을 꺼내 `frontRow[0]`에 배치(**`id === 'p2' && starter.tactical.kind === 'flip-monster'`이면 `faceDown = true`, 그 외 앞면**, `summonedTurn = 0`)한 뒤, **남은 19장을 다시 셔플해 시작 손패 5장과 프라이즈 3장을 순서대로 분리**하며(특정 카드 우선 추출 없음), 이어서 **선공 `p1`이 개막 `1장` 추가 드로우(`drawCards(p1, 1)`)를 수행해 개막 시점 손패는 `p1` 6장 / `p2` 5장**이 됩니다.
+  - **오프닝 손패 확보 순서 & 초기 배치**: 각 플레이어 `frontRow 3칸` + `trapRow 3칸` + 중앙 공유 `activeField 1칸`, `3킬`(프라이즈 3점) 선취 승리. 출전 존은 모두 비운 채 시작합니다. 셔플된 20장 풀에서 기본 포켓몬 1장을 꺼내 두고 **남은 19장을 다시 셔플해 5장을 더해 시작 손패 6장**을 만들고, 프라이즈 3장을 분리합니다. **먼저 할 쪽(`firstPlayer`)은 반반 확률로 정해지고 그쪽이 1장을 더 뽑아** 개막 시점 손패는 먼저 하는 쪽 7장, 나중에 하는 쪽 6장이 됩니다.
   - **행동별 가드 · 함정 조건 · 후퇴**:
     - 턴당 일반/뒷면 소환(`summonedThisTurn`) 1회, 수동 에너지 부착(`energyAttachedThisTurn`) 1회, 서포트(`supporterUsedThisTurn`) 1회, 필드 발동(`fieldPlayedThisTurn`) 1회(선공 `turnNumber === 1` 공격 불가).
     - **능동 반전 가드(`manualFlipMonster`)**: `slot.faceDown === true`이면서 **`slot.summonedTurn < match.turnNumber`**여야 가능(같은 턴 세트·은신 직후 재반전 불가).
@@ -7454,6 +7454,8 @@ export interface AttackBonusSpec {
 	revealEnemyHand: boolean;
 	/** 피해 칸이 비어 있고 설명글에만 적힌 피해 */
 	textDamage: number;
+	/** 맞을 상대를 대기 자리까지 포함해 고른다. bench면 대기 자리에서만 */
+	snipe: 'any' | 'bench' | null;
 	/** 상대 포켓몬을 무작위로 골라 피해를 주는 횟수 */
 	randomHits: number;
 	allyCountScaling: AllyCountScalingSpec | null;
@@ -7738,6 +7740,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		copyAttack: false,
 		revealEnemyHand: false,
 		textDamage: 0,
+		snipe: null,
 		randomHits: 0,
 		allyCountScaling: null,
 		coinFlips: null,
@@ -7859,6 +7862,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		const random = baseText.match(/랜덤으로\s*(\d+)번\s*선택.*?[×xX*]\s*(\d+)\s*(?:데미지|피해)/);
 		if (single) {
 			spec.textDamage = Number.parseInt(single[1], 10);
+			spec.snipe = /벤치/.test(single[0]) ? 'bench' : 'any';
 			// 고른 상대에게 주는 피해이므로 다른 포켓몬에게 번지지 않는다
 			spec.benchSplash = 0;
 		} else if (random) {
@@ -10183,22 +10187,13 @@ function setupSide(
 	const { targetKos } = TACTICAL_CP_CAPS[leagueId];
 	let pool = shuffle(built.cards);
 
-	// 첫 출전 기본 몬스터 1장 확보 후 나머지 19장에서 순수 랜덤 셔플 순서대로 시작 손패 5장 · 프라이즈 분리
-	const starterIdx = pool.findIndex(
-		(c) => c.supertype === 'Pokémon' && !c.evolvesFrom
-	);
+	// 첫 차례에 내보낼 기본 포켓몬 1장을 손패에 넣어 준다
+	const starterIdx = pool.findIndex((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
 	const starter = pool.splice(Math.max(0, starterIdx), 1)[0];
-
-	// 첫 기본 포켓몬 앞쪽에는 비포켓몬 카드만 남아 있으므로 다시 섞어 손패 편향을 제거
+	// 첫 기본 포켓몬 앞쪽에는 비포켓몬 카드만 남아 있으므로 다시 섞어 손패 편향을 없앤다
 	pool = shuffle(pool);
-	const hand = pool.splice(0, 5);
+	const hand = shuffle([starter, ...pool.splice(0, 5)]);
 	const prizes = pool.splice(0, targetKos);
-	const frontRow: (TacticalMonsterSlot | null)[] = [
-		createMonsterSlot(starter, 0, id === 'p2' && starter.tactical.kind === 'flip-monster', 0),
-		null,
-		null
-	];
-	frontRow[0]!.enteredFront = true;
 
 	return {
 		id,
@@ -10209,7 +10204,7 @@ function setupSide(
 		cpCap: built.cpCap,
 		knockoutsScored: 0,
 		targetKnockouts: targetKos,
-		frontRow,
+		frontRow: [null, null, null],
 		bench: [null, null, null],
 		trapRow: [null, null, null],
 		hand,
@@ -10268,8 +10263,9 @@ export function createTacticalMatch(
 		leagueId
 	);
 
-	// 1턴 시작 드로우 1장
-	drawCards(p1, 1);
+	// 동전 던지기 결과. 먼저 하는 쪽이 1장을 뽑고 시작한다
+	const firstPlayer: PlayerId = Math.random() < 0.5 ? 'p1' : 'p2';
+	drawCards(firstPlayer === 'p1' ? p1 : p2, 1);
 
 	const match: TacticalMatchState = {
 		roomId: `TAC-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -10279,8 +10275,8 @@ export function createTacticalMatch(
 		cpCap,
 		targetKnockouts: targetKos,
 		turnNumber: 1,
-		activePlayer: 'p1',
-		firstPlayer: 'p1',
+		activePlayer: firstPlayer,
+		firstPlayer,
 		sharedField: null,
 		pendingChain: null,
 		winner: null,
@@ -10460,8 +10456,7 @@ export function activateFreeChainTrap(
 	match: TacticalMatchState,
 	ownerId: PlayerId,
 	trapSlotIndex: number,
-	chosenEnemySlot?: number,
-	chosenAllySlot?: number
+	chosenSlot?: number
 ): string | null {
 	if (match.winner) return '이미 종료된 경기입니다.';
 	if (match.pendingChain) return '상대 행동에 응답할 함정을 먼저 골라 주세요.';
@@ -10471,19 +10466,19 @@ export function activateFreeChainTrap(
 	if (slot.card.tactical.trapTrigger !== 'free-chain') {
 		return '이 함정은 공격 선언 시 또는 상대 소환 시에만 체인 발동할 수 있습니다.';
 	}
-	const res = resolveTrapSlot(match, ownerId, trapSlotIndex, {
-		chosenEnemySlot,
-		chosenAllySlot
-	});
+	const res = resolveTrapSlot(match, ownerId, trapSlotIndex, { chosenSlot });
 	return res.activated ? null : (res.error ?? '발동 불가');
 }
 
 export function playTacticalFieldOrSupporter(
 	match: TacticalMatchState,
-	handCardId: string
+	handCardId: string,
+	/** 카드를 쓸 내 출전 존 번호. 없으면 알아서 고른다 */
+	targetSlot?: number
 ): string | null {
 	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	const me = getTacticalPlayer(match, match.activePlayer);
+	const chosen = targetSlot === undefined ? null : me.frontRow[targetSlot];
 	const idx = me.hand.findIndex((c) => c.id === handCardId);
 	if (idx < 0) return '손패에서 카드를 찾을 수 없습니다.';
 	const card = me.hand[idx];
@@ -10512,6 +10507,9 @@ export function playTacticalFieldOrSupporter(
 		}
 		if (!isItem && me.supporterUsedThisTurn) {
 			return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
+		}
+		if (['상처약', '민화', '이슬'].includes(card.name) && !me.frontRow.some(Boolean)) {
+			return '출전 중인 포켓몬이 있어야 쓸 수 있습니다.';
 		}
 		me.hand.splice(idx, 1);
 		me.discard.push(card);
@@ -10558,12 +10556,16 @@ export function playTacticalFieldOrSupporter(
 				'trainer'
 			);
 		} else if (card.name === '이슬') {
-			const target = me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ?? me.frontRow.find(Boolean);
+			const target =
+				chosen ??
+				me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ??
+				me.frontRow.find(Boolean);
 			if (target) target.attachedEnergies.push('Water');
 			pushTacticalLog(match, me.id, `💧 서포트 '이슬' 발동: 물 에너지 1개 즉시 가속 부착!`, 'trainer');
 		} else if (card.name === '민화' || card.name === '상처약') {
 			const healAmt = card.name === '민화' ? 50 : 20;
 			const target =
+				chosen ??
 				me.frontRow
 					.filter((s): s is TacticalMonsterSlot => Boolean(s) && (s!.damage > 0 || (card.name === '민화' && s!.status !== 'normal')))
 					.sort((a, b) => b.damage - a.damage)[0] ?? me.frontRow.find(Boolean);
@@ -10771,6 +10773,7 @@ import {
 	getAttackLockReason,
 	type TacticalExtraHit
 } from './tactical-attack-effects';
+import type { AttackChoices } from './tactical-choices';
 import type { FieldEffectId, TacticalCard } from './tactical-catalog';
 import {
 	CONDITION_KO_META,
@@ -10910,10 +10913,10 @@ function getConditionalDamage(
 	return extra;
 }
 
-/** 고른 상대의 기술 중 에너지가 되는 가장 센 기술. 복사하는 기술은 다시 복사하지 않는다 */
-function pickCopiedAttack(attacker: TacticalMonsterSlot, target: TacticalMonsterSlot | null) {
-	if (!target || target.faceDown) return undefined;
-	return (target.card.attacks ?? [])
+/** 상대 포켓몬들의 기술 중 에너지가 되는 가장 센 기술. 복사하는 기술은 다시 복사하지 않는다 */
+function pickCopiedAttack(attacker: TacticalMonsterSlot, opponent: TacticalPlayerState) {
+	return [...opponent.frontRow, ...opponent.bench]
+		.flatMap((mon) => (mon && !mon.faceDown ? (mon.card.attacks ?? []) : []))
 		.filter(
 			(a) =>
 				canPayAttackCost(attacker.attachedEnergies, a.cost) &&
@@ -10934,7 +10937,7 @@ export function previewTacticalDamage(
 	const rawBase = getBaseDamage({ damage: rawDamage, text: attackText });
 	const bonus = parseAttackBonusSpec(attackText, rawDamage);
 	if (bonus.copyAttack) {
-		const copied = pickCopiedAttack(attacker, defender);
+		const copied = pickCopiedAttack(attacker, getTacticalOpponent(match, attackerSide.id));
 		if (!copied) return { total: 0, hitWeakness: false };
 		return previewTacticalDamage(match, attackerSide, attacker, defender, copied.damage, copied.text, copied.cost);
 	}
@@ -11050,7 +11053,8 @@ export function prepareTacticalAttack(
 	attackerSlotIndex: number,
 	attackIndex: number,
 	targetSlotIndex: number,
-	skipChainCheck = false
+	skipChainCheck = false,
+	choices?: AttackChoices
 ): PreparedTacticalAttack {
 	if (match.winner || match.pendingChain) return { error: '현재 체인 응답 대기 중입니다.' };
 	if (match.turnNumber === 1 && match.activePlayer === match.firstPlayer) {
@@ -11121,19 +11125,13 @@ export function prepareTacticalAttack(
 		}
 	}
 
-	const calc = previewTacticalDamage(
-		match,
-		me,
-		attacker,
-		defender,
-		atk.damage,
-		atk.text,
-		atk.cost
-	);
-	const spec = parseAttackBonusSpec(atk.text, atk.damage);
+	// 복사한 기술을 골랐으면 그 기술로 계산하고 보여 준다
+	const used = choices?.copied ?? atk;
+	const calc = previewTacticalDamage(match, me, attacker, defender, used.damage, used.text, used.cost);
+	const spec = parseAttackBonusSpec(used.text, used.damage);
 	const willKo = !defender.faceDown && defender.damage + calc.total >= (defender.card.hp ?? 70);
 	const elem =
-		atk.cost.find((c) => c !== 'Colorless') ?? attacker.card.types?.[0] ?? 'Colorless';
+		used.cost.find((c) => c !== 'Colorless') ?? attacker.card.types?.[0] ?? 'Colorless';
 
 	return {
 		ready: true,
@@ -11151,7 +11149,7 @@ export function prepareTacticalAttack(
 		hitWeakness: calc.hitWeakness,
 		willKo,
 		selfOnly:
-			getBaseDamage(atk) === 0 &&
+			getBaseDamage(used) === 0 &&
 			Boolean(spec.chargeEnergy || spec.callToBench || spec.switchSelf)
 	};
 }
@@ -11175,7 +11173,8 @@ export function commitTacticalAttack(
 	attackerSlotIndex: number,
 	attackIndex: number,
 	initialTargetSlot: number,
-	trapOutcome?: TrapResolutionOutcome
+	trapOutcome?: TrapResolutionOutcome,
+	choices?: AttackChoices
 ): TacticalAttackCommitResult {
 	if (match.winner) return {};
 	const atkSide = getTacticalPlayer(match, match.activePlayer);
@@ -11202,8 +11201,11 @@ export function commitTacticalAttack(
 
 	let atkSpec = attacker.card.attacks?.[attackIndex] ?? attacker.card.attacks?.[0];
 
+	// 대기 자리를 노리는 기술은 앞의 포켓몬을 건드리지 않는다
+	const snipedIdx = defSide.bench.findIndex((m) => m !== null && m.instanceId === choices?.snipeId);
+
 	let flippedCard: TacticalCard | undefined;
-	const wasFaceDown = defender.faceDown;
+	const wasFaceDown = defender.faceDown && snipedIdx < 0;
 	if (wasFaceDown) {
 		flippedCard = defender.card;
 		triggerMonsterFlip(match, defSide.id, targetIdx, false);
@@ -11219,8 +11221,7 @@ export function commitTacticalAttack(
 
 	const effectBadges: string[] = [];
 	if (parseAttackBonusSpec(atkSpec?.text, atkSpec?.damage).copyAttack) {
-		// 뒷면이던 포켓몬은 방금 앞면이 되었으므로 그 기술을 복사할 수 있다
-		const copied = pickCopiedAttack(liveAttacker, liveDefender);
+		const copied = choices?.copied ?? pickCopiedAttack(liveAttacker, defSide);
 		effectBadges.push(copied ? `복사: ${copied.name}` : '쓸 수 있는 기술 없음');
 		if (copied) atkSpec = copied;
 	}
@@ -11247,6 +11248,10 @@ export function commitTacticalAttack(
 		}
 		coreDmg = randomHits[targetIdx] * rawBaseDmg;
 	}
+	const sniping = bonus.snipe !== null && snipedIdx >= 0;
+	if (sniping) coreDmg = 0;
+	let snipedDmg = 0;
+	let snipedKo = false;
 
 	if (bonus.allyCountScaling) {
 		const allies = countMatchingFrontAllies(atkSide, bonus.allyCountScaling.element);
@@ -11256,7 +11261,7 @@ export function commitTacticalAttack(
 	}
 
 	if (bonus.coinFlips) {
-		coinResults = rollCoinFlips(bonus.coinFlips.count);
+		coinResults = choices?.coins ? [...choices.coins] : rollCoinFlips(bonus.coinFlips.count);
 		// 끝없이 이어지지 않게 12번까지만 던진다
 		while (bonus.coinFlips.untilTails && coinResults.at(-1) && coinResults.length < 12) {
 			coinResults.push(...rollCoinFlips(1));
@@ -11327,7 +11332,7 @@ export function commitTacticalAttack(
 	let hitWeakness = false;
 	const moveCostLen = atkSpec?.cost.length ?? 1;
 
-	if (!attackFailedOnCoin && (coreDmg > 0 || (rawBaseDmg > 0 && !bonus.randomHits))) {
+	if (!attackFailedOnCoin && (coreDmg > 0 || (rawBaseDmg > 0 && !bonus.randomHits && !sniping))) {
 		const auraBoost = computeTacticalAuraAttackBoost(atkSide, atkElem, moveCostLen);
 		if (auraBoost > 0) fxNotes.push(`오라 +${auraBoost}`);
 
@@ -11482,6 +11487,12 @@ export function commitTacticalAttack(
 			}
 			if (hit.length > 0) fxNotes.push(`스플래시 ${splashTotal} ×${hit.length}`);
 		}
+		const sniped = sniping ? defSide.bench[snipedIdx] : null;
+		if (sniped && sniped.evadeTurn !== match.turnNumber) {
+			sniped.damage += rawBaseDmg;
+			snipedDmg = rawBaseDmg;
+			snipedKo = sniped.damage >= (sniped.card.hp ?? 70);
+		}
 		randomHits.forEach((count, slotIndex) => {
 			if (count === 0 || slotIndex === targetIdx) return;
 			if (defSide.frontRow[slotIndex]?.faceDown) triggerMonsterFlip(match, defSide.id, slotIndex, false);
@@ -11519,7 +11530,8 @@ export function commitTacticalAttack(
 		bonus,
 		heads,
 		badges: effectBadges,
-		extraHits
+		extraHits,
+		choices
 	};
 	if (!attackFailedOnCoin) applyAttackEffects(effects);
 
@@ -11551,11 +11563,11 @@ export function commitTacticalAttack(
 	return {
 		flippedCard,
 		coinResults,
-		finalDamage: total,
+		finalDamage: total + snipedDmg,
 		hitWeakness,
-		isKo: defenderKo,
+		isKo: defenderKo || snipedKo,
 		effectBadges,
-		missed: attackFailedOnCoin || evading || (total === 0 && rawBaseDmg > 0),
+		missed: attackFailedOnCoin || (evading && !sniping) || (total + snipedDmg === 0 && rawBaseDmg > 0),
 		extraHits,
 		revealedHand
 	};
@@ -12345,8 +12357,8 @@ export function resolveTrapSlot(
 		attackerSlotIndex?: number;
 		targetSlotIndex?: number;
 		summonedSlotIndex?: number;
-		chosenEnemySlot?: number;
-		chosenAllySlot?: number;
+		/** 사람이 고른 자리 번호 */
+		chosenSlot?: number;
 	}
 ): TrapResolutionOutcome {
 	const owner = getTacticalPlayer(match, ownerId);
@@ -12405,7 +12417,8 @@ export function resolveTrapSlot(
 		}
 		case 'smoke-swap': {
 			const curIdx = ctx?.targetSlotIndex ?? 0;
-			const altIdx = owner.frontRow.findIndex((m, idx) => m !== null && idx !== curIdx);
+			const altIdx =
+				ctx?.chosenSlot ?? owner.frontRow.findIndex((m, idx) => m !== null && idx !== curIdx);
 			mark(ownerId, curIdx);
 			mark(ownerId, altIdx);
 			if (altIdx >= 0 && owner.frontRow[altIdx]) {
@@ -12419,7 +12432,7 @@ export function resolveTrapSlot(
 			break;
 		}
 		case 'emergency-capsule': {
-			const allyIdx = ctx?.chosenAllySlot ?? owner.frontRow.findIndex((m) => m !== null);
+			const allyIdx = ctx?.chosenSlot ?? owner.frontRow.findIndex((m) => m !== null);
 			const ally = allyIdx >= 0 ? owner.frontRow[allyIdx] : null;
 			if (ally) {
 				const elem = ally.card.types?.[0] ?? 'Colorless';
@@ -12465,7 +12478,7 @@ export function resolveTrapSlot(
 			break;
 		}
 		case 'trap-jammer': {
-			const oppTrapIdx = opp.trapRow.findIndex((t) => t !== null);
+			const oppTrapIdx = ctx?.chosenSlot ?? opp.trapRow.findIndex((t) => t !== null);
 			mark(opp.id, Math.max(0, oppTrapIdx), 'trap');
 			if (oppTrapIdx >= 0 && opp.trapRow[oppTrapIdx]) {
 				const broken = opp.trapRow[oppTrapIdx]!;
@@ -12481,7 +12494,7 @@ export function resolveTrapSlot(
 		}
 		case 'lunar-cloak': {
 			const faceUpIdx =
-				ctx?.chosenAllySlot ?? owner.frontRow.findIndex((m) => m !== null && !m.faceDown);
+				ctx?.chosenSlot ?? owner.frontRow.findIndex((m) => m !== null && !m.faceDown);
 			const ally = faceUpIdx >= 0 ? owner.frontRow[faceUpIdx] : null;
 			if (ally) {
 				mark(ownerId, faceUpIdx);
@@ -12533,7 +12546,7 @@ export function resolveTrapSlot(
 		}
 		case 'ultra-judgment-bolt': {
 			// 가장 위협적인(HP 높거나 앞면 에이스) 상대 몬스터 또는 지정 슬롯 플립 없이 즉사 파괴
-			let targetIdx = ctx?.chosenEnemySlot ?? -1;
+			let targetIdx = ctx?.chosenSlot ?? -1;
 			if (targetIdx < 0 || !opp.frontRow[targetIdx]) {
 				let bestScore = -1;
 				opp.frontRow.forEach((m, idx) => {

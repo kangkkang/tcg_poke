@@ -76,7 +76,7 @@
 						{opt.text ?? ''}
 					</span>
 				{/if}
-				{#if targetHp && !opt.disabledReason && Number(opt.damage) > 0}
+				{#if targetHp && !opt.disabledReason && !opt.aimed && Number(opt.damage) > 0}
 					<span class="row-result">
 						<span class="bar">
 							<i class="lost" style="width:{percent(targetHp.now)}%"></i>

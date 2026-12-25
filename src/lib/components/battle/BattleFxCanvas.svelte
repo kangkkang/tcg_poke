@@ -105,7 +105,9 @@
 		const shell = canvas?.closest('.tac-table');
 		const zone =
 			(instanceId ? shell?.querySelector(`[data-mon-id="${instanceId}"]`) : null) ??
-			shell?.querySelector(fallback);
+			shell?.querySelector(fallback) ??
+			// 빈 판에서 시연할 때
+			shell?.querySelector(fallback.replace('[data-mon-id]', ''));
 		if (!zone || !canvas) return null;
 		const base = canvas.getBoundingClientRect();
 		const rect = zone.getBoundingClientRect();
@@ -135,9 +137,12 @@
 			// 피해 숫자가 화면 끝에서 잘리지 않게 한다
 			const width = canvas?.clientWidth ?? 0;
 			const margin = Math.min(84, width / 2);
+			// 세로 화면에서는 상대 대기 자리와 기술 이름표가 같은 높이라 숫자를 이름표 아래에 띄운다
+			const height = canvas?.clientHeight ?? 0;
+			const minY = height > width ? height * 0.08 + 88 : 0;
 			hitPoint = {
 				x: Math.min(width - margin, Math.max(margin, to.x)),
-				y: to.top + to.height * 0.6
+				y: Math.max(minY, to.top + to.height * 0.6)
 			};
 			if (event.selfOnly) {
 				engine?.play({

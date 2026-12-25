@@ -86,6 +86,8 @@ export interface AttackBonusSpec {
 	revealEnemyHand: boolean;
 	/** 피해 칸이 비어 있고 설명글에만 적힌 피해 */
 	textDamage: number;
+	/** 맞을 상대를 대기 자리까지 포함해 고른다. bench면 대기 자리에서만 */
+	snipe: 'any' | 'bench' | null;
 	/** 상대 포켓몬을 무작위로 골라 피해를 주는 횟수 */
 	randomHits: number;
 	allyCountScaling: AllyCountScalingSpec | null;
@@ -370,6 +372,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		copyAttack: false,
 		revealEnemyHand: false,
 		textDamage: 0,
+		snipe: null,
 		randomHits: 0,
 		allyCountScaling: null,
 		coinFlips: null,
@@ -491,6 +494,7 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		const random = baseText.match(/랜덤으로\s*(\d+)번\s*선택.*?[×xX*]\s*(\d+)\s*(?:데미지|피해)/);
 		if (single) {
 			spec.textDamage = Number.parseInt(single[1], 10);
+			spec.snipe = /벤치/.test(single[0]) ? 'bench' : 'any';
 			// 고른 상대에게 주는 피해이므로 다른 포켓몬에게 번지지 않는다
 			spec.benchSplash = 0;
 		} else if (random) {

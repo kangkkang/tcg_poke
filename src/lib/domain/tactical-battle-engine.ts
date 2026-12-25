@@ -87,22 +87,13 @@ function setupSide(
 	const { targetKos } = TACTICAL_CP_CAPS[leagueId];
 	let pool = shuffle(built.cards);
 
-	// 첫 출전 기본 몬스터 1장 확보 후 나머지 19장에서 순수 랜덤 셔플 순서대로 시작 손패 5장 · 프라이즈 분리
-	const starterIdx = pool.findIndex(
-		(c) => c.supertype === 'Pokémon' && !c.evolvesFrom
-	);
+	// 첫 차례에 내보낼 기본 포켓몬 1장을 손패에 넣어 준다
+	const starterIdx = pool.findIndex((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
 	const starter = pool.splice(Math.max(0, starterIdx), 1)[0];
-
-	// 첫 기본 포켓몬 앞쪽에는 비포켓몬 카드만 남아 있으므로 다시 섞어 손패 편향을 제거
+	// 첫 기본 포켓몬 앞쪽에는 비포켓몬 카드만 남아 있으므로 다시 섞어 손패 편향을 없앤다
 	pool = shuffle(pool);
-	const hand = pool.splice(0, 5);
+	const hand = shuffle([starter, ...pool.splice(0, 5)]);
 	const prizes = pool.splice(0, targetKos);
-	const frontRow: (TacticalMonsterSlot | null)[] = [
-		createMonsterSlot(starter, 0, id === 'p2' && starter.tactical.kind === 'flip-monster', 0),
-		null,
-		null
-	];
-	frontRow[0]!.enteredFront = true;
 
 	return {
 		id,
@@ -113,7 +104,7 @@ function setupSide(
 		cpCap: built.cpCap,
 		knockoutsScored: 0,
 		targetKnockouts: targetKos,
-		frontRow,
+		frontRow: [null, null, null],
 		bench: [null, null, null],
 		trapRow: [null, null, null],
 		hand,
@@ -172,8 +163,9 @@ export function createTacticalMatch(
 		leagueId
 	);
 
-	// 1턴 시작 드로우 1장
-	drawCards(p1, 1);
+	// 동전 던지기 결과. 먼저 하는 쪽이 1장을 뽑고 시작한다
+	const firstPlayer: PlayerId = Math.random() < 0.5 ? 'p1' : 'p2';
+	drawCards(firstPlayer === 'p1' ? p1 : p2, 1);
 
 	const match: TacticalMatchState = {
 		roomId: `TAC-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -183,8 +175,8 @@ export function createTacticalMatch(
 		cpCap,
 		targetKnockouts: targetKos,
 		turnNumber: 1,
-		activePlayer: 'p1',
-		firstPlayer: 'p1',
+		activePlayer: firstPlayer,
+		firstPlayer,
 		sharedField: null,
 		pendingChain: null,
 		winner: null,
@@ -364,8 +356,7 @@ export function activateFreeChainTrap(
 	match: TacticalMatchState,
 	ownerId: PlayerId,
 	trapSlotIndex: number,
-	chosenEnemySlot?: number,
-	chosenAllySlot?: number
+	chosenSlot?: number
 ): string | null {
 	if (match.winner) return '이미 종료된 경기입니다.';
 	if (match.pendingChain) return '상대 행동에 응답할 함정을 먼저 골라 주세요.';
@@ -375,19 +366,19 @@ export function activateFreeChainTrap(
 	if (slot.card.tactical.trapTrigger !== 'free-chain') {
 		return '이 함정은 공격 선언 시 또는 상대 소환 시에만 체인 발동할 수 있습니다.';
 	}
-	const res = resolveTrapSlot(match, ownerId, trapSlotIndex, {
-		chosenEnemySlot,
-		chosenAllySlot
-	});
+	const res = resolveTrapSlot(match, ownerId, trapSlotIndex, { chosenSlot });
 	return res.activated ? null : (res.error ?? '발동 불가');
 }
 
 export function playTacticalFieldOrSupporter(
 	match: TacticalMatchState,
-	handCardId: string
+	handCardId: string,
+	/** 카드를 쓸 내 출전 존 번호. 없으면 알아서 고른다 */
+	targetSlot?: number
 ): string | null {
 	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	const me = getTacticalPlayer(match, match.activePlayer);
+	const chosen = targetSlot === undefined ? null : me.frontRow[targetSlot];
 	const idx = me.hand.findIndex((c) => c.id === handCardId);
 	if (idx < 0) return '손패에서 카드를 찾을 수 없습니다.';
 	const card = me.hand[idx];
@@ -416,6 +407,9 @@ export function playTacticalFieldOrSupporter(
 		}
 		if (!isItem && me.supporterUsedThisTurn) {
 			return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
+		}
+		if (['상처약', '민화', '이슬'].includes(card.name) && !me.frontRow.some(Boolean)) {
+			return '출전 중인 포켓몬이 있어야 쓸 수 있습니다.';
 		}
 		me.hand.splice(idx, 1);
 		me.discard.push(card);
@@ -462,12 +456,16 @@ export function playTacticalFieldOrSupporter(
 				'trainer'
 			);
 		} else if (card.name === '이슬') {
-			const target = me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ?? me.frontRow.find(Boolean);
+			const target =
+				chosen ??
+				me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ??
+				me.frontRow.find(Boolean);
 			if (target) target.attachedEnergies.push('Water');
 			pushTacticalLog(match, me.id, `💧 서포트 '이슬' 발동: 물 에너지 1개 즉시 가속 부착!`, 'trainer');
 		} else if (card.name === '민화' || card.name === '상처약') {
 			const healAmt = card.name === '민화' ? 50 : 20;
 			const target =
+				chosen ??
 				me.frontRow
 					.filter((s): s is TacticalMonsterSlot => Boolean(s) && (s!.damage > 0 || (card.name === '민화' && s!.status !== 'normal')))
 					.sort((a, b) => b.damage - a.damage)[0] ?? me.frontRow.find(Boolean);

@@ -1,6 +1,7 @@
 import type { AttackBonusSpec } from './attack-effects';
 import type { PlayerId } from './battle-engine';
 import { createMonsterSlot } from './tactical-battle-engine';
+import { listChargeTargets, type AttackChoices } from './tactical-choices';
 import { applyEnterOrEvolveAbilities } from './tactical-effects';
 import type { TacticalMatchState, TacticalMonsterSlot, TacticalPlayerState } from './tactical-types';
 
@@ -24,12 +25,14 @@ export interface AttackEffectContext {
 	/** 화면에 띄우는 짧은 결과 */
 	badges: string[];
 	extraHits: TacticalExtraHit[];
+	/** 사람이 고른 것. 없으면 스스로 정한다 */
+	choices?: AttackChoices;
 }
 
 const hpLeft = (m: TacticalMonsterSlot) => (m.card.hp ?? 70) - m.damage;
 
 /** 공격한 포켓몬을 뺀 자리들. 대기 자리가 먼저다 */
-function listOthers(side: TacticalPlayerState, except: TacticalMonsterSlot) {
+export function listOthers(side: TacticalPlayerState, except: TacticalMonsterSlot) {
 	return (['bench', 'front'] as const).flatMap((zone) =>
 		(zone === 'bench' ? side.bench : side.frontRow).flatMap((mon, slotIndex) =>
 			mon && mon.instanceId !== except.instanceId ? [{ mon, zone, slotIndex }] : []
@@ -38,7 +41,7 @@ function listOthers(side: TacticalPlayerState, except: TacticalMonsterSlot) {
 }
 
 /** 대기 포켓몬이 있으면 그중에서, 없으면 출전 포켓몬 중에서 고른다 */
-function benchFirst<T extends { zone: 'front' | 'bench' }>(spots: T[]): T[] {
+export function benchFirst<T extends { zone: 'front' | 'bench' }>(spots: T[]): T[] {
 	const benched = spots.filter((s) => s.zone === 'bench');
 	return benched.length > 0 ? benched : spots;
 }
@@ -51,6 +54,11 @@ function randomIndex(length: number): number {
 function missingEnergy(mon: TacticalMonsterSlot): number {
 	const cost = Math.max(0, ...(mon.card.attacks ?? []).map((a) => a.cost.length));
 	return cost - mon.attachedEnergies.length;
+}
+
+function pickCharged(targets: { mon: TacticalMonsterSlot }[], chosenId?: string) {
+	const chosen = targets.find(({ mon }) => mon.instanceId === chosenId);
+	return (chosen ?? targets.sort((a, b) => missingEnergy(b.mon) - missingEnergy(a.mon))[0])?.mon;
 }
 
 /** 비용을 치르고 남는 해당 속성 에너지 수 */
@@ -68,12 +76,15 @@ export function countNamedAllies(side: TacticalPlayerState, except: TacticalMons
 
 /** 기절을 확인하기 전에 적용하는 효과: 번지는 피해, 봉인, 에너지, 패 */
 export function applyAttackEffects(ctx: AttackEffectContext) {
-	const { match, atkSide, defSide, attacker, defender, bonus, heads, badges, extraHits } = ctx;
+	const { match, atkSide, defSide, attacker, defender, bonus, heads, badges, extraHits, choices } = ctx;
 	const nextTurn = match.turnNumber + 1;
 	const evading = defender.evadeTurn === match.turnNumber;
 
 	if (bonus.allySplash > 0) {
-		const ally = benchFirst(listOthers(atkSide, attacker)).sort((a, b) => hpLeft(b.mon) - hpLeft(a.mon))[0];
+		const allies = benchFirst(listOthers(atkSide, attacker));
+		const ally =
+			allies.find(({ mon }) => mon.instanceId === choices?.splashId) ??
+			allies.sort((a, b) => hpLeft(b.mon) - hpLeft(a.mon))[0];
 		if (ally) {
 			ally.mon.damage += bonus.allySplash;
 			extraHits.push({ owner: atkSide.id, zone: ally.zone, slotIndex: ally.slotIndex, damage: bonus.allySplash });
@@ -86,9 +97,7 @@ export function applyAttackEffects(ctx: AttackEffectContext) {
 			const receiver =
 				to === 'self'
 					? attacker
-					: benchFirst(
-							listOthers(atkSide, attacker).filter(({ mon }) => !mon.faceDown && mon.card.types?.includes(element))
-						).sort((a, b) => missingEnergy(b.mon) - missingEnergy(a.mon))[0]?.mon;
+					: pickCharged(listChargeTargets(atkSide, attacker, element), choices?.chargeIds?.[i]);
 			if (!receiver) {
 				badges.push('붙일 포켓몬 없음');
 				break;
@@ -139,12 +148,20 @@ export function applyAttackEffects(ctx: AttackEffectContext) {
 	}
 }
 
-/** 체력이 가장 많이 남은 대기 포켓몬과 자리를 바꾼다. 바꿀 포켓몬이 없으면 null */
-function switchWithBench(match: TacticalMatchState, side: TacticalPlayerState, mon: TacticalMonsterSlot) {
+/** 고른 대기 포켓몬과, 고르지 않았으면 체력이 가장 많이 남은 포켓몬과 바꾼다. 바꿀 포켓몬이 없으면 null */
+function switchWithBench(
+	match: TacticalMatchState,
+	side: TacticalPlayerState,
+	mon: TacticalMonsterSlot,
+	chosenId?: string
+) {
 	const front = side.frontRow.findIndex((m) => m?.instanceId === mon.instanceId);
 	const best = side.bench
 		.flatMap((m, index) => (m ? [{ m, index }] : []))
-		.sort((a, b) => hpLeft(b.m) - hpLeft(a.m))[0];
+		.sort(
+			(a, b) =>
+				Number(b.m.instanceId === chosenId) - Number(a.m.instanceId === chosenId) || hpLeft(b.m) - hpLeft(a.m)
+		)[0];
 	if (front < 0 || !best) return null;
 	const leaving = side.frontRow[front]!;
 	side.frontRow[front] = best.m;
@@ -160,14 +177,14 @@ function switchWithBench(match: TacticalMatchState, side: TacticalPlayerState, m
 
 /** 기절을 확인한 뒤 살아남은 포켓몬의 자리를 옮긴다 */
 export function applyAttackMoves(ctx: AttackEffectContext) {
-	const { match, atkSide, defSide, attacker, defender, bonus, heads, badges } = ctx;
+	const { match, atkSide, defSide, attacker, defender, bonus, heads, badges, choices } = ctx;
 	if (bonus.switchSelf) {
-		const next = switchWithBench(match, atkSide, attacker);
+		const next = switchWithBench(match, atkSide, attacker, choices?.switchId);
 		badges.push(next ? `↔ ${next.card.name} 출전!` : '바꿀 대기 포켓몬 없음');
 	}
 	if (defender.evadeTurn === match.turnNumber) return;
 	if (bonus.switchEnemy) {
-		const next = switchWithBench(match, defSide, defender);
+		const next = switchWithBench(match, defSide, defender, choices?.enemySwitchId);
 		if (next) badges.push('↔ 상대 교체!');
 	}
 	if (bonus.returnEnemyToDeck && heads > 0) {

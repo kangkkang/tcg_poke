@@ -22,6 +22,8 @@ export interface AttackOption {
 	/** 카드에 적힌 효과 */
 	text?: string;
 	hitWeakness: boolean;
+	/** 맞을 포켓몬을 따로 골라서 남을 체력을 미리 알 수 없는 기술 */
+	aimed?: boolean;
 	/** 비어 있으면 바로 쓸 수 있는 기술 */
 	disabledReason?: string;
 }
