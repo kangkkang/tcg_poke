@@ -14,7 +14,8 @@
 		choose: (spot: TacticalSpot) => void;
 	}
 
-	let { choice }: { choice: BoardChoice } = $props();
+	/** secondsLeft: 고를 수 있는 시간(초). 제한이 없으면 null */
+	let { choice, secondsLeft }: { choice: BoardChoice; secondsLeft: number | null } = $props();
 </script>
 
 <svelte:window
@@ -25,7 +26,7 @@
 
 <div class="choice-bar" role="status">
 	<div>
-		{#if choice.chooser}<span class="kicker">{choice.chooser} 선택</span>{/if}
+		{#if choice.chooser}<span class="kicker">{choice.chooser} 선택{secondsLeft === null ? '' : ` · ${secondsLeft}초`}</span>{/if}
 		<strong>{choice.title}</strong>
 		{#if choice.coins}
 			<span class="coins" aria-label="동전 앞면 {choice.coins.filter(Boolean).length}번">

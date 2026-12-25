@@ -13,13 +13,15 @@
 		selected: number;
 		/** 막기 전과 막은 뒤의 피해. 미리 알 수 없으면 null */
 		guard: { before: number; after: number } | null;
+		/** 답할 수 있는 시간(초). 제한이 없으면 null */
+		secondsLeft: number | null;
 		onselect: (slotIndex: number) => void;
 		onfire: () => void;
 		onpass: () => void;
 		oninspect: (card: TacticalCard) => void;
 	}
 
-	let { trigger, responder, traps, selected, guard, onselect, onfire, onpass, oninspect }: Props =
+	let { trigger, responder, traps, selected, guard, secondsLeft, onselect, onfire, onpass, oninspect }: Props =
 		$props();
 
 	const card = $derived((traps.find((t) => t.slotIndex === selected) ?? traps[0]).card);
@@ -31,6 +33,7 @@
 	<div class="about">
 		<div class="kicker">
 			{responder ? `${responder} 응답 · ` : ''}{getTrapTierLabel(card.tactical.trapTier)} 함정
+			{#if secondsLeft !== null}<b class="left" class:soon={secondsLeft <= 5}>{secondsLeft}초</b>{/if}
 		</div>
 		{#if traps.length > 1}
 			<div class="choices">
@@ -61,6 +64,13 @@
 </div>
 
 <style>
+	.left {
+		margin-left: 0.4rem;
+		color: #fde047;
+	}
+	.left.soon {
+		color: #fca5a5;
+	}
 	.chain-response {
 		position: absolute;
 		inset: auto 0 0;

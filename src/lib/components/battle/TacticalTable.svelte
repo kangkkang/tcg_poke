@@ -25,6 +25,8 @@
 	import type { AttackOption } from './battle-helpers';
 	import CoinToss from './CoinToss.svelte';
 	import { DrawFlights, GLOW_MS, type HandSide } from './fx/draw-flight';
+	import { getTrainerFx } from './fx/trainer-presets';
+	import type { ClockView } from './turn-clock.svelte';
 	import ChainResponse from './ChainResponse.svelte';
 	import RescueCount from './RescueCount.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
@@ -71,6 +73,10 @@
 		opening: { won: boolean; caller?: string; turnLabel: string } | null;
 		onOpened: () => void;
 		aim: AttackAim | null;
+		/** 유저끼리 싸울 때 지금 턴의 남은 시간. 제한이 없으면 null */
+		clock: ClockView | null;
+		/** 함정에 응답하거나 고르는 데 남은 시간(초) */
+		responseLeft: number | null;
 		/** 출전 존마다 공격할 수 있는지 */
 		readiness: ({ ready: boolean; label: string } | null)[];
 		/** 공격하지 않고 끝내도 되는지 한 번 알린 뒤 */
@@ -129,6 +135,8 @@
 		trapStage,
 		choice,
 		aim,
+		clock,
+		responseLeft,
 		readiness,
 		endWarned,
 		onAimMove,
@@ -213,7 +221,8 @@
 					side,
 					angle: mine ? angle : -angle,
 					back: mine && !dealsHidden ? OFFICIAL_CARD_BACK_URL : null,
-					glow: mine && !dealsHidden && isShiny(card)
+					glow: mine && !dealsHidden && isShiny(card),
+					waitMs: cardVfx?.trainer ? (getTrainerFx(cardVfx.trainer.cardName).drawDelayMs ?? 0) : 0
 				});
 			});
 	}
@@ -316,6 +325,27 @@
 		);
 	}
 
+	/** 이번 턴에 이 포켓몬의 기술에 더해지는 피해 */
+	const boostOf = (side: TacticalMatchState['p1'], mon: TacticalMonsterSlot | null) =>
+		!mon || mon.faceDown
+			? 0
+			: side.turnDamageBoost + (mon.card.types?.includes('Fire') ? side.fireDamageBoost : 0);
+	/** 두 덱에 있는 서포트와 아이템의 이름 */
+	const trainerNames = $derived(
+		[
+			...new Set(
+				[match.p1, match.p2]
+					.flatMap((p) => [...p.deck, ...p.hand, ...p.prizes, ...p.discard])
+					.filter((c) => c.supertype === 'Trainer' && c.tactical.kind === 'standard')
+					.map((c) => c.name)
+			)
+		]
+			.sort()
+			.join(',')
+	);
+	const minutes = (seconds: number) =>
+		`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 	const shortName = (card: TacticalCard) => card.name.replace(/\s*\[FLIP\]$/, '');
 
 	function canUseOnFront(mon: TacticalMonsterSlot | null): boolean {
@@ -351,10 +381,18 @@
 	}
 </script>
 
-{#snippet prizeDots(left: number, side: 'me' | 'opp')}
-	<span class="prizes {side}" data-prizes={side} aria-label="남은 프라이즈 {left}장">
+{#snippet prizeCards(left: number, side: HandSide)}
+	<span
+		class="prizes {side}"
+		class:last={left === 1}
+		data-prizes={side}
+		role="img"
+		aria-label="{side === 'me' ? '내' : '상대'} 남은 프라이즈 {left}장"
+	>
 		{#each Array(targetPrizes) as _, i (i)}
-			<i class:taken={i >= left}></i>
+			<i class:taken={i >= left}>
+				{#if i < left}<img src={OFFICIAL_CARD_BACK_URL} alt="" draggable="false" />{/if}
+			</i>
 		{/each}
 	</span>
 {/snippet}
@@ -393,6 +431,7 @@
 		choosable={choosable(side.id, 'front', index) !== undefined}
 		aimed={aimedAs(side.id, 'front', index)}
 		readiness={isOwner && !picked ? readiness[index] : null}
+		boost={boostOf(side, mon)}
 		isActor={mon !== null &&
 			attackVfx?.attacker === side.id &&
 			attackVfx.attackerInstanceId === mon.instanceId}
@@ -447,6 +486,7 @@
 		{trapStage}
 		{holoProjection}
 		viewingPlayerId={viewerId}
+		{trainerNames}
 	/>
 
 	{#if aim && aim.targets.length > 0}
@@ -461,7 +501,7 @@
 		<span class="opp-face" aria-hidden="true">{opp.avatarEmoji}</span>
 		<div class="opp-info">
 			<strong>{opp.name}</strong>
-			<span>{@render prizeDots(opp.prizes.length, 'opp')} 손패 {oppHand.length}</span>
+			<span>손패 {oppHand.length}</span>
 		</div>
 		{#if opp.lastEmote}<span class="emote">{opp.lastEmote}</span>{/if}
 		<span class="turn-pill" class:mine={isMyTurn && !opening}>
@@ -491,6 +531,7 @@
 			</div>
 		{/each}
 	</div>
+	{@render prizeCards(opp.prizes.length, 'opp')}
 	<div class="deck-zone opp-deck" data-deck="opp" role="img" aria-label="상대 덱 {oppDeckCount}장">
 		{@render deckZone('opp', oppDeckCount)}
 	</div>
@@ -544,7 +585,15 @@
 				{/if}
 			</button>
 		{/if}
-		{#if notice}
+		{#if cardVfx?.trainer}
+			{@const play = cardVfx.trainer}
+			{#key cardVfx.id}
+				<div class="trainer-plate" class:opp={play.owner !== viewerId} role="status">
+					<strong>{play.owner === viewerId ? '' : '상대 '}{play.cardName}</strong>
+					{getTrainerFx(play.cardName).summary}
+				</div>
+			{/key}
+		{:else if notice}
 			{#key notice.id}
 				<div class="notice" role="status">{notice.text}</div>
 			{/key}
@@ -659,7 +708,7 @@
 		>
 			{@render deckZone('me', myDeckCount)}
 		</button>
-		{@render prizeDots(me.prizes.length, 'me')}
+		{@render prizeCards(me.prizes.length, 'me')}
 		{#if wide}<span class="pile">트래시 {me.discard.length + me.trashedEnergy}</span>{/if}
 		{#if me.lastEmote}<span class="emote">{me.lastEmote}</span>{/if}
 	</div>
@@ -691,8 +740,17 @@
 			class:warned={endWarned}
 			class:only-end={isMyTurn && me.attackedThisTurn}
 			disabled={!isMyTurn || Boolean(attackVfx) || choice !== null || opening !== null}
-			onclick={onEndTurn}>{endWarned ? '그래도 종료' : '턴 종료'}</button
+			class:hurry={clock?.warning != null}
+			style:--clock={clock?.ratio}
+			onclick={onEndTurn}
 		>
+			{#if clock}<i class="clock-ring" class:reserve={clock.reserve !== null}></i>{/if}
+			{#if clock?.warning != null}<b class="count">{clock.warning}</b>{/if}
+			{endWarned ? '그래도 종료' : '턴 종료'}
+			{#if clock?.reserve != null && clock.warning === null}
+				<small>여유 {minutes(clock.reserve)}</small>
+			{/if}
+		</button>
 	</div>
 
 	{#if opening}
@@ -707,7 +765,7 @@
 		{/key}
 	{/if}
 	{#if choice}
-		<ChoiceBar {choice} />
+		<ChoiceBar {choice} secondsLeft={choice.chooser ? responseLeft : null} />
 	{:else if respondingTrap !== null && match.pendingChain && responseTraps.length > 0}
 		<ChainResponse
 			trigger={match.pendingChain.trigger}
@@ -715,6 +773,7 @@
 			traps={responseTraps}
 			selected={respondingTrap}
 			guard={chainGuard}
+			secondsLeft={responseLeft}
 			onselect={onSelectChainTrap}
 			onfire={() => onRespondChain(respondingTrap)}
 			onpass={() => onRespondChain(null)}

@@ -27,6 +27,8 @@
 | `src/lib/components/battle/BattleResult.svelte` | 승리·패배 화면 |
 | `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
 | `src/lib/components/battle/CoinToss.svelte`, `CoinSpin.svelte` | 순서 정하기, 동전 회전 |
+| `src/lib/components/battle/fx/trainer-presets.ts`, `trainer-shaders.ts` | 서포트와 아이템마다의 이펙트, 위치, 짧은 설명 |
+| `src/lib/components/battle/turn-clock.svelte.ts` | 시간제한 계산. 언제 흐를지는 `TacticalArenaController`가 정한다 |
 | `src/lib/components/battle/fx/draw-flight.ts` | 덱에서 손패로 날아오는 움직임과 등급 빛 |
 | `src/lib/components/battle/ChoiceBar.svelte`, `RescueCount.svelte` | 판에서 고르는 동안의 안내, 전멸 카운트다운 |
 | `src/lib/components/battle/AimArrow.svelte`, `MoveBar.svelte` | 점선 화살표와 결과 글, 손패 자리의 기술 목록 |
@@ -73,6 +75,8 @@
 - **포켓몬을 스스로 치우는 효과는 다른 포켓몬이 남을 때만 됩니다.** 독수와 화석 버리기로 출전 존을 비우면 공격을 피할 수 있기 때문입니다.
 - **AI는 묻는 단계를 거치지 않습니다.** 고른 것이 없으면 도메인이 자동 기준으로 정하므로 AI와 시험 코드가 같은 함수를 씁니다.
 - **동전은 규칙이 먼저 던집니다.** `createTacticalMatch`가 먼저 할 쪽을 정하고, `CoinToss`는 그 결과에 맞는 면을 보여 줍니다. 앞뒤 어느 쪽을 골라도 확률은 반반입니다.
+- **서포트와 아이템이 닿은 자리는 규칙이 `trainerPlay`에 적습니다.** 독수나 초련은 쓰고 나면 포켓몬이 자리를 옮기므로 화면이 나중에 알아낼 수 없습니다. AI가 쓸 때도 같은 기록을 봅니다.
+- **시간제한은 이펙트가 나오는 동안 멈춥니다.** 기기가 느리거나 이펙트가 길다고 생각할 시간이 줄지 않게 합니다.
 - **드로우는 손패에 새로 생긴 카드 요소를 덱 위치에서 움직입니다.** 직전에 덱에 있던 카드인지만 보므로 차례 드로우, 트레이너, 특성, 함정으로 뽑는 경우를 따로 다루지 않습니다. 프라이즈나 판에서 돌아온 카드는 날아오지 않습니다.
 - **상대 손패는 뒷면으로만 보여 줍니다.** 앞면을 보여 주면 매복 카드와 함정이 드러나기 때문입니다.
 - **시작 손패에 기본 포켓몬 1장을 넣어 줍니다.** 빈 존에서 시작하므로 낼 포켓몬이 없으면 첫 차례를 아무것도 못 하고 보내게 됩니다.

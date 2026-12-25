@@ -1,6 +1,7 @@
 import type { TacticalExtraHit } from '#lib/domain/tactical-attack-effects';
 import type { PlayerId } from '#lib/domain/battle-engine';
-import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
+import { TRAINER_FX_MS } from './fx/trainer-presets';
+import type { TacticalTrapActivation, TacticalTrainerPlay } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
 
 export type StadiumThemeId =
@@ -218,14 +219,13 @@ export type CardPlayVfxKind =
 	| 'basic-summon'
 	| 'evolution'
 	| 'energy-attach'
-	| 'trainer-cutin'
+	| 'trainer-play'
 	| 'trap-set'
 	| 'field-deploy';
 
 export function getCardVfxDurationMs(kind: CardPlayVfxKind): number {
-	if (kind === 'field-deploy') {
-		return 1780;
-	}
+	if (kind === 'field-deploy') return 1780;
+	if (kind === 'trainer-play') return TRAINER_FX_MS;
 	return 1350;
 }
 
@@ -256,6 +256,8 @@ export interface CardPlayVfxEvent {
 	durationMs?: number;
 	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
 	quiet?: boolean;
+	/** 서포트나 아이템의 효과를 받은 자리 */
+	trainer?: TacticalTrainerPlay;
 }
 
 /** 판 위에 번호와 사슬로 보여 주는 체인 한 고리. from과 to는 data-slot 값이다 */

@@ -22,6 +22,7 @@
 	import {
 		commitTacticalAttack,
 		endTacticalTurn,
+		loseByTime,
 		prepareTacticalAttack,
 		previewTacticalDamage,
 		tacticalAiActions,
@@ -56,6 +57,7 @@
 		type TrapResolutionOutcome
 	} from '#lib/domain/tactical-trap-effects';
 	import type {
+		TacticalTrainerPlay,
 		TacticalArchetypeId,
 		TacticalKnockout,
 		TacticalMatchState,
@@ -71,6 +73,7 @@
 		KNOCKOUT_FX_MS,
 		PLACEMENT_FX_MS
 	} from './fx/fx-presets';
+	import { TurnClock } from './turn-clock.svelte';
 	import { TRAP_OPEN_MS, getTrapStepMs } from './fx/trap-presets';
 	import BattleResult from './BattleResult.svelte';
 	import RetreatSheet, { type RetreatOption } from './RetreatSheet.svelte';
@@ -94,7 +97,7 @@
 
 	const AI_THINK_MS = 760;
 	/** 가운데 연출이 있는 행동 뒤에 다음 행동까지 기다리는 시간 */
-	const AI_CUT_IN_MS = 950;
+	const AI_CUT_IN_MS = 1250;
 	const AI_PLACEMENT_MS = 620;
 	/** 상대 카드가 놓인 것을 본 뒤에 함정 창이 열리게 한다 */
 	const CHAIN_AFTER_PLACEMENT_MS = 900;
@@ -235,6 +238,7 @@
 	let attackChoices: AttackChoices | undefined;
 	/** 고르는 동안 동전 결과를 이미 보여 줬는지 */
 	let coinsShown = false;
+	const clock = new TurnClock();
 	/** 동전을 던져 순서를 정하는 동안에는 아무도 행동하지 않는다 */
 	let opening = $state(true);
 
@@ -337,6 +341,7 @@
 		moveChoice = null;
 		attackChoices = undefined;
 		opening = true;
+		clock.reset();
 		aiActions = null;
 		aiDelay = AI_THINK_MS;
 		resolvingAttack = false;
@@ -629,6 +634,40 @@
 		);
 	}
 
+	export function demoTrainer(cardName: string, card: TcgCard) {
+		if (sequenceBusy) return;
+		const oppId: PlayerId = viewerId === 'p1' ? 'p2' : 'p1';
+		const front = (owner: PlayerId, slotIndex: number) => ({ owner, zone: 'front' as const, slotIndex });
+		const bench = (owner: PlayerId, slotIndex: number) => ({ owner, zone: 'bench' as const, slotIndex });
+		const mine = front(viewerId, selectedAttackerSlot);
+		const plays: Record<string, Partial<TacticalTrainerPlay>> = {
+			상처약: { amount: 20 },
+			민화: { amount: 50 },
+			강연: { amount: 30, targets: [0, 1, 2].map((i) => front(viewerId, i)) },
+			비주기: { amount: 20, targets: [0, 1, 2].map((i) => front(viewerId, i)) },
+			마티스: { sources: [bench(viewerId, 0), bench(viewerId, 2)] },
+			초련: { targets: [front(oppId, selectedTargetSlot)], sources: [bench(oppId, 0)] }
+		};
+		demoSeq += 1;
+		const id = `demo-trainer-${demoSeq}`;
+		const durationMs = getCardVfxDurationMs('trainer-play');
+		localCardVfx = {
+			id,
+			kind: 'trainer-play',
+			actor: viewerId,
+			card,
+			element: 'Colorless',
+			headline: '',
+			subline: '',
+			durationMs,
+			quiet: true,
+			trainer: { cardName, owner: viewerId, targets: [mine], sources: [], ...plays[cardName] }
+		};
+		later(durationMs, () => {
+			if (localCardVfx?.id === id) localCardVfx = null;
+		});
+	}
+
 	export function demoResult(won: boolean) {
 		if (match.winner) return;
 		const mon = getTacticalPlayer(match, viewerId).frontRow.find((m) => m !== null);
@@ -659,6 +698,9 @@
 		const other = getTacticalPlayer(match, mineId === 'p1' ? 'p2' : 'p1');
 		const lost = match.winner !== null && match.winner !== mineId;
 		if (match.endedBy === 'deck-out') return lost ? '내 덱이 바닥났어요' : '상대 덱이 바닥났어요';
+		if (match.endedBy === 'time-out') {
+			return lost ? '시간 안에 턴을 끝내지 못했어요' : '상대가 시간 안에 턴을 끝내지 못했어요';
+		}
 		if (match.endedBy === 'wipe-out') {
 			return lost ? '포켓몬을 다시 내보내지 못했어요' : '상대가 포켓몬을 내보내지 못했어요';
 		}
@@ -748,7 +790,8 @@
 			targetInstanceId,
 			stadiumTheme: card.tactical.stadiumTheme,
 			durationMs,
-			quiet: PLACEMENT_VFX_KINDS.has(kind)
+			quiet: PLACEMENT_VFX_KINDS.has(kind) || kind === 'trainer-play',
+			trainer: kind === 'trainer-play' ? (match.trainerPlay ?? undefined) : undefined
 		};
 		later(durationMs, () => {
 			if (localCardVfx?.id === id) localCardVfx = null;
@@ -1128,7 +1171,7 @@
 		const err = playTacticalFieldOrSupporter(match, card.id, picked);
 		if (err) return showError(err);
 		emitCardVfx(
-			card.tactical.kind === 'field' ? 'field-deploy' : 'trainer-cutin',
+			card.tactical.kind === 'field' ? 'field-deploy' : 'trainer-play',
 			card,
 			viewerId,
 			card.tactical.kind === 'field' ? `🏟️ 공유 필드 [${card.name}] 전개!` : `✨ 서포트 [${card.name}]!`,
@@ -1536,10 +1579,78 @@
 			warnedTurn = match.turnNumber;
 			return showError(warning);
 		}
+		clock.endedInTime(match.activePlayer);
+		finishTurn();
+	}
+
+	function finishTurn() {
 		aiming = null;
-		runTurnChange(() => endTacticalTurn(match), 0);
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
+		runTurnChange(() => endTacticalTurn(match), 0);
+	}
+
+	/** 유저끼리 싸울 때 지금 누구의 시간이 흐르는지. 이펙트가 나오거나 기기를 넘기는 동안에는 멈춘다 */
+	const clockMode = $derived.by<'turn' | 'response' | null>(() => {
+		if (match.mode !== 'local-pvp' || match.winner || opening || passShield) return null;
+		if (localAttackVfx || localCardVfx || sequenceBusy || resolvingAttack) return null;
+		if (boardChoice?.chooser) return 'response';
+		if (match.pendingChain) return respondingTrap === null ? null : 'response';
+		return 'turn';
+	});
+	$effect(() => {
+		void match.turnNumber;
+		untrack(() => clock.startTurn());
+	});
+	$effect(() => {
+		const mode = clockMode;
+		if (!mode) return;
+		if (mode === 'response') untrack(() => clock.startResponse());
+		let last = performance.now();
+		const timer = setInterval(() => {
+			const now = performance.now();
+			// 앱을 나갔다 온 시간은 세지 않는다
+			const seconds = Math.min(1, (now - last) / 1000);
+			last = now;
+			if (mode === 'response') {
+				if (clock.spendResponse(seconds)) skipResponse();
+			} else if (clock.spendTurn(match.activePlayer, seconds)) {
+				runOutOfTime();
+			}
+		}, 250);
+		return () => clearInterval(timer);
+	});
+
+	/** 시간 안에 답하지 않으면 함정은 쓰지 않고, 골라야 하는 것은 앞에서부터 고른다 */
+	function skipResponse() {
+		if (boardChoice) boardChoice.choose(boardChoice.spots[0]);
+		else handleRespondChain(null);
+	}
+
+	/** 고르던 것을 정리하고, 출전 존이 비었으면 포켓몬을 내보낸 뒤 턴을 끝낸다 */
+	function runOutOfTime() {
+		if (boardChoice) {
+			if (boardChoice.cancel) boardChoice.cancel();
+			else boardChoice.choose(boardChoice.spots[0]);
+			return;
+		}
+		const move = moveChoice?.moves.find((m) => m.payable);
+		if (moveChoice && move) return moveChoice.choose(move.attack);
+		retreatOpen = false;
+		showDeck = false;
+		const side = match.activePlayer;
+		const { hand, frontRow } = getTacticalPlayer(match, side);
+		const basic = hand.find((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		if (
+			getEndTurnBlockReason(match) &&
+			basic &&
+			summonTacticalMonster(match, basic.id, 0, false) === null
+		) {
+			emitCardVfx('basic-summon', basic, side, `${basic.name} 출전!`, '출전 1', frontRow[0]?.instanceId);
+			return;
+		}
+		if (clock.timedOut(side)) return loseByTime(match, side);
+		finishTurn();
 	}
 
 	/** 순서가 정해졌고 아직 끝나지 않은 경기인지 */
@@ -1613,6 +1724,8 @@
 		: null}
 	onOpened={handleOpened}
 	{aim}
+	clock={match.mode === 'local-pvp' && !opening ? clock.view(match.activePlayer) : null}
+	responseLeft={clockMode === 'response' ? clock.responseLeft : null}
 	{readiness}
 	endWarned={warnedTurn === match.turnNumber && canAct}
 	onAimMove={handleAimMove}

@@ -3,6 +3,7 @@
 	import TacticalArenaController from './battle/TacticalArenaController.svelte';
 	import { ATTACK_HIT_MS } from './battle/fx/fx-presets';
 	import { BATTLE_DEMO_CARDS } from '#lib/domain/battle-demo-cards';
+	import { TRAINER_NAMES } from './battle/fx/trainer-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import {
 		TACTICAL_FIELD_CARDS,
@@ -370,6 +371,17 @@
 					{/each}
 				</div>
 
+				<h3>시연: 서포트와 아이템</h3>
+				<div class="chips">
+					{#each TRAINER_NAMES as name (name)}
+						<button
+							type="button"
+							onclick={() => run(() => tacticalCtrl?.demoTrainer(name, BATTLE_DEMO_CARDS.supporter))}
+							>{name}</button
+						>
+					{/each}
+				</div>
+
 				<h3>시연: 카드와 결과</h3>
 				<div class="chips">
 					<button
@@ -405,19 +417,6 @@
 									'Fire'
 								)
 							)}>에너지</button
-					>
-					<button
-						type="button"
-						onclick={() =>
-							run(() =>
-								triggerCardVfx(
-									'trainer-cutin',
-									VIEWER,
-									BATTLE_DEMO_CARDS.supporter,
-									'서포트 [비주기] 발동!',
-									'이번 차례 내 포켓몬 기술 데미지 +20!'
-								)
-							)}>서포트</button
 					>
 					<button type="button" onclick={() => run(() => tacticalCtrl?.demoKnockout(false))}>기절</button>
 					<button type="button" onclick={() => run(() => tacticalCtrl?.demoKnockout(true))}>ex 기절</button>

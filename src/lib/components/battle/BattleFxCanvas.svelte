@@ -2,6 +2,8 @@
 	import { untrack } from 'svelte';
 	import { getHoloGrade } from '#lib/domain/holo-grade';
 	import type { PlayerId } from '#lib/domain/battle-engine';
+	import type { TacticalCard } from '#lib/domain/tactical-catalog';
+	import type { TacticalSpot } from '#lib/domain/tactical-choices';
 	import type { AttackMotionVfxEvent, CardPlayVfxEvent, TrapStage } from './battle-vfx';
 	import { BattleFxEngine, lowerFxQuality, type FxPoint } from './fx/fx-engine';
 	import {
@@ -15,6 +17,7 @@
 		getRiseShader,
 		getTypeColors
 	} from './fx/fx-presets';
+	import { getTrainerFx } from './fx/trainer-presets';
 	import { TRAP_FX, getTrapEffectMs } from './fx/trap-presets';
 
 	interface Props {
@@ -32,6 +35,10 @@
 		trapPoints: FxPoint[];
 		/** 함정이 준 피해와 숫자를 띄울 자리 */
 		trapHits: (FxPoint & { damage: number })[];
+		/** 서포트나 아이템의 숫자를 띄울 자리 */
+		trainerPoints: FxPoint[];
+		/** 두 덱에 있는 서포트와 아이템. 처음 쓸 때 멈칫하지 않게 미리 준비한다 */
+		trainerNames: string;
 	}
 
 	let {
@@ -43,12 +50,15 @@
 		hitPoint = $bindable(),
 		extraHits = $bindable(),
 		trapPoints = $bindable(),
-		trapHits = $bindable()
+		trapHits = $bindable(),
+		trainerPoints = $bindable(),
+		trainerNames
 	}: Props = $props();
 
 	/** 셰이더를 만들 때 기준으로 삼은 존 너비 대비 좌표 1의 길이 */
 	const ATTACK_UNIT = 1.22;
 	const PLACEMENT_UNIT = 1.263;
+	const FOSSIL_FX_MS = 1100;
 
 	/** 화면을 보는 중에 GPU 연결이 끊기면 다시 시도하는 횟수 */
 	const MAX_RESTARTS = 4;
@@ -196,6 +206,18 @@
 			);
 			if (!zone || !canvas) return;
 			const grade = getHoloGrade(event.card);
+			const isFossil = Boolean((event.card as Partial<TacticalCard>).tactical?.fossil);
+			if (isFossil && event.kind === 'basic-summon') {
+				engine?.play({
+					shader: 'item-fossil',
+					center: { x: zone.x, y: zone.top + zone.height * 0.5 },
+					unit: zone.width * PLACEMENT_UNIT,
+					durationMs: FOSSIL_FX_MS,
+					reach: 2,
+					power: FOSSIL_FX_MS / 1000
+				});
+				return;
+			}
 			const shader =
 				event.kind === 'trap-set'
 					? 'trap-set'
@@ -214,6 +236,85 @@
 				power: event.kind === 'trap-set' ? zone.height / zone.width : 1,
 				...getTypeColors(event.element)
 			});
+		});
+	});
+
+	$effect(() => {
+		if (!ready || !trainerNames) return;
+		const shaders = [...new Set(trainerNames.split(',').map((name) => getTrainerFx(name).shader))];
+		const timer = setInterval(() => {
+			const next = shaders.shift();
+			if (next) engine?.prepare(next);
+			else clearInterval(timer);
+		}, 260);
+		return () => clearInterval(timer);
+	});
+
+	// 서포트와 아이템: 효과를 받은 포켓몬, 출전 존 전체, 덱 위 중 한 곳에서 재생한다
+	$effect(() => {
+		const event = cardVfx;
+		const play = event?.trainer;
+		if (!event || !play || event.id === lastCardId) return;
+		lastCardId = event.id;
+		untrack(() => {
+			if (!canvas) return;
+			const side = play.owner === viewingPlayerId ? 'me' : 'opp';
+			const spotZone = (spot: TacticalSpot) =>
+				findZone(
+					undefined,
+					`[data-slot="${spot.owner === viewingPlayerId ? 'me' : 'opp'}-${spot.zone}-${spot.slotIndex}"]`
+				);
+			type Zone = NonNullable<ReturnType<typeof findZone>>;
+			const middle = (z: Zone) => ({ x: z.x, y: z.top + z.height * 0.5 });
+			const targets = play.targets.flatMap((spot) => spotZone(spot) ?? []);
+			trainerPoints = targets.map((z) => ({ x: z.x, y: z.top + z.height * 0.42 }));
+
+			const fx = getTrainerFx(play.cardName);
+			const shared = {
+				shader: fx.shader,
+				durationMs: event.durationMs ?? 1200,
+				reach: 2.4,
+				power: (event.durationMs ?? 1200) / 1000
+			};
+			if (fx.at === 'deck') {
+				const deck = findZone(undefined, `[data-deck="${side}"]`);
+				if (!deck) return;
+				const unit = Math.max(deck.width * 1.9, 88);
+				const margin = unit * 0.46;
+				const x = Math.min(canvas.clientWidth - margin, Math.max(margin, deck.x));
+				engine?.play({ ...shared, unit, center: { x, y: middle(deck).y } });
+				return;
+			}
+			if (fx.at === 'row') {
+				const [first, last] = [0, 2].map((slotIndex) =>
+					spotZone({ owner: play.owner, zone: 'front', slotIndex })
+				);
+				if (!first || !last) return;
+				const width = last.x - first.x + first.width;
+				engine?.play({
+					...shared,
+					unit: width * 0.54,
+					center: { x: (first.x + last.x) / 2, y: middle(first).y }
+				});
+				return;
+			}
+			const target = targets[0];
+			if (!target) return;
+			const from =
+				fx.link === 'hand'
+					? [findZone(undefined, `[data-hand="${side}"]`)]
+					: fx.link === 'source'
+						? play.sources.map(spotZone)
+						: [];
+			const starts = from.flatMap((z) => (z ? [middle(z)] : []));
+			for (const start of starts.length > 0 ? starts : [undefined]) {
+				engine?.play({
+					...shared,
+					center: middle(target),
+					from: start,
+					unit: target.width * PLACEMENT_UNIT
+				});
+			}
 		});
 	});
 
