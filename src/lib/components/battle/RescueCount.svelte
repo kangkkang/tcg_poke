@@ -16,81 +16,95 @@
 	});
 </script>
 
-<div class="rescue" class:last={turnsLeft === 1} class:mine role="status">
-	{#key turnsLeft}<b>{turnsLeft}</b>{/key}
-	<span>{text}</span>
+<!-- 빈 출전 존 3개와 같은 자리에 흐르는 점선 테두리를 겹친다 -->
+<div class="rescue" class:last={turnsLeft === 1} class:mine>
+	{#each { length: 3 } as _, i (i)}
+		<svg aria-hidden="true"><rect width="100%" height="100%" rx="11" /></svg>
+	{/each}
+	{#key turnsLeft}<span role="status">{text}</span>{/key}
 </div>
 
 <style>
 	.rescue {
-		--tone: #fbbf24;
+		--tone: #fcd34d;
 		position: absolute;
-		inset: 50% 0 auto;
+		inset: 0;
 		z-index: 6;
 		display: flex;
-		align-items: center;
 		justify-content: center;
-		gap: 0.8rem;
-		padding: 0.5rem 1rem;
-		transform: translateY(-50%);
-		background: linear-gradient(90deg, transparent, rgba(9, 14, 28, 0.94) 14% 86%, transparent);
-		color: #f8fafc;
+		gap: inherit;
+		padding: inherit;
 		pointer-events: none;
 	}
 	.last {
-		--tone: #f87171;
+		--tone: #fb7185;
 	}
-	b {
-		color: var(--tone);
-		font-size: 2.6rem;
-		font-weight: 900;
-		line-height: 1;
-		text-shadow: 0 0 18px var(--tone);
-		animation: countIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+	svg {
+		flex-shrink: 0;
+		width: var(--w);
+		height: 100%;
+		padding: 1.5px;
+		overflow: visible;
+		filter: drop-shadow(0 0 6px var(--tone));
 	}
-	.mine b {
-		font-size: 4rem;
+	rect {
+		fill: color-mix(in srgb, var(--tone) 8%, transparent);
+		stroke: var(--tone);
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-dasharray: 9 11;
+		transition:
+			stroke 0.3s,
+			fill 0.3s;
+		animation: flow 1.1s linear infinite;
 	}
 	span {
-		font-size: 1rem;
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		padding: 0.38rem 1rem;
+		transform: translate(-50%, -50%);
+		border: 1.5px solid var(--tone);
+		border-radius: 99px;
+		background: rgba(10, 16, 34, 0.86);
+		box-shadow: 0 0 16px color-mix(in srgb, var(--tone) 45%, transparent);
+		color: #fff;
+		font-size: 0.95rem;
 		font-weight: 800;
-		word-break: keep-all;
+		white-space: nowrap;
+		animation: chipIn 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);
 	}
+	/* 내 쪽은 존 위 모서리에 걸쳐 어느 존이든 가리지 않는다 */
 	.mine span {
-		font-size: 1.12rem;
+		top: 8px;
 	}
-	.last b {
-		animation: lastBlink 0.9s ease-in-out infinite alternate;
+	.last svg {
+		animation: breathe 0.8s ease-in-out infinite alternate;
 	}
-	:global(.calm) .last b {
+	:global(.calm) :is(svg, rect) {
 		animation-play-state: paused;
 	}
-	@container (max-height: 520px) {
-		.mine b {
-			font-size: 2.4rem;
-		}
-		.mine span {
-			font-size: 0.9rem;
-		}
-		.rescue {
-			gap: 0.5rem;
-			padding-inline: 0.3rem;
+	@keyframes flow {
+		to {
+			stroke-dashoffset: -20;
 		}
 	}
-	@keyframes countIn {
+	@keyframes breathe {
+		to {
+			opacity: 0.55;
+		}
+	}
+	@keyframes chipIn {
 		from {
 			opacity: 0;
-			transform: scale(2.4);
-		}
-	}
-	@keyframes lastBlink {
-		to {
-			opacity: 0.35;
+			transform: translate(-50%, -50%) scale(1.25);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		b,
-		.last b {
+		svg,
+		rect,
+		span,
+		.last svg {
 			animation: none;
 		}
 	}

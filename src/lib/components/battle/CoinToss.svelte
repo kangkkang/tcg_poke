@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import heads from '#lib/assets/coin/heads.webp';
+	import tails from '#lib/assets/coin/tails.webp';
+	import spin from '#lib/assets/coin/spin.webp';
+	import CoinSpin from './CoinSpin.svelte';
 
 	interface Props {
 		/** 앞뒤를 고른 사람이 먼저 하게 되는지 */
@@ -13,19 +17,17 @@
 
 	let { won, caller, turnLabel, ondone }: Props = $props();
 
-	const SPIN_MS = 1500;
-	const RESULT_MS = 1000;
+	const RESULT_MS = 1250;
 	const TURN_MS = 1700;
 
 	let step = $state<'call' | 'spin' | 'result' | 'turn'>('call');
-	let heads = $state(true);
+	let face = $state<'heads' | 'tails'>('heads');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => clearTimeout(timer));
 
-	function call(calledHeads: boolean) {
-		heads = won === calledHeads;
+	function call(called: 'heads' | 'tails') {
+		face = won ? called : called === 'heads' ? 'tails' : 'heads';
 		step = 'spin';
-		timer = setTimeout(next, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : SPIN_MS);
 	}
 
 	/** 저절로도, 눌러서도 다음 단계로 간다 */
@@ -41,35 +43,40 @@
 			ondone();
 		}
 	}
+
+	function skip() {
+		if (step === 'spin') step = 'result';
+		next();
+	}
 </script>
 
-{#snippet coin(face: 'heads' | 'tails')}
-	<span class="face {face}">{face === 'heads' ? '⚡' : '🌑'}</span>
-{/snippet}
+<svelte:head>
+	<!-- 고르는 동안 회전 장면을 미리 받아 둔다 -->
+	<link rel="preload" as="image" href={spin} />
+</svelte:head>
 
 <div class="toss" role="dialog" aria-label="순서 정하기">
 	{#if step === 'call'}
 		<h2>{caller ? `${caller}, ` : ''}앞면일까요, 뒷면일까요?</h2>
 		<p>맞히면 먼저 시작합니다</p>
 		<div class="calls">
-			<button type="button" onclick={() => call(true)}>{@render coin('heads')}앞면</button>
-			<button type="button" onclick={() => call(false)}>{@render coin('tails')}뒷면</button>
+			<button type="button" onclick={() => call('heads')}><img src={heads} alt="" />앞면</button>
+			<button type="button" onclick={() => call('tails')}><img src={tails} alt="" />뒷면</button>
 		</div>
 	{:else if step === 'turn'}
 		<div class="turn" class:first={won} role="status">
 			<strong>{turnLabel}</strong>
+			<i></i>
 			<span>먼저 하는 쪽은 첫 턴에 공격할 수 없습니다</span>
 		</div>
 	{:else}
-		<div class="flying" class:spinning={step === 'spin'} style="--end:{heads ? 0 : 180}deg">
-			<div class="coin">{@render coin('heads')}{@render coin('tails')}</div>
-		</div>
+		<CoinSpin {face} onland={() => step === 'spin' && next()} />
 		<h2 class="outcome" role="status">
-			{#if step === 'result'}{heads ? '앞면' : '뒷면'}! {won ? '맞혔어요' : '빗나갔어요'}{/if}
+			{#if step === 'result'}{face === 'heads' ? '앞면' : '뒷면'}! {won ? '맞혔어요' : '빗나갔어요'}{/if}
 		</h2>
 	{/if}
 	{#if step !== 'call'}
-		<button type="button" class="skip" aria-label="넘기기" onclick={next}></button>
+		<button type="button" class="skip" aria-label="넘기기" onclick={skip}></button>
 	{/if}
 </div>
 
@@ -82,7 +89,8 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		background: rgba(3, 7, 18, 0.72);
+		/* 판이 비쳐 보이게 가운데는 옅게 둔다 */
+		background: radial-gradient(ellipse at 50% 50%, rgba(4, 8, 20, 0.32), rgba(4, 8, 20, 0.64));
 		color: #f8fafc;
 		text-align: center;
 	}
@@ -91,102 +99,78 @@
 		padding: 0 1rem;
 		font-size: 1.5rem;
 		font-weight: 900;
+		text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
 		word-break: keep-all;
 	}
 	p {
-		margin: 0.35rem 0 1.4rem;
+		margin: 0.35rem 0 1.2rem;
 		font-size: 1rem;
-		color: #cbd5e1;
+		color: #dbe3f0;
+		text-shadow: 0 1px 8px #000;
 	}
 	.calls {
 		display: flex;
-		gap: 1rem;
+		gap: 1.6rem;
 	}
 	.calls button {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.7rem;
-		width: 138px;
-		padding: 1.1rem 0 0.9rem;
-		border: 1px solid rgba(255, 255, 255, 0.24);
+		gap: 0.5rem;
+		padding: 0.3rem;
+		border: none;
 		border-radius: 20px;
-		background: #141d33;
+		background: none;
 		color: inherit;
 		font-size: 1.15rem;
 		font-weight: 900;
+		text-shadow: 0 1px 8px #000;
 		cursor: pointer;
 	}
-	.calls button:hover,
-	.calls button:focus-visible {
-		border-color: #facc15;
+	.calls img {
+		width: min(132px, 34cqh);
+		aspect-ratio: 1;
+		filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.6));
+		transition: transform 0.18s cubic-bezier(0.2, 1.3, 0.4, 1);
 	}
-	.face {
-		display: grid;
-		place-items: center;
-		width: 82px;
-		height: 82px;
-		border-radius: 50%;
-		font-size: 2.2rem;
-	}
-	.heads {
-		border: 5px solid #fef08a;
-		background: radial-gradient(circle at 32% 28%, #fef9c3, #facc15 48%, #b45309 96%);
-	}
-	.tails {
-		border: 5px solid #94a3b8;
-		background: radial-gradient(circle at 32% 28%, #e2e8f0, #64748b 52%, #0f172a 96%);
-	}
-	.flying {
-		perspective: 900px;
-	}
-	.coin {
-		position: relative;
-		width: 132px;
-		height: 132px;
-		transform-style: preserve-3d;
-		transform: rotateX(var(--end));
-	}
-	.coin .face {
-		position: absolute;
-		inset: 0;
-		width: auto;
-		height: auto;
-		font-size: 3.6rem;
-		backface-visibility: hidden;
-	}
-	.coin .tails {
-		transform: rotateX(180deg);
-	}
-	.spinning {
-		animation: tossArc 1.5s cubic-bezier(0.3, 0, 0.7, 1) both;
-	}
-	.spinning .coin {
-		animation: tossSpin 1.5s cubic-bezier(0.2, 0.5, 0.4, 1) both;
+	.calls button:is(:hover, :focus-visible) img {
+		transform: translateY(-6px) scale(1.05);
 	}
 	.outcome {
 		min-height: 2.2rem;
-		margin-top: 1.4rem;
+		margin-top: 2rem;
 	}
 	.turn {
+		--glow: #fb7185;
 		width: 100%;
-		padding: 1.5rem 1rem;
-		background: linear-gradient(90deg, transparent, #b91c1c 22% 78%, transparent);
-		animation: turnIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 	}
 	.turn.first {
-		background: linear-gradient(90deg, transparent, #1d4ed8 22% 78%, transparent);
+		--glow: #38bdf8;
 	}
 	.turn strong {
 		display: block;
-		font-size: 3rem;
+		font-size: min(4.1rem, 19cqh);
 		font-weight: 900;
-		line-height: 1.2;
+		line-height: 1.15;
+		text-shadow:
+			0 0 30px var(--glow),
+			0 0 9px var(--glow);
+		animation: rise 0.45s 0.16s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+	}
+	.turn i {
+		display: block;
+		height: 2.5px;
+		margin: 0.15rem 0 0.75rem;
+		background: linear-gradient(90deg, transparent, var(--glow) 22%, #fff 50%, var(--glow) 78%, transparent);
+		box-shadow: 0 0 22px 4px color-mix(in srgb, var(--glow) 60%, transparent);
+		animation: beam 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 	}
 	.turn span {
-		font-size: 0.98rem;
-		font-weight: 600;
+		font-size: 1rem;
+		font-weight: 700;
+		text-shadow: 0 1px 8px #000;
 		word-break: keep-all;
+		animation: appear 0.35s 0.35s both;
 	}
 	.skip {
 		position: absolute;
@@ -196,37 +180,32 @@
 		cursor: pointer;
 	}
 	@container (max-height: 520px) {
-		.coin {
-			width: 100px;
-			height: 100px;
-		}
 		.outcome {
-			margin-top: 0.7rem;
+			margin-top: 1rem;
+		}
+		p {
+			margin-bottom: 0.7rem;
 		}
 	}
-	@keyframes tossArc {
-		45% {
-			transform: translateY(-19cqh) scale(1.16);
-		}
-	}
-	@keyframes tossSpin {
-		from {
-			transform: rotateX(0);
-		}
-		to {
-			transform: rotateX(calc(1800deg + var(--end)));
-		}
-	}
-	@keyframes turnIn {
+	@keyframes beam {
 		from {
 			opacity: 0;
-			transform: translateX(-60px);
+			transform: scaleX(0);
+		}
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(30px) scale(0.92);
+		}
+	}
+	@keyframes appear {
+		from {
+			opacity: 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.spinning,
-		.spinning .coin,
-		.turn {
+		.turn :is(strong, i, span) {
 			animation: none;
 		}
 	}

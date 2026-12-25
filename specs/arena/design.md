@@ -26,7 +26,8 @@
 | `src/lib/components/battle/TrapReveal.svelte`, `fx/trap-presets.ts` | 함정 카드 열기와 이름표, 함정마다의 이펙트·시간·짧은 설명 |
 | `src/lib/components/battle/BattleResult.svelte` | 승리·패배 화면 |
 | `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
-| `src/lib/components/battle/CoinToss.svelte`, `ChoiceBar.svelte` | 순서 정하기, 판에서 고르는 동안의 안내 |
+| `src/lib/components/battle/CoinToss.svelte`, `CoinSpin.svelte` | 순서 정하기, 동전 회전 |
+| `src/lib/components/battle/ChoiceBar.svelte`, `RescueCount.svelte` | 판에서 고르는 동안의 안내, 전멸 카운트다운 |
 | `src/lib/components/battle/AimArrow.svelte`, `MoveBar.svelte` | 점선 화살표와 결과 글, 손패 자리의 기술 목록 |
 | `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `ChainResponse.svelte` | 메타몽이 복사할 기술 고르기, 후퇴할 자리 고르기, 내 덱 보기, 함정 응답 |
 
@@ -66,6 +67,7 @@
 - **창을 보는 동안 멈추는 것은 AI와 싸울 때뿐입니다.** 온라인 대전을 만들 때 상대의 행동을 이 조건에 묶지 않습니다.
 - **도중에 그만두면 경험치를 주지 않습니다.** 패배 경험치를 주면 들어갔다 나오기만 되풀이해 레벨을 올릴 수 있습니다.
 - **아레나가 열려 있는 동안 `html`에 `arena-open`을 붙여 페이지를 잠급니다.** 휴대폰은 주소창 때문에 페이지가 화면보다 길어서, 판을 끌면 뒤의 페이지가 움직입니다.
+- **동전은 미리 렌더링한 그림을 씁니다.** 금속 반사를 휴대폰에서 실시간으로 계산하면 무겁기 때문입니다. 5도 간격 72장(약 0.7MB)을 앞뒤를 고르는 동안 받아 두고, 받지 못하면 멈춘 동전만 보여 줍니다. `tools/coin/build.sh`로 다시 만듭니다.
 - **화석은 덱을 대전용으로 바꿀 때 포켓몬이 됩니다.** `toBattleFossil`이 한 번만 바꾸고, 소환과 진화는 다른 포켓몬과 같은 코드를 씁니다. 바인더와 덱 구성에서는 그대로 아이템입니다.
 - **포켓몬을 스스로 치우는 효과는 다른 포켓몬이 남을 때만 됩니다.** 독수와 화석 버리기로 출전 존을 비우면 공격을 피할 수 있기 때문입니다.
 - **AI는 묻는 단계를 거치지 않습니다.** 고른 것이 없으면 도메인이 자동 기준으로 정하므로 AI와 시험 코드가 같은 함수를 씁니다.
