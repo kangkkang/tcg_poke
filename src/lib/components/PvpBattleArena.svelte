@@ -204,6 +204,7 @@
 		previewFieldCard={demoFieldCard}
 		showcaseCardVfx={cardVfx}
 		showcaseAttackVfx={attackVfx}
+		covered={menuOpen || collectionStore.inspectedCard !== null}
 		{onExit}
 		onOpenMenu={() => (menuOpen = true)}
 		onInspectCard={(c) => collectionStore.inspect(c, 'battle')}

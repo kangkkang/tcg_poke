@@ -18,10 +18,11 @@
 | `src/lib/components/battle/BattleFxCanvas.svelte` | 이펙트 위치를 재고 엔진에 전달 |
 | `src/lib/components/battle/fx/` | 이펙트 엔진(`fx-engine.ts`), 셰이더(`fx-shaders.ts`), 타입별 설정과 시간(`fx-presets.ts`) |
 | `src/lib/components/battle/KnockoutFx.svelte`, `fx/shatter.ts` | 기절한 홀로그램 조각내기, 프라이즈 카드 날리기 |
+| `src/lib/components/battle/ChainLinks.svelte` | 체인의 번호와 사슬. 존 위치를 재서 잇는다 |
 | `src/lib/components/battle/TrapReveal.svelte`, `fx/trap-presets.ts` | 함정 카드 열기와 이름표, 함정마다의 이펙트·시간·짧은 설명 |
 | `src/lib/components/battle/BattleResult.svelte` | 승리·패배 화면 |
 | `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
-| `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `TacticalChainModal.svelte` | 기술 창, 후퇴할 자리 고르기, 내 덱 보기, 함정 창 |
+| `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `ChainResponse.svelte` | 기술 창, 후퇴할 자리 고르기, 내 덱 보기, 함정 응답 |
 
 ## 흐름
 
@@ -44,6 +45,11 @@
 - **기절 이펙트는 규칙이 남긴 기록(`match.knockouts`)을 보고 그립니다.** 공격, 함정, 독처럼 기절 원인이 여러 가지라 원인마다 이펙트를 붙이지 않고 `destroyMonsterDirectly` 한 곳에서 기록합니다. 그림 조각은 2D 캔버스로 그려서 GPU를 못 쓰는 기기에서도 나옵니다.
 - **2인 대전에서 차례가 넘어가는 처리는 `runTurnChange`를 거칩니다.** 기절 이펙트가 끝날 때까지 보던 사람의 화면을 붙잡아 두고, 가림막을 먼저 띄운 뒤에 화면을 바꿔 손패가 드러나지 않게 합니다.
 - **함정과 기절은 `TacticalArenaController`의 순서 처리기(`playSequence`) 하나가 차례로 보여 줍니다.** 규칙은 발동 기록(`match.trapActivations`)과 기절 기록을 바로 남기고, 화면은 기록을 읽어 함정 → 기절 → 프라이즈 순으로 하나씩 진행합니다. 기절한 포켓몬은 차례가 올 때까지 원래 자리에 그림으로 남겨 둡니다. 함정 뒤에 이어질 공격은 `afterSequence`에 걸어 둡니다.
+- **AI의 공격 전 행동은 제너레이터(`tacticalAiActions`)입니다.** 규칙은 한 줄로 이어 쓰고, 화면은 행동을 하나 꺼내 연출을 보여 준 뒤 다음을 꺼냅니다. 처음에는 한 번에 모두 처리해서 카드가 놓이는 장면 없이 함정 창이 떴습니다.
+- **진행을 예약하는 타이머는 `later`로 겁니다.** 새 매치를 시작하거나 아레나를 나가면 한꺼번에 지웁니다. 지우지 않으면 앞 경기의 공격이 새 경기에 들어갑니다.
+- **함정이 준 피해는 발동 기록의 대상에 함께 적습니다.** 규칙은 체력을 바로 줄이므로, 화면은 숫자가 뜰 때까지 그만큼을 체력 막대에서 빼 둡니다(`heldDamage`).
+- **다른 창이 판을 가리면 장식 움직임을 멈춥니다(`calm`).** 카드 상세 창은 뒤를 흐리게 해서, 뒤가 움직이면 매 프레임 다시 흐려야 합니다.
+- **체인은 1번(`chainCause`)과 2번으로만 그립니다.** 규칙에 3번째 연쇄가 없습니다. 1번은 공격 선언이나 소환이고, 2번은 고르는 중인 함정이나 지금 발동한 함정에서 계산합니다. 상대 함정이 내 행동에 반응할 때도 같은 값을 씁니다.
 - **함정 셰이더는 카드가 열리는 0.6초 동안 준비합니다.** 처음부터 모두 준비하면 셰이더가 너무 많아 아레나에 들어올 때 부담이 커집니다.
 - **화질은 3단계입니다.** 30ms 넘는 프레임이 5번 이어지면 한 단계 내리고, 새로고침할 때까지 유지합니다.
 - **2인 대전은 공격 연출이 끝난 뒤에 화면을 돌립니다.** 연출 중에 바꾸면 공격한 포켓몬이 반대편으로 순간 이동합니다.

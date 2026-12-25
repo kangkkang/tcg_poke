@@ -1,4 +1,5 @@
 import type { PlayerId } from './battle-engine';
+import type { TrapEffectId } from './tactical-catalog';
 import {
 	destroyMonsterDirectly,
 	drawCards,
@@ -11,8 +12,7 @@ import {
 import {
 	canActivateTrapNow,
 	getTrapTierLabel,
-	type TacticalMatchState,
-	type TacticalMonsterSlot
+	type TacticalMatchState
 } from './tactical-types';
 
 export interface TrapResolutionOutcome {
@@ -59,12 +59,25 @@ export function resolveTrapSlot(
 		id: trapSlot.instanceId,
 		card: trapSlot.card,
 		owner: ownerId,
+		slotIndex: trapSlotIndex,
+		summonedSlotIndex: ctx?.summonedSlotIndex,
 		targets: []
 	});
 	// 화면 상태로 감싼 객체에 대상을 적어야 하므로 넣은 뒤에 다시 꺼낸다
 	const activation = match.trapActivations[match.trapActivations.length - 1];
 	const mark = (side: PlayerId, slotIndex: number, zone: 'front' | 'trap' = 'front') => {
 		if (slotIndex >= 0) activation.targets.push({ owner: side, zone, slotIndex });
+	};
+	/** 상대 출전 포켓몬에게 피해를 주고, 화면이 숫자를 띄울 수 있게 적어 둔다 */
+	const hurt = (slotIndex: number, damage: number) => {
+		const mon = opp.frontRow[slotIndex];
+		if (!mon) return;
+		mon.damage += damage;
+		const marked = activation.targets.find(
+			(t) => t.owner === opp.id && t.zone === 'front' && t.slotIndex === slotIndex
+		);
+		if (marked) marked.damage = damage;
+		else activation.targets.push({ owner: opp.id, zone: 'front', slotIndex, damage });
 	};
 
 	switch (trapId) {
@@ -110,7 +123,7 @@ export function resolveTrapSlot(
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
 				mark(opp.id, sumIdx);
-				sumMon.damage += 25;
+				hurt(sumIdx, 25);
 				effectLog = `방금 출전한 상대 포켓몬에게 압정뿌리기 25 피해!`;
 			}
 			break;
@@ -124,7 +137,7 @@ export function resolveTrapSlot(
 			mark(ownerId, ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null));
 			mark(opp.id, atkIdx);
 			if (atkMon) {
-				atkMon.damage += 50;
+				hurt(atkIdx, 50);
 				effectLog = `받는 피해 50% 반감 + 공격한 '${atkMon.card.name}'에게 50 프리즘 반사 피해!`;
 			}
 			break;
@@ -200,8 +213,10 @@ export function resolveTrapSlot(
 				destroyedCount += 1;
 			}
 			const bonusDmg = Math.max(15, destroyedCount * 15);
-			const oppMain = opp.frontRow.find((m): m is TacticalMonsterSlot => m !== null);
-			if (oppMain) oppMain.damage += bonusDmg;
+			hurt(
+				opp.frontRow.findIndex((m) => m !== null),
+				bonusDmg
+			);
 			effectLog = `상대 함정·필드 ${destroyedCount}장 싹쓸이 파괴 + 후폭풍 ${bonusDmg} 직격 피해!`;
 			break;
 		}
@@ -236,7 +251,7 @@ export function resolveTrapSlot(
 					mark(opp.id, i);
 					if (m.faceDown) triggerMonsterFlip(match, opp.id, i, false);
 					if (opp.frontRow[i]) {
-						opp.frontRow[i]!.damage += 70;
+						hurt(i, 70);
 						hitTargets += 1;
 					}
 				}
@@ -251,8 +266,17 @@ export function resolveTrapSlot(
 		if (drawCards(owner, 1) > 0) effectLog += ' (🔮성소 공명 +1드로우)';
 	}
 
-	match.lastBanner = `🪤 [${tierLabel}] ${trapSlot.card.name} 발동!`;
 	pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'trainer');
 	sweepKnockouts(match);
 	return outcome;
+}
+
+/**
+ * 공격에 반응하는 함정을 썼을 때 받는 피해. 미리 정해지지 않는 함정이면 null
+ */
+export function previewGuardedDamage(trapId: TrapEffectId | undefined, damage: number): number | null {
+	if (trapId === 'veil-shield') return Math.max(0, damage - 30);
+	if (trapId === 'mirror-coat-prism') return Math.floor(damage / 2);
+	if (trapId === 'ultra-mirror-force') return 0;
+	return null;
 }

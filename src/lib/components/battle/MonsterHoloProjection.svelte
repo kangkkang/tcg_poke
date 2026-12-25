@@ -202,9 +202,10 @@
 		opacity: 0.88;
 		overflow: hidden;
 	}
+	/* 배경 위치 대신 통째로 옮겨 매 프레임 다시 그리지 않게 한다 */
 	.beam-scan {
 		position: absolute;
-		inset: 0;
+		inset: 0 0 -20px;
 		background: repeating-linear-gradient(
 			180deg,
 			transparent 0px,
@@ -532,11 +533,8 @@
 	}
 
 	@keyframes beamRise {
-		from {
-			background-position: 0 20px;
-		}
 		to {
-			background-position: 0 0;
+			transform: translateY(-20px);
 		}
 	}
 

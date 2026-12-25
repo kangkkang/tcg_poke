@@ -3,6 +3,7 @@
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
 	import TrapReveal from './TrapReveal.svelte';
+	import { TRAP_DAMAGE_AT, getTrapEffectMs } from './fx/trap-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TacticalKnockout } from '#lib/domain/tactical-types';
@@ -39,7 +40,12 @@
 
 	let gpuReady = $state(false);
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
+	let extraHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	let trapPoints = $state<{ x: number; y: number }[]>([]);
+	let trapHits = $state<{ x: number; y: number; damage: number }[]>([]);
+	const trapHitDelayMs = $derived(
+		trapStage ? getTrapEffectMs(trapStage.activation.card.tactical.trapTier) * TRAP_DAMAGE_AT : 0
+	);
 
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
@@ -55,14 +61,30 @@
 		{viewingPlayerId}
 		bind:ready={gpuReady}
 		bind:hitPoint
+		bind:extraHits
 		bind:trapPoints
+		bind:trapHits
 	/>
+	{#each extraHits as hit, i (i)}
+		<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
+			<div class="damage-pop extra-hit"><strong>-{hit.damage}</strong></div>
+		</div>
+	{/each}
 	{#if trapStage}
 		{#key trapStage.activation.id}
 			{#if trapStage.phase === 'effect' && !gpuReady}
 				{#each trapPoints as point, i (i)}
 					<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
 						<div class="soft-hit trap tier-{trapStage.activation.card.tactical.trapTier}"></div>
+					</div>
+				{/each}
+			{/if}
+			{#if trapStage.phase === 'effect'}
+				{#each trapHits as hit, i (i)}
+					<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
+						<div class="damage-pop trap-hit" style="animation-delay:{trapHitDelayMs}ms">
+							<strong>-{hit.damage}</strong>
+						</div>
 					</div>
 				{/each}
 			{/if}
@@ -350,7 +372,6 @@
 		color: transparent;
 	}
 
-
 	/* Trainer Diagonal Cut-In */
 	.trainer-slash-bar {
 		width: min(560px, 94%);
@@ -444,7 +465,7 @@
 		bottom: 16%;
 	}
 
-	.attack-fx .target-zone.anchored {
+	.vfx-stage .target-zone.anchored {
 		bottom: auto;
 		transform: translate(-50%, -50%);
 	}
@@ -507,6 +528,21 @@
 			0 4px 0 #7f1d1d,
 			0 0 26px var(--atk-pri),
 			0 10px 28px rgba(0, 0, 0, 0.85);
+	}
+	/* 함정 피해는 이펙트가 닿는 때에 뜨고, 단계가 끝날 때까지 남는다 */
+	.damage-pop.extra-hit {
+		--atk-pri: #fda4af;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	.damage-pop.trap-hit {
+		--atk-pri: #f0abfc;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	@keyframes trapHitPop {
+		from {
+			opacity: 0;
+			transform: scale(1.7);
+		}
 	}
 	.damage-pop.crit strong {
 		font-size: 3.6rem;
@@ -648,20 +684,6 @@
 			opacity: 0;
 		}
 	}
-	@keyframes pillarBeam {
-		0% {
-			transform: scaleX(0.1);
-			opacity: 0;
-		}
-		35% {
-			transform: scaleX(1.15);
-			opacity: 1;
-		}
-		100% {
-			transform: scaleX(0.4);
-			opacity: 0;
-		}
-	}
 	@keyframes ringExpand {
 		0% {
 			transform: scale(0.25);
@@ -697,19 +719,6 @@
 		}
 		to {
 			transform: skewX(-8deg) translateX(0);
-			opacity: 1;
-		}
-	}
-	@keyframes boltFlicker {
-		0% {
-			opacity: 1;
-			transform: scaleX(1);
-		}
-		50% {
-			opacity: 0.55;
-			transform: scaleX(-0.96);
-		}
-		100% {
 			opacity: 1;
 		}
 	}

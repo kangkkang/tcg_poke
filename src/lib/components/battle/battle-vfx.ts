@@ -213,11 +213,6 @@ export function resolveCardElement(card: TcgCard): string {
 	return 'Colorless';
 }
 
-export function resolveAttackElement(attackerCard: TcgCard, cost: string[]): string {
-	const specific = cost.find((c) => c !== 'Colorless');
-	return specific || attackerCard.types?.[0] || 'Colorless';
-}
-
 export type CardPlayVfxKind =
 	| 'basic-summon'
 	| 'evolution'
@@ -262,6 +257,18 @@ export interface CardPlayVfxEvent {
 	quiet?: boolean;
 }
 
+/** 판 위에 번호와 사슬로 보여 주는 체인 한 고리. from과 to는 data-slot 값이다 */
+export interface ChainLink {
+	id: string;
+	order: 1 | 2;
+	tone: 'action' | 'trap';
+	/** waiting은 뒤 순서의 효과를 기다리는 중, broken은 효과가 끝나 사슬이 끊어지는 중 */
+	state: 'live' | 'waiting' | 'broken';
+	from: string;
+	to?: string;
+	label?: string;
+}
+
 export interface AttackMotionVfxEvent {
 	id: string;
 	phase: 'windup' | 'impact';
@@ -277,4 +284,6 @@ export interface AttackMotionVfxEvent {
 	isKo: boolean;
 	coinResults?: boolean[];
 	effectBadges?: string[];
+	/** 고른 대상 말고 함께 맞은 출전 존과 피해 */
+	extraHits?: { slotIndex: number; damage: number }[];
 }

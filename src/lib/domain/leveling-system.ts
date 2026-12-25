@@ -43,8 +43,6 @@ export const LEAGUE_CONFIGS: Record<BattleLeagueId, LeagueRuleConfig> = {
 	}
 };
 
-export const LEAGUE_LIST: LeagueRuleConfig[] = [LEAGUE_CONFIGS.rookie20];
-
 /**
  * EXP required to advance from `level` to `level + 1`:
  * Lv1->2: 100, Lv2->3: 135, Lv3->4: 170, Lv4->5: 205 (Cumulative Lv.5 = 610 EXP)
@@ -80,18 +78,6 @@ export function computeLevelFromTotalExp(totalExp: number): {
 		nextLevelExp: getExpRequiredForNextLevel(50),
 		progressPercent: 100
 	};
-}
-
-export function getCumulativeExpForLevel(targetLevel: number): number {
-	let sum = 0;
-	for (let lv = 1; lv < targetLevel; lv += 1) {
-		sum += getExpRequiredForNextLevel(lv);
-	}
-	return sum;
-}
-
-export function getHighestUnlockedLeague(_level = 1): LeagueRuleConfig {
-	return LEAGUE_CONFIGS.rookie20;
 }
 
 export function getTrainerTitle(level: number): string {

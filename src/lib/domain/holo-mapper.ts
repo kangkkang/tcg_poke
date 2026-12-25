@@ -1,5 +1,4 @@
-import { localizeTcgCard, normalizeEnergyType } from './ko-translator';
-import type { HoloProfile, TcgCard } from './types';
+import type { HoloProfile } from './types';
 
 const POKE_HOLO_FOIL_CDN = 'https://poke-holo.b-cdn.net';
 
@@ -346,64 +345,4 @@ function resolveDedicatedFoilUrls(
 		foilUrl: `${POKE_HOLO_FOIL_CDN}/foils/${baseSetFolder}/foils/upscaled/${normalizedNum}_foil_${etch}_${style}_2x.webp`,
 		maskUrl: `${POKE_HOLO_FOIL_CDN}/foils/${baseSetFolder}/masks/upscaled/${normalizedNum}_foil_${etch}_${style}_2x.webp`
 	};
-}
-
-export function normalizeApiCard(
-	raw: RawTcgApiCard,
-	setId: string,
-	setName: string,
-	options?: {
-		forceReverseHolo?: boolean;
-		curatedOverride?: PokeHoloCuratedMeta;
-	}
-): TcgCard {
-	const parsedHp = raw.hp ? Number.parseInt(raw.hp, 10) : undefined;
-	const card: TcgCard = {
-		id: raw.id,
-		setId,
-		setName,
-		cardSource: options?.curatedOverride ? 'poke-holo' : 'global-tcg',
-		detailsLoaded: true,
-		name: raw.name,
-		number: raw.number,
-		supertype: (raw.supertype as TcgCard['supertype']) || 'Pokémon',
-		subtypes: raw.subtypes ?? [],
-		hp: Number.isFinite(parsedHp) ? parsedHp : undefined,
-		types: (raw.types ?? []).map((t) => normalizeEnergyType(t)),
-		evolvesFrom: raw.evolvesFrom,
-		evolvesTo: raw.evolvesTo,
-		rules: raw.rules,
-		abilities: raw.abilities,
-		attacks: (raw.attacks ?? []).map((a) => ({
-			name: a.name,
-			cost: (a.cost ?? []).map((c) => normalizeEnergyType(c)),
-			convertedEnergyCost: a.convertedEnergyCost ?? (a.cost?.length ?? 0),
-			damage: a.damage ?? '',
-			text: a.text
-		})),
-		weaknesses: raw.weaknesses?.map((w) => ({
-			type: normalizeEnergyType(w.type),
-			value: w.value
-		})),
-		resistances: raw.resistances?.map((r) => ({
-			type: normalizeEnergyType(r.type),
-			value: r.value
-		})),
-		retreatCost: raw.retreatCost,
-		convertedRetreatCost: raw.convertedRetreatCost,
-		rarity: options?.forceReverseHolo
-			? `${raw.rarity ?? 'Common'} (Reverse Holo)`
-			: (raw.rarity ?? 'Common'),
-		artist: raw.artist,
-		flavorText: raw.flavorText,
-		regulationMark: raw.regulationMark,
-		legalities: raw.legalities,
-		images: {
-			small: raw.images.small,
-			large: raw.images.large || raw.images.small
-		},
-		holo: buildHoloProfile(raw, setId, options)
-	};
-
-	return localizeTcgCard(card);
 }

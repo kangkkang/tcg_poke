@@ -23,42 +23,6 @@ export const TYPE_KO_TO_EN: Record<string, string> = Object.fromEntries(
 	Object.entries(TYPE_EN_TO_KO).map(([en, ko]) => [ko, en])
 );
 
-export const SUPERTYPE_KO: Record<string, string> = {
-	Pokémon: '포켓몬',
-	Pokemon: '포켓몬',
-	Trainer: '트레이너스',
-	Energy: '에너지'
-};
-
-export const SUBTYPE_KO: Record<string, string> = {
-	Basic: '기본',
-	'Stage 1': '1진화',
-	Stage1: '1진화',
-	'Stage 2': '2진화',
-	Stage2: '2진화',
-	V: 'V',
-	VMAX: 'VMAX',
-	VSTAR: 'VSTAR',
-	'V-UNION': 'V-UNION',
-	EX: 'EX',
-	ex: 'ex',
-	GX: 'GX',
-	Mega: '메가진화',
-	MEGA: '메가진화',
-	Radiant: '찬란한 포켓몬',
-	Supporter: '서포트',
-	Item: '아이템',
-	'Pokémon Tool': '포켓몬의 도구',
-	Tool: '포켓몬의 도구',
-	Stadium: '스타디움',
-	'Single Strike': '일격',
-	'Rapid Strike': '연격',
-	'Fusion Strike': '퓨전',
-	'Tera': '테라스탈',
-	'Ancient': '고대',
-	'Future': '미래'
-};
-
 const TRAINER_EXACT_KO: Record<string, string> = {
 	"professor's research": '박사의 연구',
 	"boss's orders": '보스의 지령',
@@ -292,16 +256,6 @@ export function localizeType(raw: string): string {
 	if (hasHangul(trimmed)) return trimmed;
 	const en = normalizeEnergyType(trimmed);
 	return TYPE_EN_TO_KO[en] ?? trimmed;
-}
-
-export function localizeSupertype(raw: string): string {
-	if (hasHangul(raw)) return raw;
-	return SUPERTYPE_KO[raw] ?? raw;
-}
-
-export function localizeSubtype(raw: string): string {
-	if (hasHangul(raw)) return raw;
-	return SUBTYPE_KO[raw] ?? raw;
 }
 
 export function localizeRarity(raw: string): string {

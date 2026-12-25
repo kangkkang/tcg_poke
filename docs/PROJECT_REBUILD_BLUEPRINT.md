@@ -63,7 +63,7 @@ src/
 │   │   ├── KoreanMetaDecks.svelte   # 한국어 대회/추천 덱 열람 및 부족분 무료 지급·원클릭 덱 등록
 │   │   └── battle/                  # TacticalArenaController, TacticalTable,
 │   │                                # BattleDesktopView, BattleMobileView, TacticalFieldSlot,
-│   │                                # TacticalChainModal, TacticalCatalogModal, BattleStadiumBackdrop,
+│   │                                # ChainLinks, ChainResponse, TacticalCatalogModal, BattleStadiumBackdrop,
 │   │                                # BattleVfxStage, battle-vfx.ts, battle-helpers.ts,
 │   │                                # MonsterHoloProjection, battle-motions.css, tactical-table.css
 │   ├── domain/                      # types, holo-mapper, ko-translator, booster-pack-catalog,
@@ -4611,6 +4611,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 .picking .bench-slot {
 	opacity: 0.28;
 }
+
+/* 체인이 이어지는 동안 관련된 카드만 밝게 둔다 */
+.chaining :is(.tslot, .bench-slot):not(.in-chain) {
+	opacity: 0.38;
+}
 ```
 
 #### C-2. `src/lib/components/battle/BattleVfxStage.svelte`
@@ -4620,6 +4625,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
 	import TrapReveal from './TrapReveal.svelte';
+	import { TRAP_DAMAGE_AT, getTrapEffectMs } from './fx/trap-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TacticalKnockout } from '#lib/domain/tactical-types';
@@ -4656,7 +4662,12 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 	let gpuReady = $state(false);
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
+	let extraHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	let trapPoints = $state<{ x: number; y: number }[]>([]);
+	let trapHits = $state<{ x: number; y: number; damage: number }[]>([]);
+	const trapHitDelayMs = $derived(
+		trapStage ? getTrapEffectMs(trapStage.activation.card.tactical.trapTier) * TRAP_DAMAGE_AT : 0
+	);
 
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
@@ -4672,14 +4683,30 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		{viewingPlayerId}
 		bind:ready={gpuReady}
 		bind:hitPoint
+		bind:extraHits
 		bind:trapPoints
+		bind:trapHits
 	/>
+	{#each extraHits as hit, i (i)}
+		<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
+			<div class="damage-pop extra-hit"><strong>-{hit.damage}</strong></div>
+		</div>
+	{/each}
 	{#if trapStage}
 		{#key trapStage.activation.id}
 			{#if trapStage.phase === 'effect' && !gpuReady}
 				{#each trapPoints as point, i (i)}
 					<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
 						<div class="soft-hit trap tier-{trapStage.activation.card.tactical.trapTier}"></div>
+					</div>
+				{/each}
+			{/if}
+			{#if trapStage.phase === 'effect'}
+				{#each trapHits as hit, i (i)}
+					<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
+						<div class="damage-pop trap-hit" style="animation-delay:{trapHitDelayMs}ms">
+							<strong>-{hit.damage}</strong>
+						</div>
 					</div>
 				{/each}
 			{/if}
@@ -4967,7 +4994,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		color: transparent;
 	}
 
-
 	/* Trainer Diagonal Cut-In */
 	.trainer-slash-bar {
 		width: min(560px, 94%);
@@ -5061,7 +5087,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		bottom: 16%;
 	}
 
-	.attack-fx .target-zone.anchored {
+	.vfx-stage .target-zone.anchored {
 		bottom: auto;
 		transform: translate(-50%, -50%);
 	}
@@ -5124,6 +5150,21 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			0 4px 0 #7f1d1d,
 			0 0 26px var(--atk-pri),
 			0 10px 28px rgba(0, 0, 0, 0.85);
+	}
+	/* 함정 피해는 이펙트가 닿는 때에 뜨고, 단계가 끝날 때까지 남는다 */
+	.damage-pop.extra-hit {
+		--atk-pri: #fda4af;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	.damage-pop.trap-hit {
+		--atk-pri: #f0abfc;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
+	@keyframes trapHitPop {
+		from {
+			opacity: 0;
+			transform: scale(1.7);
+		}
 	}
 	.damage-pop.crit strong {
 		font-size: 3.6rem;
@@ -5265,20 +5306,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			opacity: 0;
 		}
 	}
-	@keyframes pillarBeam {
-		0% {
-			transform: scaleX(0.1);
-			opacity: 0;
-		}
-		35% {
-			transform: scaleX(1.15);
-			opacity: 1;
-		}
-		100% {
-			transform: scaleX(0.4);
-			opacity: 0;
-		}
-	}
 	@keyframes ringExpand {
 		0% {
 			transform: scale(0.25);
@@ -5314,19 +5341,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		}
 		to {
 			transform: skewX(-8deg) translateX(0);
-			opacity: 1;
-		}
-	}
-	@keyframes boltFlicker {
-		0% {
-			opacity: 1;
-			transform: scaleX(1);
-		}
-		50% {
-			opacity: 0.55;
-			transform: scaleX(-0.96);
-		}
-		100% {
 			opacity: 1;
 		}
 	}
@@ -5817,11 +5831,6 @@ export function resolveCardElement(card: TcgCard): string {
 	return 'Colorless';
 }
 
-export function resolveAttackElement(attackerCard: TcgCard, cost: string[]): string {
-	const specific = cost.find((c) => c !== 'Colorless');
-	return specific || attackerCard.types?.[0] || 'Colorless';
-}
-
 export type CardPlayVfxKind =
 	| 'basic-summon'
 	| 'evolution'
@@ -5866,6 +5875,18 @@ export interface CardPlayVfxEvent {
 	quiet?: boolean;
 }
 
+/** 판 위에 번호와 사슬로 보여 주는 체인 한 고리. from과 to는 data-slot 값이다 */
+export interface ChainLink {
+	id: string;
+	order: 1 | 2;
+	tone: 'action' | 'trap';
+	/** waiting은 뒤 순서의 효과를 기다리는 중, broken은 효과가 끝나 사슬이 끊어지는 중 */
+	state: 'live' | 'waiting' | 'broken';
+	from: string;
+	to?: string;
+	label?: string;
+}
+
 export interface AttackMotionVfxEvent {
 	id: string;
 	phase: 'windup' | 'impact';
@@ -5881,6 +5902,8 @@ export interface AttackMotionVfxEvent {
 	isKo: boolean;
 	coinResults?: boolean[];
 	effectBadges?: string[];
+	/** 고른 대상 말고 함께 맞은 출전 존과 피해 */
+	extraHits?: { slotIndex: number; damage: number }[];
 }
 ```
 
@@ -6382,9 +6405,10 @@ export interface AttackMotionVfxEvent {
 		opacity: 0.88;
 		overflow: hidden;
 	}
+	/* 배경 위치 대신 통째로 옮겨 매 프레임 다시 그리지 않게 한다 */
 	.beam-scan {
 		position: absolute;
-		inset: 0;
+		inset: 0 0 -20px;
 		background: repeating-linear-gradient(
 			180deg,
 			transparent 0px,
@@ -6712,11 +6736,8 @@ export interface AttackMotionVfxEvent {
 	}
 
 	@keyframes beamRise {
-		from {
-			background-position: 0 20px;
-		}
 		to {
-			background-position: 0 0;
+			transform: translateY(-20px);
 		}
 	}
 
@@ -7012,7 +7033,7 @@ export function mapKoTypeLabel(koLabel?: string): string | undefined {
 /**
  * 카드의 공식/커스텀 특성(Ability) 텍스트를 전투 엔진 실행 스펙으로 컴파일합니다.
  */
-export function parseCardAbilitySpec(ability?: CardAbility): ParsedAbilitySpec | null {
+function parseCardAbilitySpec(ability?: CardAbility): ParsedAbilitySpec | null {
 	if (!ability || !ability.text) return null;
 	const text = ability.text;
 
@@ -7101,11 +7122,19 @@ export function parseCardAbilitySpec(ability?: CardAbility): ParsedAbilitySpec |
 	return spec;
 }
 
-export function getActiveAbilitySpecs(card: TcgCard): ParsedAbilitySpec[] {
-	if (!card.abilities || card.abilities.length === 0) return [];
-	return card.abilities
-		.map((ab) => parseCardAbilitySpec(ab))
-		.filter((s): s is ParsedAbilitySpec => s !== null);
+// 같은 문장을 턴마다 다시 해석하지 않게 기억해 둔다. 받은 쪽에서 내용을 바꾸면 안 된다
+const abilitySpecs = new Map<string, ParsedAbilitySpec | null>();
+
+export function getActiveAbilitySpecs(card: TcgCard): readonly Readonly<ParsedAbilitySpec>[] {
+	return (card.abilities ?? []).flatMap((ability) => {
+		const key = `${ability.name}|${ability.text}`;
+		let spec = abilitySpecs.get(key);
+		if (spec === undefined) {
+			spec = parseCardAbilitySpec(ability);
+			abilitySpecs.set(key, spec);
+		}
+		return spec ?? [];
+	});
 }
 
 const ELEMENT_KO_LABEL: Record<string, string> = {
@@ -7381,6 +7410,10 @@ export interface AttackBonusSpec {
 	sealEnemyTrap: boolean;
 	koBonusEnergy: boolean;
 	enemyEnergyScaling: number;
+	/** 피해 칸이 비어 있고 설명글에만 적힌 피해 */
+	textDamage: number;
+	/** 상대 포켓몬을 무작위로 골라 피해를 주는 횟수 */
+	randomHits: number;
 	allyCountScaling: AllyCountScalingSpec | null;
 	coinFlips: CoinFlipSpec | null;
 	failOnTails: boolean;
@@ -7601,23 +7634,6 @@ export function resolveResonanceEffect(
 	}
 }
 
-const DEFAULT_WEAKNESS_BY_TYPE: Record<string, string> = {
-	Fire: 'Water',
-	Water: 'Grass',
-	Grass: 'Fire',
-	Lightning: 'Fighting',
-	Psychic: 'Darkness',
-	Fighting: 'Psychic',
-	Darkness: 'Grass',
-	Metal: 'Fire',
-	Colorless: 'Fighting'
-};
-
-export function inferDefaultWeaknessType(primaryType?: string): string | null {
-	if (!primaryType) return null;
-	return DEFAULT_WEAKNESS_BY_TYPE[primaryType] ?? null;
-}
-
 const KO_STATUS_MAP: Record<string, Exclude<SpecialCondition, 'normal'>> = {
 	독: 'poisoned',
 	화상: 'burned',
@@ -7625,7 +7641,20 @@ const KO_STATUS_MAP: Record<string, Exclude<SpecialCondition, 'normal'>> = {
 	잠듦: 'asleep'
 };
 
-export function parseAttackBonusSpec(text?: string, rawDamage?: string): AttackBonusSpec {
+// 피해 미리보기가 화면을 그릴 때마다 부르므로 한 번 해석한 기술은 기억해 둔다
+const attackSpecs = new Map<string, Readonly<AttackBonusSpec>>();
+
+export function parseAttackBonusSpec(text?: string, rawDamage?: string): Readonly<AttackBonusSpec> {
+	const key = `${rawDamage ?? ''}|${text ?? ''}`;
+	let spec = attackSpecs.get(key);
+	if (!spec) {
+		spec = readAttackText(text, rawDamage);
+		attackSpecs.set(key, spec);
+	}
+	return spec;
+}
+
+function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	const spec: AttackBonusSpec = {
 		selfHeal: 0,
 		selfShield: 0,
@@ -7645,6 +7674,8 @@ export function parseAttackBonusSpec(text?: string, rawDamage?: string): AttackB
 		sealEnemyTrap: false,
 		koBonusEnergy: false,
 		enemyEnergyScaling: 0,
+		textDamage: 0,
+		randomHits: 0,
 		allyCountScaling: null,
 		coinFlips: null,
 		failOnTails: false,
@@ -7750,6 +7781,20 @@ export function parseAttackBonusSpec(text?: string, rawDamage?: string): AttackB
 	);
 	if (enemyEnergyMatch) {
 		spec.enemyEnergyScaling = Number.parseInt(enemyEnergyMatch[1], 10) || 20;
+	}
+
+	// 피해 칸이 빈 기술: "1마리에게 50데미지", "랜덤으로 4번 선택 … × 50데미지"
+	if (!rawDamage || !/\d/.test(rawDamage)) {
+		const single = baseText.match(/상대의\s*(?:벤치\s*)?포켓몬\s*1마리에게\s*(\d+)\s*(?:데미지|피해)/);
+		const random = baseText.match(/랜덤으로\s*(\d+)번\s*선택.*?[×xX*]\s*(\d+)\s*(?:데미지|피해)/);
+		if (single) {
+			spec.textDamage = Number.parseInt(single[1], 10);
+			// 고른 상대에게 주는 피해이므로 다른 포켓몬에게 번지지 않는다
+			spec.benchSplash = 0;
+		} else if (random) {
+			spec.randomHits = Number.parseInt(random[1], 10);
+			spec.textDamage = Number.parseInt(random[2], 10);
+		}
 	}
 
 	// 7. 코인 토스 시스템 (멀티 코인 배율 / 단일 코인 추뎀 / 뒷면 실패)
@@ -8095,8 +8140,6 @@ export const LEAGUE_CONFIGS: Record<BattleLeagueId, LeagueRuleConfig> = {
 	}
 };
 
-export const LEAGUE_LIST: LeagueRuleConfig[] = [LEAGUE_CONFIGS.rookie20];
-
 /**
  * EXP required to advance from `level` to `level + 1`:
  * Lv1->2: 100, Lv2->3: 135, Lv3->4: 170, Lv4->5: 205 (Cumulative Lv.5 = 610 EXP)
@@ -8132,18 +8175,6 @@ export function computeLevelFromTotalExp(totalExp: number): {
 		nextLevelExp: getExpRequiredForNextLevel(50),
 		progressPercent: 100
 	};
-}
-
-export function getCumulativeExpForLevel(targetLevel: number): number {
-	let sum = 0;
-	for (let lv = 1; lv < targetLevel; lv += 1) {
-		sum += getExpRequiredForNextLevel(lv);
-	}
-	return sum;
-}
-
-export function getHighestUnlockedLeague(_level = 1): LeagueRuleConfig {
-	return LEAGUE_CONFIGS.rookie20;
 }
 
 export function getTrainerTitle(level: number): string {
@@ -9710,13 +9741,6 @@ export function validateDeckByFormat(
 		errors
 	};
 }
-
-export function validateStandardDeck60(
-	deck: Deck60,
-	cardLookup: Map<string, TcgCard>
-): DeckValidationResult {
-	return validateDeckByFormat(deck, cardLookup, deck.format ?? 'pocket20');
-}
 ```
 
 #### F-2. 배틀 공용 타입·규칙 (`src/lib/domain/battle-engine.ts`)
@@ -9775,7 +9799,6 @@ export interface TacticalMonsterSlot {
 	attachedEnergies: string[];
 	summonedTurn: number;
 	evolvedThisTurn: boolean;
-	flippedOnce: boolean;
 	overheatUntilTurn: number; // >= turnNumber 이면 고화력 기술 잠금
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
@@ -9795,7 +9818,6 @@ export interface TacticalTrapSlot {
 export interface TacticalSharedField {
 	card: TacticalCard;
 	owner: PlayerId;
-	playedTurn: number;
 	stadiumTheme: StadiumThemeId;
 }
 
@@ -9804,8 +9826,6 @@ export interface TacticalChainPrompt {
 	trigger: Exclude<TrapTrigger, 'free-chain'>; // 'on-attack' | 'on-summon'
 	defender: PlayerId;
 	availableTrapSlotIndices: number[];
-	headline: string;
-	detail: string;
 	// 보류 중인 이벤트 컨텍스트
 	attackerSlotIndex?: number;
 	targetSlotIndex?: number;
@@ -9816,7 +9836,6 @@ export interface TacticalChainPrompt {
 export interface TacticalPlayerState {
 	id: PlayerId;
 	name: string;
-	rankLabel: string;
 	avatarEmoji: string;
 	archetype: TacticalArchetypeId;
 	deckCp: number;
@@ -9854,13 +9873,25 @@ export interface TacticalKnockout {
 	prizes: TacticalCard[];
 }
 
+export interface TacticalTrapTarget {
+	owner: PlayerId;
+	zone: 'front' | 'trap';
+	slotIndex: number;
+	/** 함정이 준 피해 */
+	damage?: number;
+}
+
 /** 함정 발동 한 번의 기록. 화면이 순서대로 이펙트를 그리는 데 쓴다 */
 export interface TacticalTrapActivation {
 	id: string;
 	card: TacticalCard;
 	owner: PlayerId;
+	/** 발동한 함정이 있던 함정 존 번호 */
+	slotIndex: number;
+	/** 상대의 소환에 반응했으면 소환된 출전 존 번호 */
+	summonedSlotIndex?: number;
 	/** 효과를 받은 자리. 이펙트의 중심이 앞에 온다 */
-	targets: { owner: PlayerId; zone: 'front' | 'trap'; slotIndex: number }[];
+	targets: TacticalTrapTarget[];
 }
 
 export interface TacticalMatchState {
@@ -9878,9 +9909,7 @@ export interface TacticalMatchState {
 	pendingChain: TacticalChainPrompt | null;
 	winner: PlayerId | null;
 	winReason: string | null;
-	lastBanner: string | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
-	rewardGranted: boolean;
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
@@ -9915,21 +9944,19 @@ export function getTrapTierLabel(tier?: TrapTier): string {
 
 #### F-4. 택티컬 매치 셋업 · 행동 (`src/lib/domain/tactical-battle-engine.ts`)
 ```ts
-import { canPayAttackCost, type PlayerId } from './battle-engine';
+import type { PlayerId } from './battle-engine';
 import { LEAGUE_CONFIGS } from './leveling-system';
 import type { TacticalCard } from './tactical-catalog';
 import { buildCustomTacticalDeck, buildTacticalArchetypeDeck } from './tactical-decks';
 import {
 	applyEnterOrEvolveAbilities,
-	destroyMonsterDirectly,
 	drawCards,
 	getTacticalOpponent,
 	getTacticalPlayer,
 	pushTacticalLog,
-	sweepKnockouts,
 	triggerMonsterFlip
 } from './tactical-effects';
-import { resolveTrapSlot, type TrapResolutionOutcome } from './tactical-trap-effects';
+import { resolveTrapSlot } from './tactical-trap-effects';
 import {
 	canActivateTrapNow,
 	TACTICAL_CP_CAPS,
@@ -9977,7 +10004,6 @@ function createMonsterSlot(
 		attachedEnergies: [],
 		summonedTurn: turnNumber,
 		evolvedThisTurn: false,
-		flippedOnce: false,
 		overheatUntilTurn: 0,
 		tempAttackPenalty: 0,
 		tempShield: 0,
@@ -9989,7 +10015,6 @@ function createMonsterSlot(
 function setupSide(
 	id: PlayerId,
 	name: string,
-	rankLabel: string,
 	avatarEmoji: string,
 	archetype: TacticalArchetypeId,
 	leagueId: BattleLeagueId,
@@ -10025,7 +10050,6 @@ function setupSide(
 	return {
 		id,
 		name,
-		rankLabel,
 		avatarEmoji,
 		archetype,
 		deckCp: built.totalCp,
@@ -10077,7 +10101,6 @@ export function createTacticalMatch(
 	const p1 = setupSide(
 		'p1',
 		'나 (트레이너)',
-		useCustom ? customDeck.deckName : `${cfg.badge} 전술가`,
 		'🧢',
 		p1Archetype,
 		leagueId,
@@ -10086,7 +10109,6 @@ export function createTacticalMatch(
 	const p2 = setupSide(
 		'p2',
 		mode === 'online-sim' ? rival.name : '상대 트레이너 (2P)',
-		'TACTICAL PRO',
 		rival.emoji,
 		oppArchetype,
 		leagueId
@@ -10109,9 +10131,7 @@ export function createTacticalMatch(
 		pendingChain: null,
 		winner: null,
 		winReason: null,
-		lastBanner: `택티컬 실력전 개막! (${p1.deckCp}/${cpCap} CP · 목표 제압 ${targetKos})`,
 		notice: null,
-		rewardGranted: false,
 		p1,
 		p2,
 		logs: [],
@@ -10171,8 +10191,6 @@ function resolveFrontEntry(match: TacticalMatchState, slotIndex: number) {
 				trigger: 'on-summon',
 				defender: opp.id,
 				availableTrapSlotIndices: ready,
-				headline: `⚡ 상대가 ${slotIndex + 1}번 존에 몬스터를 소환했습니다!`,
-				detail: '세트해 둔 [소환 반응형 함정]을 지금 체인 발동하시겠습니까?',
 				summonedSlotIndex: slotIndex
 			};
 		}
@@ -10204,7 +10222,6 @@ export function summonTacticalMonster(
 	me.summonedThisTurn = true;
 
 	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
-	match.lastBanner = `${me.name}: ${slotIndex + 1}번 존 ${label}!`;
 	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
 
 	resolveFrontEntry(match, slotIndex);
@@ -10276,7 +10293,6 @@ export function setTacticalTrap(
 		revealed: false,
 		sealedTurn: 0
 	};
-	match.lastBanner = `🪤 후열 ${slotIdx + 1}번 함정 존 세트 완료! (다음 턴부터 발동 가능)`;
 	pushTacticalLog(
 		match,
 		me.id,
@@ -10294,6 +10310,7 @@ export function activateFreeChainTrap(
 	chosenAllySlot?: number
 ): string | null {
 	if (match.winner) return '이미 종료된 경기입니다.';
+	if (match.pendingChain) return '상대 행동에 응답할 함정을 먼저 골라 주세요.';
 	const owner = getTacticalPlayer(match, ownerId);
 	const slot = owner.trapRow[trapSlotIndex];
 	if (!slot) return '빈 함정 슬롯입니다.';
@@ -10327,11 +10344,9 @@ export function playTacticalFieldOrSupporter(
 		match.sharedField = {
 			card,
 			owner: me.id,
-			playedTurn: match.turnNumber,
 			stadiumTheme: card.tactical.stadiumTheme ?? 'astral-shrine'
 		};
 		me.fieldPlayedThisTurn = true;
-		match.lastBanner = `🏟️ 공유 필드 전개: ${card.name}!`;
 		pushTacticalLog(match, me.id, `🏟️ 중앙 필드 존에 '${card.name}' 발동! (환경 변경)`, 'trainer');
 		return null;
 	}
@@ -10352,24 +10367,19 @@ export function playTacticalFieldOrSupporter(
 			if (basicIdx >= 0) {
 				const [found] = me.deck.splice(basicIdx, 1);
 				me.hand.push(found);
-				match.lastBanner = `🔴 아이템 '몬스터볼' 발동! ('${found.name}' 서치)`;
 				pushTacticalLog(match, me.id, `🔴 아이템 '몬스터볼' 발동: 덱에서 기본 포켓몬 '${found.name}' 서치!`, 'trainer');
 			} else {
 				drawCards(me, 1);
-				match.lastBanner = `🔴 아이템 '몬스터볼' 발동! (덱에서 1장 드로우)`;
 				pushTacticalLog(match, me.id, `🔴 아이템 '몬스터볼' 발동: 덱에서 카드 1장 드로우!`, 'trainer');
 			}
 		} else if (card.name.includes('박사의 연구')) {
 			drawCards(me, 2);
-			match.lastBanner = `✨ '${card.name}' 발동! (덱에서 카드 2장 드로우)`;
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 덱에서 2장 드로우!`, 'trainer');
 		} else if (card.name === '강연') {
 			me.fireDamageBoost += 30;
-			match.lastBanner = `🔥 서포트 '강연' 발동! (이번 턴 불꽃 포켓몬 공격 피해 +30)`;
 			pushTacticalLog(match, me.id, `🔥 서포트 '강연' 발동: 이번 턴 불꽃 포켓몬 기술 피해 +30!`, 'trainer');
 		} else if (card.name === '비주기') {
 			me.turnDamageBoost += 20;
-			match.lastBanner = `🕶️ 서포트 '비주기' 발동! (이번 턴 공격 피해 +20)`;
 			pushTacticalLog(match, me.id, `🕶️ 서포트 '비주기' 발동: 이번 턴 내 포켓몬 기술 피해 +20!`, 'trainer');
 		} else if (card.name === '초련') {
 			const opp = getTacticalOpponent(match, match.activePlayer);
@@ -10384,7 +10394,6 @@ export function playTacticalFieldOrSupporter(
 				threat.tempAttackPenalty += 15;
 			}
 			drawCards(me, 1);
-			match.lastBanner = `🌀 서포트 '초련' 발동! (상대 보호막 해제·교란 -15 & 1장 드로우)`;
 			pushTacticalLog(
 				match,
 				me.id,
@@ -10394,7 +10403,6 @@ export function playTacticalFieldOrSupporter(
 		} else if (card.name === '이슬') {
 			const target = me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ?? me.frontRow.find(Boolean);
 			if (target) target.attachedEnergies.push('Water');
-			match.lastBanner = `💧 서포트 '이슬' 발동! (전열 포켓몬에 물 에너지 +1 가속)`;
 			pushTacticalLog(match, me.id, `💧 서포트 '이슬' 발동: 물 에너지 1개 즉시 가속 부착!`, 'trainer');
 		} else if (card.name === '민화' || card.name === '상처약') {
 			const healAmt = card.name === '민화' ? 50 : 20;
@@ -10406,7 +10414,6 @@ export function playTacticalFieldOrSupporter(
 				target.damage = Math.max(0, target.damage - healAmt);
 				if (card.name === '민화') target.status = 'normal';
 			}
-			match.lastBanner = `🌿 '${card.name}' 발동! (전열 포켓몬 HP +${healAmt} 회복${card.name === '민화' ? ' · 상태이상 치유' : ''})`;
 			pushTacticalLog(
 				match,
 				me.id,
@@ -10416,7 +10423,6 @@ export function playTacticalFieldOrSupporter(
 		} else {
 			me.turnDamageBoost += 20;
 			drawCards(me, 1);
-			match.lastBanner = `✨ 서포트 '${card.name}' 발동! (이번 턴 피해 +20 & 1드로우)`;
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 공격력 +20 & 카드 1장 드로우!`, 'trainer');
 		}
 		return null;
@@ -10447,7 +10453,6 @@ export function evolveTacticalMonster(
 	slot.card = evoCard;
 	slot.status = 'normal';
 	slot.evolvedThisTurn = true;
-	match.lastBanner = `✨ ${evoCard.name}(으)로 진화 완료!`;
 	pushTacticalLog(match, me.id, `✨ ${zone === 'bench' ? '대기' : '출전'} ${slotIndex + 1} '${evoCard.name}' 진화!`, 'trainer');
 	applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-evolve', zone);
 	return null;
@@ -10478,7 +10483,6 @@ export function placeOnBench(
 	me.hand.splice(cardIdx, 1);
 	me.bench[benchIndex] = createMonsterSlot(card, benchIndex, false, match.turnNumber);
 	me.summonedThisTurn = true;
-	match.lastBanner = `${me.name}: '${card.name}' 대기!`;
 	pushTacticalLog(match, me.id, `대기 ${benchIndex + 1}에 '${card.name}' 배치!`, 'rule');
 	return null;
 }
@@ -10510,7 +10514,6 @@ export function deployFromBench(
 	me.bench[benchIndex] = null;
 	slot.slotIndex = slotIndex;
 	me.frontRow[slotIndex] = slot;
-	match.lastBanner = `${me.name}: '${slot.card.name}' 출전!`;
 	pushTacticalLog(match, me.id, `대기하던 '${slot.card.name}' 출전 ${slotIndex + 1}로 이동!`, 'rule');
 	resolveFrontEntry(match, slotIndex);
 	return null;
@@ -10570,7 +10573,6 @@ export function retreatTacticalMonster(
 	const text = replacement
 		? `'${slot.card.name}' 후퇴, '${replacement.card.name}' 출전!`
 		: `'${slot.card.name}' 후퇴!`;
-	match.lastBanner = `${me.name}: ${text}`;
 	pushTacticalLog(match, me.id, text, 'rule');
 	if (replacement) {
 		replacement.slotIndex = slotIndex;
@@ -10586,7 +10588,8 @@ import { getActiveAbilitySpecs } from './ability-effects';
 import {
 	parseAttackBonusSpec,
 	resolveResonanceEffect,
-	rollCoinFlips
+	rollCoinFlips,
+	type ResonanceTriggerResult
 } from './attack-effects';
 import { canPayAttackCost, isBasicPokemon, type PlayerId } from './battle-engine';
 import {
@@ -10599,7 +10602,7 @@ import {
 	setTacticalTrap,
 	summonTacticalMonster
 } from './tactical-battle-engine';
-import type { TacticalCard } from './tactical-catalog';
+import type { FieldEffectId, TacticalCard } from './tactical-catalog';
 import {
 	CONDITION_KO_META,
 	drawCards,
@@ -10619,10 +10622,10 @@ import {
 
 let chainSeq = 1;
 
-export function parseTacticalDamage(raw?: string): number {
-	if (!raw) return 0;
-	const n = parseInt(raw.replace(/[^0-9]/g, ''), 10);
-	return Number.isFinite(n) ? n : 0;
+/** 기술의 기본 피해. 피해 칸이 비어 있으면 설명글에 적힌 피해를 쓴다 */
+function getBaseDamage(attack?: { damage?: string; text?: string }): number {
+	const printed = Number.parseInt((attack?.damage ?? '').replace(/[^0-9]/g, ''), 10);
+	return printed || parseAttackBonusSpec(attack?.text, attack?.damage).textDamage;
 }
 
 export function computeTacticalAuraAttackBoost(
@@ -10670,15 +10673,12 @@ export function computeTacticalAuraSelfShield(defender: TacticalMonsterSlot | nu
 
 function countMatchingFrontAllies(
 	side: TacticalPlayerState,
-	attackerSlotIndex: number,
-	elementFilter?: string,
-	isBenchStyleScaling = false
+	elementFilter?: string
 ): number {
 	// 공식 '벤치의 [속성] 포켓몬 수 × 30'(최대 3마리=90)과 택티컬 3전열(최대 3슬롯=90)이 정확히 1:1 등가가 되도록 앞면 전열 개체수 집계
 	let count = 0;
 	side.frontRow.forEach((slot, idx) => {
 		if (!slot || slot.faceDown) return;
-		if (!isBenchStyleScaling && idx === attackerSlotIndex && false) return;
 		if (!elementFilter || slot.card.types?.includes(elementFilter)) {
 			count += 1;
 		}
@@ -10686,16 +10686,38 @@ function countMatchingFrontAllies(
 	return count;
 }
 
+/** 체육관이 피해를 올려 주는 속성 */
+const FIELD_BOOST_ELEMENT: Partial<Record<FieldEffectId, string>> = {
+	'field-volcano': 'Fire',
+	'field-abyss': 'Water',
+	'field-cyber': 'Lightning',
+	'field-astral': 'Psychic',
+	'field-emerald': 'Grass'
+};
+
+/** 체육관과 지형 공명으로 더해지는 피해. 공명까지 합친 상한은 20이다 */
+function getTerrainBonus(
+	match: TacticalMatchState,
+	element: string,
+	resonance: ResonanceTriggerResult,
+	hasOtherEnemy: boolean
+): number {
+	const fieldId = match.sharedField?.card.tactical.fieldId;
+	const field = fieldId && FIELD_BOOST_ELEMENT[fieldId] === element ? 15 : 0;
+	if (!resonance.active) return field;
+	const lonely = resonance.splashDamage > 0 && !hasOtherEnemy ? 5 : 0;
+	return Math.min(20, field + resonance.bonusDamage) + lonely;
+}
+
 export function isAttackLockedByOverheat(
 	mon: TacticalMonsterSlot,
 	attackIndex: number,
-	baseDmg: number,
 	turnNumber: number
 ): boolean {
 	if (mon.overheatUntilTurn < turnNumber) return false;
 	const totalAttacks = mon.card.attacks?.length ?? 1;
 	if (totalAttacks > 1 && attackIndex > 0) return true;
-	return baseDmg >= 40;
+	return getBaseDamage(mon.card.attacks?.[attackIndex]) >= 40;
 }
 
 export function previewTacticalDamage(
@@ -10707,18 +10729,18 @@ export function previewTacticalDamage(
 	attackText?: string,
 	attackCostLen = 1
 ): { total: number; hitWeakness: boolean } {
-	const rawBase = parseTacticalDamage(rawDamage);
+	const rawBase = getBaseDamage({ damage: rawDamage, text: attackText });
 	const bonus = parseAttackBonusSpec(attackText, rawDamage);
 	const atkElem = attacker.card.types?.[0] ?? 'Colorless';
 
 	let coreDmg = rawBase;
+	if (bonus.randomHits) {
+		// 몇 번 맞을지 알 수 없으므로 고르게 나뉜다고 보고 계산한다
+		const targets = getTacticalOpponent(match, attackerSide.id).frontRow.filter(Boolean).length;
+		coreDmg = Math.round(bonus.randomHits / Math.max(1, targets)) * rawBase;
+	}
 	if (bonus.allyCountScaling) {
-		const allies = countMatchingFrontAllies(
-			attackerSide,
-			attacker.slotIndex,
-			bonus.allyCountScaling.element,
-			true
-		);
+		const allies = countMatchingFrontAllies(attackerSide, bonus.allyCountScaling.element);
 		const scaled = allies * bonus.allyCountScaling.damagePerAlly;
 		coreDmg = bonus.allyCountScaling.replaceBase ? scaled : coreDmg + scaled;
 	}
@@ -10729,6 +10751,9 @@ export function previewTacticalDamage(
 			coreDmg = expectedHeads * bonus.coinFlips.damagePerHead;
 		}
 	}
+
+	// 피해를 주지 않는 기술에는 약점이나 추가 피해가 붙지 않는다
+	if (coreDmg <= 0 && rawBase <= 0) return { total: 0, hitWeakness: false };
 
 	let total =
 		coreDmg +
@@ -10759,30 +10784,18 @@ export function previewTacticalDamage(
 		total += extraEnergies * bonus.overchargePerEnergy;
 	}
 
-	// 공유 필드 마법 + 지형 공명 데미지 합산 상한(최대 +20) 및 배경 스킨 분리(sharedField만 인정)
-	const fieldId = match.sharedField?.card.tactical.fieldId;
-	let terrainBonus = 0;
-	if (fieldId === 'field-volcano' && atkElem === 'Fire') terrainBonus += 15;
-	else if (fieldId === 'field-abyss' && atkElem === 'Water') terrainBonus += 15;
-	else if (fieldId === 'field-cyber' && atkElem === 'Lightning') terrainBonus += 15;
-	else if (fieldId === 'field-astral' && atkElem === 'Psychic') terrainBonus += 15;
-	else if (fieldId === 'field-emerald' && atkElem === 'Grass') terrainBonus += 15;
-
 	const resonance = resolveResonanceEffect(
 		bonus.resonanceTheme,
 		match.sharedField?.stadiumTheme
 	);
-	if (resonance.active) {
-		terrainBonus = Math.min(20, terrainBonus + resonance.bonusDamage);
-		const oppSide = getTacticalOpponent(match, attackerSide.id);
-		const hasOtherEnemy = oppSide.frontRow.some(
-			(m) => m !== null && (!defender || m.instanceId !== defender.instanceId)
-		);
-		if (resonance.splashDamage > 0 && !hasOtherEnemy) {
-			terrainBonus += 5;
-		}
-	}
-	total += terrainBonus;
+	total += getTerrainBonus(
+		match,
+		atkElem,
+		resonance,
+		getTacticalOpponent(match, attackerSide.id).frontRow.some(
+			(m) => m !== null && m.instanceId !== defender?.instanceId
+		)
+	);
 
 	let hitWeakness = false;
 	if (defender && !defender.faceDown && defender.card.weaknesses?.some((w) => w.type === atkElem)) {
@@ -10851,8 +10864,7 @@ export function prepareTacticalAttack(
 
 	const atk = attacker.card.attacks?.[attackIndex];
 	if (!atk) return { error: '유효하지 않은 기술입니다.' };
-	const baseDmg = parseTacticalDamage(atk.damage);
-	if (isAttackLockedByOverheat(attacker, attackIndex, baseDmg, match.turnNumber)) {
+	if (isAttackLockedByOverheat(attacker, attackIndex, match.turnNumber)) {
 		return {
 			error: `🌡️ 오버히트 봉인 중! 이번 턴에는 주력 기술 '${atk.name}'을(를) 사용할 수 없습니다.`
 		};
@@ -10892,8 +10904,6 @@ export function prepareTacticalAttack(
 				trigger: 'on-attack',
 				defender: opp.id,
 				availableTrapSlotIndices: readyTraps,
-				headline: `🚨 '${attacker.card.name}'이(가) [${atk.name}] 공격을 선언했습니다!`,
-				detail: '세트해 둔 방어/반격 함정을 지금 체인 발동하시겠습니까?',
 				attackerSlotIndex,
 				targetSlotIndex,
 				attackIndex
@@ -10940,6 +10950,13 @@ export interface TacticalAttackCommitResult {
 	hitWeakness?: boolean;
 	isKo?: boolean;
 	effectBadges?: string[];
+	extraHits?: TacticalExtraHit[];
+}
+
+/** 고른 대상 말고 함께 맞은 포켓몬 */
+export interface TacticalExtraHit {
+	slotIndex: number;
+	damage: number;
 }
 
 export function commitTacticalAttack(
@@ -10973,7 +10990,7 @@ export function commitTacticalAttack(
 	}
 
 	const atkSpec = attacker.card.attacks?.[attackIndex] ?? attacker.card.attacks?.[0];
-	const rawBaseDmg = parseTacticalDamage(atkSpec?.damage);
+	const rawBaseDmg = getBaseDamage(atkSpec);
 
 	let flippedCard: TacticalCard | undefined;
 	const wasFaceDown = defender.faceDown;
@@ -11001,14 +11018,18 @@ export function commitTacticalAttack(
 	let coinResults: boolean[] | undefined;
 	let attackFailedOnCoin = false;
 	let coreDmg = rawBaseDmg;
+	const extraHits: TacticalExtraHit[] = [];
+	const randomHits = [0, 0, 0];
+	if (bonus.randomHits) {
+		const slots = [0, 1, 2].filter((i) => defSide.frontRow[i]);
+		for (let i = 0; i < bonus.randomHits; i += 1) {
+			randomHits[slots[Math.floor(Math.random() * slots.length)]] += 1;
+		}
+		coreDmg = randomHits[targetIdx] * rawBaseDmg;
+	}
 
 	if (bonus.allyCountScaling) {
-		const allies = countMatchingFrontAllies(
-			atkSide,
-			attackerSlotIndex,
-			bonus.allyCountScaling.element,
-			true
-		);
+		const allies = countMatchingFrontAllies(atkSide, bonus.allyCountScaling.element);
 		const scaled = allies * bonus.allyCountScaling.damagePerAlly;
 		coreDmg = bonus.allyCountScaling.replaceBase ? scaled : coreDmg + scaled;
 		fxNotes.push(`전열 공명 ×${allies}`);
@@ -11073,7 +11094,7 @@ export function commitTacticalAttack(
 	let hitWeakness = false;
 	const moveCostLen = atkSpec?.cost.length ?? 1;
 
-	if (!attackFailedOnCoin && (coreDmg > 0 || rawBaseDmg > 0)) {
+	if (!attackFailedOnCoin && (coreDmg > 0 || (rawBaseDmg > 0 && !bonus.randomHits))) {
 		const auraBoost = computeTacticalAuraAttackBoost(atkSide, atkElem, moveCostLen);
 		if (auraBoost > 0) fxNotes.push(`오라 +${auraBoost}`);
 
@@ -11103,24 +11124,10 @@ export function commitTacticalAttack(
 			fxNotes.push(`상대 에너지 비례 +${eScale}`);
 		}
 
-		let terrainBonus = 0;
-		if (fieldId === 'field-volcano') {
-			if (atkElem === 'Fire') terrainBonus += 15;
-			if (wasFaceDown && defElem === 'Fire') total -= 15;
-		} else if (fieldId === 'field-abyss' && atkElem === 'Water') terrainBonus += 15;
-		else if (fieldId === 'field-cyber' && atkElem === 'Lightning') terrainBonus += 15;
-		else if (fieldId === 'field-astral' && atkElem === 'Psychic') terrainBonus += 15;
-		else if (fieldId === 'field-emerald' && atkElem === 'Grass') terrainBonus += 15;
-
-		if (resonance.active) {
-			terrainBonus = Math.min(20, terrainBonus + resonance.bonusDamage);
-			const hasOtherEnemy = defSide.frontRow.some((m, idx) => m !== null && idx !== targetIdx);
-			if (resonance.splashDamage > 0 && !hasOtherEnemy) {
-				terrainBonus += 5;
-				fxNotes.push('심해 집중 파도 +5');
-			}
-		}
-		total += terrainBonus;
+		if (fieldId === 'field-volcano' && wasFaceDown && defElem === 'Fire') total -= 15;
+		const hasOtherEnemy = defSide.frontRow.some((m, idx) => m !== null && idx !== targetIdx);
+		if (resonance.splashDamage > 0 && !hasOtherEnemy) fxNotes.push('심해 집중 파도 +5');
+		total += getTerrainBonus(match, atkElem, resonance, hasOtherEnemy);
 
 		if (liveDefender.card.weaknesses?.some((w) => w.type === atkElem)) {
 			total += 20;
@@ -11217,12 +11224,21 @@ export function commitTacticalAttack(
 		}
 		const splashTotal = bonus.benchSplash + resonance.splashDamage;
 		if (splashTotal > 0) {
-			const splashTarget = defSide.frontRow.find((m, idx) => m !== null && idx !== targetIdx);
-			if (splashTarget) {
-				splashTarget.damage += splashTotal;
+			const splashIdx = defSide.frontRow.findIndex((m, idx) => m !== null && idx !== targetIdx);
+			if (splashIdx >= 0) {
+				defSide.frontRow[splashIdx]!.damage += splashTotal;
+				extraHits.push({ slotIndex: splashIdx, damage: splashTotal });
 				fxNotes.push(`전열 스플래시 ${splashTotal}`);
 			}
 		}
+		randomHits.forEach((count, slotIndex) => {
+			if (count === 0 || slotIndex === targetIdx) return;
+			if (defSide.frontRow[slotIndex]?.faceDown) triggerMonsterFlip(match, defSide.id, slotIndex, false);
+			const mon = defSide.frontRow[slotIndex];
+			if (!mon) return;
+			mon.damage += count * rawBaseDmg;
+			extraHits.push({ slotIndex, damage: count * rawBaseDmg });
+		});
 		if (bonus.selfRecoil > 0) {
 			liveAttacker.damage += bonus.selfRecoil;
 			fxNotes.push(`반동 피해 ${bonus.selfRecoil}`);
@@ -11254,7 +11270,6 @@ export function commitTacticalAttack(
 		overheatNote += ` [⚡처형 에너지 +1]`;
 	}
 
-	match.lastBanner = `⚔️ ${liveAttacker.card.name}의 [${atkSpec?.name ?? '공격'}]! ${liveDefender.card.name}에게 ${total} 피해!`;
 	pushTacticalLog(
 		match,
 		atkSide.id,
@@ -11272,7 +11287,8 @@ export function commitTacticalAttack(
 		finalDamage: total,
 		hitWeakness,
 		isKo: defenderKo,
-		effectBadges
+		effectBadges,
+		extraHits
 	};
 }
 
@@ -11393,32 +11409,36 @@ function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null):
 	if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep') return false;
 	return (m.card.attacks ?? []).some(
 		(atk, k) =>
-			!isAttackLockedByOverheat(m, k, parseTacticalDamage(atk.damage), match.turnNumber) &&
+			!isAttackLockedByOverheat(m, k, match.turnNumber) &&
 			canPayAttackCost(m.attachedEnergies, atk.cost)
 	);
 }
 
-export interface TacticalAiMainStepResult {
-	vfx?: {
-		kind:
-			| 'basic-summon'
-			| 'evolution'
-			| 'energy-attach'
-			| 'trainer-cutin'
-			| 'trap-set'
-			| 'field-deploy';
-		card: TacticalCard;
-		headline: string;
-		subline: string;
-		targetInstanceId?: string;
-	};
-	pausedForChain?: boolean;
+/** 화면에 보여 줄 AI의 행동 하나 */
+export interface TacticalAiAction {
+	kind:
+		| 'basic-summon'
+		| 'evolution'
+		| 'energy-attach'
+		| 'trainer-cutin'
+		| 'trap-set'
+		| 'field-deploy';
+	card: TacticalCard;
+	headline: string;
+	subline: string;
+	targetInstanceId?: string;
+	/** 뒷면 카드라 속성이 드러나면 안 된다 */
+	hidden?: boolean;
 }
 
-export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMainStepResult {
-	if (match.winner || match.activePlayer !== 'p2') return {};
+/**
+ * AI의 공격 전 행동을 하나씩 처리한다. 화면은 행동 하나를 보여 준 뒤 다음으로 넘어간다.
+ * null은 카드를 놓지 않고 함정이 발동한 것으로, 함정 이펙트를 먼저 보여 주라는 뜻이다.
+ * 함정 응답을 기다려야 하면 멈춘다. 응답이 끝난 뒤 처음부터 다시 부르면 남은 행동을 이어 간다.
+ */
+export function* tacticalAiActions(match: TacticalMatchState): Generator<TacticalAiAction | null, void> {
+	if (match.winner || match.activePlayer !== 'p2') return;
 	const ai = match.p2;
-	let vfx: TacticalAiMainStepResult['vfx'];
 
 	// 1. 이전 턴 뒷면 몬스터가 있으면 능동 플립 반전
 	for (let i = 0; i < 3; i += 1) {
@@ -11427,17 +11447,25 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			const card = m.card;
 			const instId = m.instanceId;
 			manualFlipMonster(match, i);
-			vfx = {
+			yield {
 				kind: 'evolution',
 				card,
 				headline: `🔄 ${card.name} 플립 발동!`,
 				subline: card.tactical.flipEffect ?? '매복 반전 효과 발동',
 				targetInstanceId: instId
 			};
-			if (match.winner) return { vfx };
+			if (match.winner) return;
 		}
 	}
 
+	const placed = (mon: TacticalMonsterSlot, slotIndex: number): TacticalAiAction => ({
+		kind: mon.faceDown ? 'trap-set' : 'basic-summon',
+		card: mon.card,
+		headline: mon.faceDown ? '🎴 뒷면 세트' : `${mon.card.name} 출전!`,
+		subline: `${slotIndex + 1}번 출전 존 배치`,
+		targetInstanceId: mon.instanceId,
+		hidden: mon.faceDown
+	});
 	const hpLeft = (m: TacticalMonsterSlot) => (m.card.hp ?? 70) - m.damage;
 
 	// 쓰러지기 직전이고 대신 공격할 포켓몬이 있으면 후퇴
@@ -11449,8 +11477,9 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		const target = relief >= 0 ? relief : otherReady ? ai.bench.findIndex((b) => b === null) : -1;
 		if (target >= 0 && retreatTacticalMonster(match, i, target) === null) {
 			setNotice(match, `상대가 '${m.card.name}'을(를) 후퇴시켰습니다.`);
-			if (match.winner) return { vfx };
-			if (match.pendingChain) return { vfx, pausedForChain: true };
+			const relieved = ai.frontRow[i];
+			if (relieved) yield placed(relieved, i);
+			if (match.winner || match.pendingChain) return;
 			break;
 		}
 	}
@@ -11465,8 +11494,9 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		);
 		if (pick < 0) break;
 		if (deployFromBench(match, pick, i) !== null) break;
-		if (match.winner) return { vfx };
-		if (match.pendingChain) return { vfx, pausedForChain: true };
+		const deployed = ai.frontRow[i];
+		if (deployed) yield placed(deployed, i);
+		if (match.winner || match.pendingChain) return;
 	}
 
 	// 2. 아직 이번 턴 소환 안 했으면 기본/플립 포켓몬 소환
@@ -11477,19 +11507,13 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		if (emptySlot >= 0 && monCard) {
 			const asFaceDown = monCard.tactical.kind === 'flip-monster';
 			summonTacticalMonster(match, monCard.id, emptySlot, asFaceDown);
-			const placed = ai.frontRow[emptySlot];
-			if (!vfx && !asFaceDown) {
-				vfx = {
-					kind: 'basic-summon',
-					card: monCard,
-					headline: `${monCard.name} 출전!`,
-					subline: `${emptySlot + 1}번 출전 존 배치`,
-					targetInstanceId: placed?.instanceId
-				};
-			}
-			if (match.pendingChain) return { vfx, pausedForChain: true };
+			const summoned = ai.frontRow[emptySlot];
+			if (summoned) yield placed(summoned, emptySlot);
+			if (match.winner || match.pendingChain) return;
 		} else if (monCard && emptyBench >= 0) {
 			placeOnBench(match, monCard.id, emptyBench);
+			const benched = ai.bench[emptyBench];
+			if (benched) yield { ...placed(benched, emptyBench), subline: '대기' };
 		}
 	}
 
@@ -11502,7 +11526,8 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			canActivateTrapNow(t, match.turnNumber).ok
 		) {
 			resolveTrapSlot(match, 'p2', i);
-			if (match.winner) return { vfx };
+			yield null;
+			if (match.winner) return;
 		}
 	}
 
@@ -11511,7 +11536,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		const fieldCard = ai.hand.find((c) => c.tactical.kind === 'field');
 		if (fieldCard && match.sharedField?.owner !== 'p2') {
 			playTacticalFieldOrSupporter(match, fieldCard.id);
-			vfx ??= {
+			yield {
 				kind: 'field-deploy',
 				card: fieldCard,
 				headline: `🏟️ 공유 필드 [${fieldCard.name}]!`,
@@ -11524,7 +11549,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		const supCard = ai.hand.find((c) => c.supertype === 'Trainer' && c.tactical.kind === 'standard');
 		if (supCard) {
 			playTacticalFieldOrSupporter(match, supCard.id);
-			vfx ??= {
+			yield {
 				kind: 'trainer-cutin',
 				card: supCard,
 				headline: `✨ 서포트 [${supCard.name}] 발동!`,
@@ -11537,12 +11562,13 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		const trapInHand = ai.hand.find((c) => c.tactical.kind === 'trap');
 		if (!trapInHand) break;
 		if (setTacticalTrap(match, trapInHand.id) !== null) break;
-		vfx ??= {
+		yield {
 			kind: 'trap-set',
 			card: trapInHand,
 			headline: '🪤 상대 함정 세트',
 			subline: '후열 함정 존',
-			targetInstanceId: ai.trapRow.find((t) => t?.card.id === trapInHand.id)?.instanceId
+			targetInstanceId: ai.trapRow.find((t) => t?.card.id === trapInHand.id)?.instanceId,
+			hidden: true
 		};
 	}
 
@@ -11554,7 +11580,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 		if (energy && pickIdx >= 0) {
 			attachTacticalEnergy(match, energy.id, pickIdx);
 			// 뒷면 매복 카드에 붙인 에너지는 속성이 드러나므로 연출을 내보내지 않음
-			if (!ai.frontRow[pickIdx]?.faceDown) vfx ??= {
+			if (!ai.frontRow[pickIdx]?.faceDown) yield {
 				kind: 'energy-attach',
 				card: energy,
 				headline: `${ai.frontRow[pickIdx]?.card.name} 차징!`,
@@ -11563,8 +11589,6 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			};
 		}
 	}
-
-	return { vfx };
 }
 
 export function chooseTacticalAiAttack(match: TacticalMatchState): {
@@ -11582,8 +11606,7 @@ export function chooseTacticalAiAttack(match: TacticalMatchState): {
 		if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep' || !m.card.attacks?.length) continue;
 		for (let k = m.card.attacks.length - 1; k >= 0; k -= 1) {
 			const atk = m.card.attacks[k];
-			const dmg = parseTacticalDamage(atk.damage);
-			if (isAttackLockedByOverheat(m, k, dmg, match.turnNumber)) continue;
+			if (isAttackLockedByOverheat(m, k, match.turnNumber)) continue;
 			if (canPayAttackCost(m.attachedEnergies, atk.cost)) {
 				return { attackerSlotIndex: aIdx, attackIndex: k, targetSlotIndex };
 			}
@@ -11767,7 +11790,6 @@ export function destroyMonsterDirectly(
 		prizes: taken
 	});
 
-	match.lastBanner = `💥 ${monName} 파괴! (${reasonLabel} · 프라이즈 +${prizeTake})`;
 	pushTacticalLog(
 		match,
 		scorer.id,
@@ -11862,7 +11884,6 @@ export function triggerMonsterFlip(
 	if (!slot || !slot.faceDown) return;
 
 	slot.faceDown = false;
-	slot.flippedOnce = true;
 
 	const flipId = slot.card.tactical.flipId;
 	const monElem = slot.card.types?.[0] ?? 'Colorless';
@@ -12013,7 +12034,6 @@ export function triggerMonsterFlip(
 		}
 	}
 
-	match.lastBanner = `🔄 ${slot.card.name} [${slot.card.tactical.flipTitle}] 발동!`;
 	pushTacticalLog(match, ownerId, `🔄 [${modeTag}] ${slot.card.name}: ${summary}`, 'trainer');
 	sweepKnockouts(match);
 }
@@ -12022,6 +12042,7 @@ export function triggerMonsterFlip(
 #### F-7. 함정 12종 실행기 (`src/lib/domain/tactical-trap-effects.ts`)
 ```ts
 import type { PlayerId } from './battle-engine';
+import type { TrapEffectId } from './tactical-catalog';
 import {
 	destroyMonsterDirectly,
 	drawCards,
@@ -12034,8 +12055,7 @@ import {
 import {
 	canActivateTrapNow,
 	getTrapTierLabel,
-	type TacticalMatchState,
-	type TacticalMonsterSlot
+	type TacticalMatchState
 } from './tactical-types';
 
 export interface TrapResolutionOutcome {
@@ -12082,12 +12102,25 @@ export function resolveTrapSlot(
 		id: trapSlot.instanceId,
 		card: trapSlot.card,
 		owner: ownerId,
+		slotIndex: trapSlotIndex,
+		summonedSlotIndex: ctx?.summonedSlotIndex,
 		targets: []
 	});
 	// 화면 상태로 감싼 객체에 대상을 적어야 하므로 넣은 뒤에 다시 꺼낸다
 	const activation = match.trapActivations[match.trapActivations.length - 1];
 	const mark = (side: PlayerId, slotIndex: number, zone: 'front' | 'trap' = 'front') => {
 		if (slotIndex >= 0) activation.targets.push({ owner: side, zone, slotIndex });
+	};
+	/** 상대 출전 포켓몬에게 피해를 주고, 화면이 숫자를 띄울 수 있게 적어 둔다 */
+	const hurt = (slotIndex: number, damage: number) => {
+		const mon = opp.frontRow[slotIndex];
+		if (!mon) return;
+		mon.damage += damage;
+		const marked = activation.targets.find(
+			(t) => t.owner === opp.id && t.zone === 'front' && t.slotIndex === slotIndex
+		);
+		if (marked) marked.damage = damage;
+		else activation.targets.push({ owner: opp.id, zone: 'front', slotIndex, damage });
 	};
 
 	switch (trapId) {
@@ -12133,7 +12166,7 @@ export function resolveTrapSlot(
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
 				mark(opp.id, sumIdx);
-				sumMon.damage += 25;
+				hurt(sumIdx, 25);
 				effectLog = `방금 출전한 상대 포켓몬에게 압정뿌리기 25 피해!`;
 			}
 			break;
@@ -12147,7 +12180,7 @@ export function resolveTrapSlot(
 			mark(ownerId, ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null));
 			mark(opp.id, atkIdx);
 			if (atkMon) {
-				atkMon.damage += 50;
+				hurt(atkIdx, 50);
 				effectLog = `받는 피해 50% 반감 + 공격한 '${atkMon.card.name}'에게 50 프리즘 반사 피해!`;
 			}
 			break;
@@ -12223,8 +12256,10 @@ export function resolveTrapSlot(
 				destroyedCount += 1;
 			}
 			const bonusDmg = Math.max(15, destroyedCount * 15);
-			const oppMain = opp.frontRow.find((m): m is TacticalMonsterSlot => m !== null);
-			if (oppMain) oppMain.damage += bonusDmg;
+			hurt(
+				opp.frontRow.findIndex((m) => m !== null),
+				bonusDmg
+			);
 			effectLog = `상대 함정·필드 ${destroyedCount}장 싹쓸이 파괴 + 후폭풍 ${bonusDmg} 직격 피해!`;
 			break;
 		}
@@ -12259,7 +12294,7 @@ export function resolveTrapSlot(
 					mark(opp.id, i);
 					if (m.faceDown) triggerMonsterFlip(match, opp.id, i, false);
 					if (opp.frontRow[i]) {
-						opp.frontRow[i]!.damage += 70;
+						hurt(i, 70);
 						hitTargets += 1;
 					}
 				}
@@ -12274,10 +12309,19 @@ export function resolveTrapSlot(
 		if (drawCards(owner, 1) > 0) effectLog += ' (🔮성소 공명 +1드로우)';
 	}
 
-	match.lastBanner = `🪤 [${tierLabel}] ${trapSlot.card.name} 발동!`;
 	pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'trainer');
 	sweepKnockouts(match);
 	return outcome;
+}
+
+/**
+ * 공격에 반응하는 함정을 썼을 때 받는 피해. 미리 정해지지 않는 함정이면 null
+ */
+export function previewGuardedDamage(trapId: TrapEffectId | undefined, damage: number): number | null {
+	if (trapId === 'veil-shield') return Math.max(0, damage - 30);
+	if (trapId === 'mirror-coat-prism') return Math.floor(damage / 2);
+	if (trapId === 'ultra-mirror-force') return 0;
+	return null;
 }
 ```
 
@@ -12767,8 +12811,7 @@ export function generateBoosterPack(
 
 #### F-10. 홀로그램 프로필 매퍼 (`src/lib/domain/holo-mapper.ts`)
 ```ts
-import { localizeTcgCard, normalizeEnergyType } from './ko-translator';
-import type { HoloProfile, TcgCard } from './types';
+import type { HoloProfile } from './types';
 
 const POKE_HOLO_FOIL_CDN = 'https://poke-holo.b-cdn.net';
 
@@ -13116,66 +13159,6 @@ function resolveDedicatedFoilUrls(
 		maskUrl: `${POKE_HOLO_FOIL_CDN}/foils/${baseSetFolder}/masks/upscaled/${normalizedNum}_foil_${etch}_${style}_2x.webp`
 	};
 }
-
-export function normalizeApiCard(
-	raw: RawTcgApiCard,
-	setId: string,
-	setName: string,
-	options?: {
-		forceReverseHolo?: boolean;
-		curatedOverride?: PokeHoloCuratedMeta;
-	}
-): TcgCard {
-	const parsedHp = raw.hp ? Number.parseInt(raw.hp, 10) : undefined;
-	const card: TcgCard = {
-		id: raw.id,
-		setId,
-		setName,
-		cardSource: options?.curatedOverride ? 'poke-holo' : 'global-tcg',
-		detailsLoaded: true,
-		name: raw.name,
-		number: raw.number,
-		supertype: (raw.supertype as TcgCard['supertype']) || 'Pokémon',
-		subtypes: raw.subtypes ?? [],
-		hp: Number.isFinite(parsedHp) ? parsedHp : undefined,
-		types: (raw.types ?? []).map((t) => normalizeEnergyType(t)),
-		evolvesFrom: raw.evolvesFrom,
-		evolvesTo: raw.evolvesTo,
-		rules: raw.rules,
-		abilities: raw.abilities,
-		attacks: (raw.attacks ?? []).map((a) => ({
-			name: a.name,
-			cost: (a.cost ?? []).map((c) => normalizeEnergyType(c)),
-			convertedEnergyCost: a.convertedEnergyCost ?? (a.cost?.length ?? 0),
-			damage: a.damage ?? '',
-			text: a.text
-		})),
-		weaknesses: raw.weaknesses?.map((w) => ({
-			type: normalizeEnergyType(w.type),
-			value: w.value
-		})),
-		resistances: raw.resistances?.map((r) => ({
-			type: normalizeEnergyType(r.type),
-			value: r.value
-		})),
-		retreatCost: raw.retreatCost,
-		convertedRetreatCost: raw.convertedRetreatCost,
-		rarity: options?.forceReverseHolo
-			? `${raw.rarity ?? 'Common'} (Reverse Holo)`
-			: (raw.rarity ?? 'Common'),
-		artist: raw.artist,
-		flavorText: raw.flavorText,
-		regulationMark: raw.regulationMark,
-		legalities: raw.legalities,
-		images: {
-			small: raw.images.small,
-			large: raw.images.large || raw.images.small
-		},
-		holo: buildHoloProfile(raw, setId, options)
-	};
-
-	return localizeTcgCard(card);
-}
 ```
 
 #### F-11. 한국어 번역기 (`src/lib/domain/ko-translator.ts`)
@@ -13204,42 +13187,6 @@ export const TYPE_EN_TO_KO: Record<string, string> = {
 export const TYPE_KO_TO_EN: Record<string, string> = Object.fromEntries(
 	Object.entries(TYPE_EN_TO_KO).map(([en, ko]) => [ko, en])
 );
-
-export const SUPERTYPE_KO: Record<string, string> = {
-	Pokémon: '포켓몬',
-	Pokemon: '포켓몬',
-	Trainer: '트레이너스',
-	Energy: '에너지'
-};
-
-export const SUBTYPE_KO: Record<string, string> = {
-	Basic: '기본',
-	'Stage 1': '1진화',
-	Stage1: '1진화',
-	'Stage 2': '2진화',
-	Stage2: '2진화',
-	V: 'V',
-	VMAX: 'VMAX',
-	VSTAR: 'VSTAR',
-	'V-UNION': 'V-UNION',
-	EX: 'EX',
-	ex: 'ex',
-	GX: 'GX',
-	Mega: '메가진화',
-	MEGA: '메가진화',
-	Radiant: '찬란한 포켓몬',
-	Supporter: '서포트',
-	Item: '아이템',
-	'Pokémon Tool': '포켓몬의 도구',
-	Tool: '포켓몬의 도구',
-	Stadium: '스타디움',
-	'Single Strike': '일격',
-	'Rapid Strike': '연격',
-	'Fusion Strike': '퓨전',
-	'Tera': '테라스탈',
-	'Ancient': '고대',
-	'Future': '미래'
-};
 
 const TRAINER_EXACT_KO: Record<string, string> = {
 	"professor's research": '박사의 연구',
@@ -13476,16 +13423,6 @@ export function localizeType(raw: string): string {
 	return TYPE_EN_TO_KO[en] ?? trimmed;
 }
 
-export function localizeSupertype(raw: string): string {
-	if (hasHangul(raw)) return raw;
-	return SUPERTYPE_KO[raw] ?? raw;
-}
-
-export function localizeSubtype(raw: string): string {
-	if (hasHangul(raw)) return raw;
-	return SUBTYPE_KO[raw] ?? raw;
-}
-
 export function localizeRarity(raw: string): string {
 	if (!raw || hasHangul(raw)) return raw;
 	const lower = raw.toLowerCase().trim();
@@ -13613,7 +13550,6 @@ import { localizeTcgCard } from '#lib/domain/ko-translator';
 import {
 	computeLevelFromTotalExp,
 	getCanonicalRebalancedCard,
-	getHighestUnlockedLeague,
 	getStarterDeckPackages,
 	getTrainerTitle,
 	LEAGUE_CONFIGS
@@ -13631,6 +13567,7 @@ import type {
 	TrainerProgressionState
 } from '#lib/domain/types';
 
+const KO_ORDER = new Intl.Collator('ko');
 const browser = typeof window !== 'undefined';
 const STORAGE_KEY = 'pocket_holo_tcg_state_v2_ko';
 const LEGACY_STORAGE_KEY = 'pocket_holo_tcg_state_v1';
@@ -13754,8 +13691,19 @@ class CollectionStore {
 				this.showStarterModal = true;
 			}
 		} catch {
+			// 읽지 못한 저장 내용은 새 저장에 덮이기 전에 따로 남겨 둔다
+			this.keepUnreadableSave();
 			this.seedBasicEnergies();
 			this.showStarterModal = true;
+		}
+	}
+
+	private keepUnreadableSave() {
+		try {
+			const raw = localStorage.getItem(STORAGE_KEY);
+			if (raw) localStorage.setItem(`${STORAGE_KEY}_backup`, raw);
+		} catch {
+			// 저장 공간이 없으면 남길 수 없다
 		}
 	}
 
@@ -13831,9 +13779,7 @@ class CollectionStore {
 		}
 	}
 
-	get levelProgress() {
-		return computeLevelFromTotalExp(this.progression.exp);
-	}
+	readonly levelProgress = $derived.by(() => computeLevelFromTotalExp(this.progression.exp));
 
 	get trainerLevel(): number {
 		return this.levelProgress.level;
@@ -13841,10 +13787,6 @@ class CollectionStore {
 
 	get trainerTitle(): string {
 		return getTrainerTitle(this.trainerLevel);
-	}
-
-	get highestUnlockedLeague() {
-		return getHighestUnlockedLeague(this.trainerLevel);
 	}
 
 	dismissLevelBanner() {
@@ -13859,7 +13801,7 @@ class CollectionStore {
 		this.showStarterModal = false;
 	}
 
-	grantExp(amount: number, reasonLabel = ''): {
+	grantExp(amount: number): {
 		leveledUp: boolean;
 		prevLevel: number;
 		newLevel: number;
@@ -13877,8 +13819,6 @@ class CollectionStore {
 			this.craftDust += levelsGained * 50;
 			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 더스트 +${levelsGained * 50}✦ 획득!`;
 			this.levelUpBanner = milestoneNotice;
-		} else if (reasonLabel) {
-			// Keep silent or lightweight
 		}
 
 		this.persist();
@@ -13943,7 +13883,7 @@ class CollectionStore {
 
 		if (isFirstTime) {
 			this.packCredits += 3;
-			this.grantExp(40, '오박사 스타터 선택');
+			this.grantExp(40);
 			this.levelUpBanner = `${pkg.emoji} 오박사 선물: '${pkg.deckTitle}'과 정착 보너스 팩 티켓 +3장이 지급되었습니다!`;
 		}
 		this.persist();
@@ -13965,7 +13905,7 @@ class CollectionStore {
 		const gainedExp = didWin ? cfg.winExp : cfg.lossExp;
 		this.progression.battlesPlayed += 1;
 		if (didWin) this.progression.battlesWon += 1;
-		const res = this.grantExp(gainedExp, didWin ? '배틀 승리' : '배틀 완주');
+		const res = this.grantExp(gainedExp);
 		return {
 			gainedExp,
 			leveledUp: res.leveledUp,
@@ -13991,11 +13931,7 @@ class CollectionStore {
 			...this.decks.filter((d) => d.id !== this.activeDeck?.id)
 		].filter((d): d is Deck60 => Boolean(d) && d.format === cfg.format);
 
-		const lookup = new Map<string, TcgCard>();
-		for (const entry of Object.values(this.owned)) {
-			lookup.set(entry.card.id, entry.card);
-		}
-
+		const lookup = this.ownedCards;
 		for (const cand of candidates) {
 			const val = validateDeckByFormat(cand, lookup, cfg.format);
 			if (val.valid) {
@@ -14021,23 +13957,26 @@ class CollectionStore {
 		};
 	}
 
-	get ownedCardList(): OwnedCardEntry[] {
-		return Object.values(this.owned).sort((a, b) => {
-			if (b.card.holo.tier !== a.card.holo.tier) {
-				return b.card.holo.tier - a.card.holo.tier;
-			}
-			return a.card.name.localeCompare(b.card.name, 'ko');
-		});
-	}
+	// 여러 화면이 함께 읽으므로 값이 바뀔 때만 다시 계산한다
+	readonly ownedCardList: OwnedCardEntry[] = $derived.by(() =>
+		Object.values(this.owned).sort(
+			(a, b) =>
+				b.card.holo.tier - a.card.holo.tier || KO_ORDER.compare(a.card.name, b.card.name)
+		)
+	);
+	private readonly ownedCards = $derived.by(
+		() => new Map(Object.values(this.owned).map((e) => [e.card.id, e.card] as const))
+	);
+	private readonly collectedEntries = $derived.by(() =>
+		Object.entries(this.owned).flatMap(([id, e]) => (id.startsWith('basic-energy-') ? [] : e))
+	);
 
 	get uniqueOwnedCount(): number {
-		return Object.keys(this.owned).filter((id) => !id.startsWith('basic-energy-')).length;
+		return this.collectedEntries.length;
 	}
 
 	get totalOwnedCopies(): number {
-		return Object.values(this.owned)
-			.filter((e) => !e.card.id.startsWith('basic-energy-'))
-			.reduce((sum, e) => sum + e.count, 0);
+		return this.collectedEntries.reduce((sum, e) => sum + e.count, 0);
 	}
 
 	get ownedIdSet(): Set<string> {
@@ -14052,27 +13991,15 @@ class CollectionStore {
 		return this.activeDeck?.format ?? 'pocket20';
 	}
 
-	get activeDeckValidation() {
-		const lookup = new Map<string, TcgCard>();
-		for (const entry of Object.values(this.owned)) {
-			lookup.set(entry.card.id, entry.card);
-		}
-		return validateDeckByFormat(this.activeDeck, lookup, this.activeDeckFormat);
-	}
+	readonly activeDeckValidation = $derived.by(() =>
+		validateDeckByFormat(this.activeDeck, this.ownedCards, this.activeDeckFormat)
+	);
 
 	selectDeck(deckId: string) {
 		if (this.decks.some((d) => d.id === deckId)) {
 			this.activeDeckId = deckId;
 			this.persist();
 		}
-	}
-
-	setActiveDeckFormat(format: DeckFormat) {
-		const deck = this.activeDeck;
-		if (!deck) return;
-		deck.format = format;
-		deck.updatedAt = new Date().toISOString();
-		this.persist();
 	}
 
 	createNewDeck(name: string, format: DeckFormat = 'pocket20'): Deck60 {
@@ -14160,8 +14087,7 @@ class CollectionStore {
 			}
 		}
 		// 팩 개봉 기본 +35 EXP + 신규 도감 등록당 +8 EXP (최대 +115 EXP/팩)
-		this.grantExp(35 + newDiscoveries * 8, '부스터 팩 개봉');
-		this.persist();
+		this.grantExp(35 + newDiscoveries * 8);
 		return true;
 	}
 
@@ -14278,69 +14204,15 @@ export const collectionStore = new CollectionStore();
 
 #### F-13. 클라이언트 카탈로그 서비스 (`src/lib/services/tcg-catalog.ts`)
 ```ts
-import {
-	normalizeApiCard,
-	type PokeHoloCuratedMeta,
-	type RawTcgApiCard
-} from '#lib/domain/holo-mapper';
-import type {
-	TcgCard,
-	TcgSet
-} from '#lib/domain/types';
+import type { TcgCard, TcgSet } from '#lib/domain/types';
 import { EMBEDDED_SETS, loadEmbeddedSetCards } from '#lib/domain/embedded-sets';
-
-const TCG_DATA_CDN = 'https://cdn.jsdelivr.net/gh/PokemonTCG/pokemon-tcg-data@master';
 
 /** 팩 화면 위쪽 바로가기에 보이는 확장팩 */
 export const FEATURED_KO_SET_IDS = EMBEDDED_SETS.map((s) => s.id);
 
-/** 글로벌 확장팩 추천 ID (전용 Poké-Holo 텍스처 수록) */
-export const FEATURED_GLOBAL_SET_IDS = [
-	'swsh12pt5', // 왕관의 제니스 (Crown Zenith)
-	'sv3pt5', // 포켓몬 카드 151
-	'swsh9', // 스타버스 (Brilliant Stars)
-	'pgo', // Pokémon GO
-	'swsh7', // 창공스트림/마천퍼펙트 (Evolving Skies)
-	'base1' // 오리지널 기본팩 (1999 Base Set)
-];
-
-const GLOBAL_SET_KO_NAMES: Record<string, string> = {
-	swsh12pt5: '왕관의 제니스 (Crown Zenith)',
-	sv3pt5: '포켓몬 카드 151 (SV 151)',
-	swsh9: '스타버스 (Brilliant Stars)',
-	swsh10: '타임게이저·스페이스저글러 (Astral Radiance)',
-	swsh11: '로스트어비스 (Lost Origin)',
-	swsh12: '패러다임트리거 (Silver Tempest)',
-	pgo: '포켓몬 GO (Pokémon GO)',
-	swsh7: '이브이즈 히어로즈·창공 (Evolving Skies)',
-	swsh8: '퓨전아츠 (Fusion Strike)',
-	swsh45: '샤이니스타V (Shining Fates)',
-	cel25: '25주년 애니버서리 (Celebrations)',
-	sv1: '스칼렛·바이올렛 ex',
-	sv2: '클레이버스트·스노해저드 (Paldea Evolved)',
-	sv3: '흑염의 지배자 (Obsidian Flames)',
-	sv4: '고대의 포효·미래의 일섬 (Paradox Rift)',
-	sv4pt5: '샤이니트레저 ex (Paldean Fates)',
-	base1: '1999 오리지널 제1탄 확장팩 (Base Set)',
-	base2: '정글 (Jungle)',
-	base3: '화석의 비밀 (Fossil)'
-};
-
-const COMPANION_GALLERY_SETS: Record<string, string> = {
-	swsh9: 'swsh9tg',
-	swsh10: 'swsh10tg',
-	swsh11: 'swsh11tg',
-	swsh12: 'swsh12tg',
-	swsh12pt5: 'swsh12pt5gg',
-	swsh45: 'swsh45sv'
-};
-
 let cachedKoSets: TcgSet[] | null = null;
-let cachedGlobalSets: TcgSet[] | null = null;
 const cachedSetCards = new Map<string, TcgCard[]>();
 const cachedCardDetail = new Map<string, TcgCard>();
-let cachedPokeHoloShowcase: TcgCard[] | null = null;
-let cachedCuratedMap: Map<string, PokeHoloCuratedMeta> | null = null;
 
 export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	if (cachedKoSets) return cachedKoSets;
@@ -14357,115 +14229,19 @@ export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	return cachedKoSets;
 }
 
-export async function fetchGlobalExpansions(): Promise<TcgSet[]> {
-	if (cachedGlobalSets) return cachedGlobalSets;
-	const res = await fetch(`${TCG_DATA_CDN}/sets/en.json`);
-	if (!res.ok) {
-		throw new Error(`글로벌 확장팩 목록을 불러오지 못했습니다 (${res.status})`);
-	}
-	const rawSets: TcgSet[] = await res.json();
-	const filtered = rawSets
-		.filter((s) => !s.id.endsWith('tg') && !s.id.endsWith('gg'))
-		.map((s) => ({
-			...s,
-			englishName: s.name,
-			name: GLOBAL_SET_KO_NAMES[s.id] ?? s.name,
-			source: 'global-tcg' as const
-		}))
-		.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
-
-	cachedGlobalSets = filtered;
-	return filtered;
-}
-
-export async function fetchAllExpansions(options?: { includeGlobal?: boolean }): Promise<TcgSet[]> {
-	if (!options?.includeGlobal) {
-		return fetchKoreanExpansions().catch(() => [] as TcgSet[]);
-	}
-	const [koSets, globalSets] = await Promise.all([
-		fetchKoreanExpansions().catch(() => [] as TcgSet[]),
-		fetchGlobalExpansions().catch(() => [] as TcgSet[])
-	]);
-	return [...koSets, ...globalSets];
-}
-
-export async function fetchCuratedMap(): Promise<Map<string, PokeHoloCuratedMeta>> {
-	if (cachedCuratedMap) return cachedCuratedMap;
-	const map = new Map<string, PokeHoloCuratedMeta>();
-	try {
-		const res = await fetch('/api/poke-holo-showcase');
-		if (res.ok) {
-			const data: { rawMeta: PokeHoloCuratedMeta[]; cards: TcgCard[] } = await res.json();
-			for (const m of data.rawMeta) {
-				map.set(m.id, m);
-			}
-			cachedPokeHoloShowcase = data.cards;
-		}
-	} catch {
-		// Safe fallback if offline
-	}
-	cachedCuratedMap = map;
-	return map;
-}
-
-export async function fetchPokeHoloShowcaseCards(): Promise<TcgCard[]> {
-	if (cachedPokeHoloShowcase) return cachedPokeHoloShowcase;
-	await fetchCuratedMap();
-	return cachedPokeHoloShowcase ?? [];
-}
-
 export async function fetchSetCards(set: TcgSet): Promise<TcgCard[]> {
-	const cacheKey = `${set.source ?? 'ko'}:${set.id}`;
-	const existing = cachedSetCards.get(cacheKey);
+	const existing = cachedSetCards.get(set.id);
 	if (existing) return existing;
 
-	const embedded = await loadEmbeddedSetCards(set.id);
-	if (embedded) {
-		cachedSetCards.set(cacheKey, embedded);
-		return embedded;
-	}
-
-	if (set.source === 'ko-pocket') {
+	let cards = await loadEmbeddedSetCards(set.id);
+	if (!cards) {
 		const res = await fetch(`/api/ko/sets/${encodeURIComponent(set.id)}`);
-		if (!res.ok) {
-			throw new Error(`'${set.name}' 한글 카드 목록을 불러오지 못했습니다.`);
-		}
+		if (!res.ok) throw new Error(`'${set.name}' 한글 카드 목록을 불러오지 못했습니다.`);
 		const json: { data: TcgCard[] } = await res.json();
-		const cards = json.data ?? [];
-		cachedSetCards.set(cacheKey, cards);
-		return cards;
+		cards = json.data ?? [];
 	}
-
-	const curatedMap = await fetchCuratedMap();
-
-	const mainPromise = fetch(`${TCG_DATA_CDN}/cards/en/${set.id}.json`).then((r) =>
-		r.ok ? (r.json() as Promise<RawTcgApiCard[]>) : []
-	);
-
-	const companionId = COMPANION_GALLERY_SETS[set.id];
-	const companionPromise = companionId
-		? fetch(`${TCG_DATA_CDN}/cards/en/${companionId}.json`).then((r) =>
-				r.ok ? (r.json() as Promise<RawTcgApiCard[]>) : []
-			)
-		: Promise.resolve([]);
-
-	const [mainRaw, companionRaw] = await Promise.all([mainPromise, companionPromise]);
-
-	const normalizedMain = mainRaw.map((raw) =>
-		normalizeApiCard(raw, set.id, set.name, {
-			curatedOverride: curatedMap.get(raw.id)
-		})
-	);
-
-	const normalizedCompanion = companionRaw.map((raw) =>
-		normalizeApiCard(raw, companionId, `${set.name} 갤러리`, {
-			curatedOverride: curatedMap.get(raw.id)
-		})
-	);
-
-	const combined = [...normalizedMain, ...normalizedCompanion];
-	cachedSetCards.set(cacheKey, combined);
-	return combined;
+	cachedSetCards.set(set.id, cards);
+	return cards;
 }
 
 export async function fetchKoreanCardDetail(cardId: string): Promise<TcgCard | null> {

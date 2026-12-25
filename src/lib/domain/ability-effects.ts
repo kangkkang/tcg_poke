@@ -39,7 +39,7 @@ export function mapKoTypeLabel(koLabel?: string): string | undefined {
 /**
  * 카드의 공식/커스텀 특성(Ability) 텍스트를 전투 엔진 실행 스펙으로 컴파일합니다.
  */
-export function parseCardAbilitySpec(ability?: CardAbility): ParsedAbilitySpec | null {
+function parseCardAbilitySpec(ability?: CardAbility): ParsedAbilitySpec | null {
 	if (!ability || !ability.text) return null;
 	const text = ability.text;
 
@@ -128,11 +128,19 @@ export function parseCardAbilitySpec(ability?: CardAbility): ParsedAbilitySpec |
 	return spec;
 }
 
-export function getActiveAbilitySpecs(card: TcgCard): ParsedAbilitySpec[] {
-	if (!card.abilities || card.abilities.length === 0) return [];
-	return card.abilities
-		.map((ab) => parseCardAbilitySpec(ab))
-		.filter((s): s is ParsedAbilitySpec => s !== null);
+// 같은 문장을 턴마다 다시 해석하지 않게 기억해 둔다. 받은 쪽에서 내용을 바꾸면 안 된다
+const abilitySpecs = new Map<string, ParsedAbilitySpec | null>();
+
+export function getActiveAbilitySpecs(card: TcgCard): readonly Readonly<ParsedAbilitySpec>[] {
+	return (card.abilities ?? []).flatMap((ability) => {
+		const key = `${ability.name}|${ability.text}`;
+		let spec = abilitySpecs.get(key);
+		if (spec === undefined) {
+			spec = parseCardAbilitySpec(ability);
+			abilitySpecs.set(key, spec);
+		}
+		return spec ?? [];
+	});
 }
 
 const ELEMENT_KO_LABEL: Record<string, string> = {
