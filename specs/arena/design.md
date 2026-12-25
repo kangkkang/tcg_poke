@@ -11,9 +11,9 @@
 | `src/lib/domain/tactical-trap-effects.ts` | 함정 효과 |
 | `src/lib/domain/tactical-catalog.ts` | 전술 카드 27종(플립 10, 함정 12, 필드 5) |
 | `src/lib/domain/tactical-decks.ts` | AI 덱, 내 덱을 경기용으로 바꾸기 |
-| `src/lib/components/PvpBattleArena.svelte` | 아레나 탭, 화면 종류, 시연 버튼 |
+| `src/lib/components/PvpBattleArena.svelte` | 아레나 전체 화면, ⚙ 설정 창과 시연 버튼 |
 | `src/lib/components/battle/TacticalArenaController.svelte` | 입력 처리, AI 진행, 연출 순서 |
-| `src/lib/components/battle/TacticalMobileView.svelte`, `TacticalDesktopView.svelte` | 휴대폰·PC 화면 |
+| `src/lib/components/battle/TacticalTable.svelte`, `tactical-table.css` | 휴대폰·PC 배틀판 |
 | `src/lib/components/battle/TacticalFieldSlot.svelte`, `MonsterHoloProjection.svelte`, `BenchSlot.svelte` | 출전 존, 홀로그램, 대기 자리 |
 | `src/lib/components/battle/BattleFxCanvas.svelte` | 이펙트 위치를 재고 엔진에 전달 |
 | `src/lib/components/battle/fx/` | 이펙트 엔진(`fx-engine.ts`), 셰이더(`fx-shaders.ts`), 타입별 설정과 시간(`fx-presets.ts`) |
@@ -44,10 +44,12 @@
 - **기절 이펙트는 규칙이 남긴 기록(`match.knockouts`)을 보고 그립니다.** 공격, 함정, 독처럼 기절 원인이 여러 가지라 원인마다 이펙트를 붙이지 않고 `destroyMonsterDirectly` 한 곳에서 기록합니다. 그림 조각은 2D 캔버스로 그려서 GPU를 못 쓰는 기기에서도 나옵니다.
 - **2인 대전에서 차례가 넘어가는 처리는 `runTurnChange`를 거칩니다.** 기절 이펙트가 끝날 때까지 보던 사람의 화면을 붙잡아 두고, 가림막을 먼저 띄운 뒤에 화면을 바꿔 손패가 드러나지 않게 합니다.
 - **함정과 기절은 `TacticalArenaController`의 순서 처리기(`playSequence`) 하나가 차례로 보여 줍니다.** 규칙은 발동 기록(`match.trapActivations`)과 기절 기록을 바로 남기고, 화면은 기록을 읽어 함정 → 기절 → 프라이즈 순으로 하나씩 진행합니다. 기절한 포켓몬은 차례가 올 때까지 원래 자리에 그림으로 남겨 둡니다. 함정 뒤에 이어질 공격은 `afterSequence`에 걸어 둡니다.
-- **함정 셰이더는 카드가 열리는 0.6초 동안 준비합니다.** 처음부터 모두 준비하면 셰이더가 29개라 아레나에 들어올 때 부담이 커집니다.
+- **함정 셰이더는 카드가 열리는 0.6초 동안 준비합니다.** 처음부터 모두 준비하면 셰이더가 너무 많아 아레나에 들어올 때 부담이 커집니다.
 - **화질은 3단계입니다.** 30ms 넘는 프레임이 5번 이어지면 한 단계 내리고, 새로고침할 때까지 유지합니다.
 - **2인 대전은 공격 연출이 끝난 뒤에 화면을 돌립니다.** 연출 중에 바꾸면 공격한 포켓몬이 반대편으로 순간 이동합니다.
-- **함정과 대기 자리를 한 줄에 둡니다.** 휴대폰 화면이 더 길어지지 않습니다.
+- **배틀판의 크기는 모두 화면 폭과 높이 중 모자란 쪽에서 정합니다.** 아레나 화면을 CSS 컨테이너로 두고 `min(31cqw, 16cqh)`처럼 적어, 작은 휴대폰에서도 스크롤 없이 한 화면에 들어옵니다.
+- **휴대폰과 PC가 컴포넌트 하나를 씁니다.** 존과 손패는 같고 배치만 CSS 격자로 바꿉니다. 화면을 따로 만들었을 때는 같은 수정을 두 번 해야 했습니다.
+- **바닥만 기울이고 카드는 기울이지 않습니다.** 카드까지 눕히면 글자가 흐려지고 이펙트가 재는 위치가 어긋납니다. 거리감은 상대 존을 작게 그려서 냅니다.
 - **2인 대전은 보상이 없습니다.** 혼자 반복해 레벨을 올릴 수 있기 때문입니다.
 - **휴대폰에서는 상대를 눌러 공격합니다.** 기술 버튼을 아래에 따로 두지 않아 배틀판이 넓어집니다.
 

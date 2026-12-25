@@ -53,8 +53,7 @@
 	import type { AttackOption } from './battle-helpers';
 	import TacticalCatalogModal from './TacticalCatalogModal.svelte';
 	import MyDeckSheet from './MyDeckSheet.svelte';
-	import TacticalDesktopView from './TacticalDesktopView.svelte';
-	import TacticalMobileView from './TacticalMobileView.svelte';
+	import TacticalTable from './TacticalTable.svelte';
 	import {
 		getCardVfxDurationMs,
 		getElementVfx,
@@ -71,24 +70,26 @@
 		leagueId,
 		mode,
 		isMobileLayout,
-		framedMobile = false,
 		stadiumId,
 		holoProjection = true,
 		previewFieldCard = null,
 		showcaseCardVfx = null,
 		showcaseAttackVfx = null,
+		onExit,
+		onOpenMenu,
 		onInspectCard,
 		onCompleteMatchReward
 	}: {
 		leagueId: BattleLeagueId;
 		mode: 'online-sim' | 'local-pvp';
 		isMobileLayout: boolean;
-		framedMobile?: boolean;
 		stadiumId: StadiumThemeId;
 		holoProjection?: boolean;
 		previewFieldCard?: TacticalCard | null;
 		showcaseCardVfx?: CardPlayVfxEvent | null;
 		showcaseAttackVfx?: AttackMotionVfxEvent | null;
+		onExit?: () => void;
+		onOpenMenu: () => void;
 		onInspectCard: (card: TcgCard) => void;
 		onCompleteMatchReward?: (didWin: boolean) => void;
 	} = $props();
@@ -1055,7 +1056,11 @@
 		selectedBenchSlot = null;
 	}
 
-	function handleSendEmote(emote: string) {
+	export function openCatalog() {
+		showCatalog = true;
+	}
+
+	export function sendEmote(emote: string) {
 		const me = getTacticalPlayer(match, viewerId);
 		me.lastEmote = emote;
 		pushTacticalLog(match, viewerId, `💬 "${emote}"`);
@@ -1078,91 +1083,42 @@
 	}
 </script>
 
-{#if noticeToast}
-	{#key noticeToast.id}
-		<div class="tac-float-toast" role="status" aria-live="polite">
-			<span class="tac-toast-dot"></span>
-			<span>{noticeToast.text}</span>
-		</div>
-	{/key}
-{/if}
-
-{#if !isMobileLayout}
-	<TacticalDesktopView
-		{match}
-		{viewerId}
-		{archetypeId}
-		{stadiumId}
-		{holoProjection}
-		{previewFieldCard}
-		cardVfx={mergedCardVfx}
-		attackVfx={mergedAttackVfx}
-		knockouts={knockoutFx}
-		{knockoutsHeld}
-		{trapStage}
-		picking={attackPickerOpen && canOpenAttackPicker}
-		{arrivingCardIds}
-		{selectedHandCardId}
-		{summonFaceDown}
-		{selectedAttackerSlot}
-		{selectedTargetSlot}
-		{selectedBenchSlot}
-		onSelectArchetype={(id) => restartMatch(id)}
-		onOpenCatalog={() => (showCatalog = true)}
-		onOpenDeck={() => (showDeck = true)}
-		onOpenRetreat={handleOpenRetreat}
-		onPickHandCard={handlePickHandCard}
-		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
-		onPlayInstantCard={handlePlayInstant}
-		onSetTrapCard={() => handleSetTrap()}
-		onClickMyFrontSlot={handleClickMyFrontSlot}
-		onClickOppFrontSlot={handleClickOppFrontSlot}
-		onClickMyBenchSlot={handleClickMyBenchSlot}
-		onClickMyTrapSlot={handleClickMyTrapSlot}
-		onFireFreeTrap={handleFireFreeTrap}
-		onAttack={handleAttack}
-		onEndTurn={handleEndTurn}
-		onSendEmote={handleSendEmote}
-		onRespondChain={handleRespondChain}
-		onInspect={onInspectCard}
-	/>
-{:else}
-	<TacticalMobileView
-		{match}
-		{viewerId}
-		framed={framedMobile}
-		{stadiumId}
-		{holoProjection}
-		{previewFieldCard}
-		cardVfx={mergedCardVfx}
-		attackVfx={mergedAttackVfx}
-		knockouts={knockoutFx}
-		{knockoutsHeld}
-		{trapStage}
-		picking={attackPickerOpen && canOpenAttackPicker}
-		{arrivingCardIds}
-		{selectedHandCardId}
-		{summonFaceDown}
-		{selectedAttackerSlot}
-		{selectedTargetSlot}
-		{selectedBenchSlot}
-		onOpenCatalog={() => (showCatalog = true)}
-		onOpenDeck={() => (showDeck = true)}
-		onOpenRetreat={handleOpenRetreat}
-		onPickHandCard={handlePickHandCard}
-		onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
-		onPlayInstantCard={handlePlayInstant}
-		onSetTrapCard={() => handleSetTrap()}
-		onClickMyFrontSlot={handleClickMyFrontSlot}
-		onClickOppFrontSlot={handleClickOppFrontSlot}
-		onClickMyBenchSlot={handleClickMyBenchSlot}
-		onClickMyTrapSlot={handleClickMyTrapSlot}
-		onFireFreeTrap={handleFireFreeTrap}
-		onEndTurn={handleEndTurn}
-		onRespondChain={handleRespondChain}
-		onInspect={onInspectCard}
-	/>
-{/if}
+<TacticalTable
+	{match}
+	{viewerId}
+	wide={!isMobileLayout}
+	notice={noticeToast}
+	{stadiumId}
+	{holoProjection}
+	{previewFieldCard}
+	cardVfx={mergedCardVfx}
+	attackVfx={mergedAttackVfx}
+	knockouts={knockoutFx}
+	{knockoutsHeld}
+	{trapStage}
+	picking={attackPickerOpen && canOpenAttackPicker}
+	{arrivingCardIds}
+	{selectedHandCardId}
+	{summonFaceDown}
+	{selectedAttackerSlot}
+	{selectedTargetSlot}
+	{selectedBenchSlot}
+	{onExit}
+	{onOpenMenu}
+	onOpenDeck={() => (showDeck = true)}
+	onOpenRetreat={handleOpenRetreat}
+	onPickHandCard={handlePickHandCard}
+	onToggleSummonFaceDown={(v) => (summonFaceDown = v)}
+	onPlayInstantCard={handlePlayInstant}
+	onClickMyFrontSlot={handleClickMyFrontSlot}
+	onClickOppFrontSlot={handleClickOppFrontSlot}
+	onClickMyBenchSlot={handleClickMyBenchSlot}
+	onClickMyTrapSlot={handleClickMyTrapSlot}
+	onFireFreeTrap={handleFireFreeTrap}
+	onEndTurn={handleEndTurn}
+	onRespondChain={handleRespondChain}
+	onInspect={onInspectCard}
+/>
 
 {#if attackPickerOpen && canOpenAttackPicker && pickerAttacker && pickerTarget}
 	<AttackPicker
@@ -1175,6 +1131,7 @@
 					now: Math.max(0, (pickerTarget.card.hp ?? 70) - pickerTarget.damage),
 					max: pickerTarget.card.hp ?? 70
 				}}
+		besideSlot={isMobileLayout ? null : selectedAttackerSlot}
 		options={attackOptions}
 		onpick={handleAttack}
 		onclose={() => (attackPickerOpen = false)}
@@ -1234,59 +1191,11 @@
 		detail={resultDetail}
 		reward={resultReward}
 		onrestart={() => (result?.demo ? (result = null) : restartMatch(archetypeId))}
+		onexit={result.demo ? undefined : onExit}
 	/>
 {/if}
 
 <style>
-	.tac-float-toast {
-		position: fixed;
-		top: 78px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 280;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.48rem;
-		max-width: min(90vw, 460px);
-		padding: 0.46rem 0.95rem;
-		border-radius: 999px;
-		background: rgba(15, 23, 42, 0.92);
-		backdrop-filter: blur(10px);
-		-webkit-backdrop-filter: blur(10px);
-		border: 1px solid rgba(251, 191, 36, 0.42);
-		box-shadow:
-			0 10px 26px rgba(0, 0, 0, 0.5),
-			0 0 0 1px rgba(255, 255, 255, 0.05);
-		color: #f8fafc;
-		font-size: 0.78rem;
-		font-weight: 700;
-		line-height: 1.35;
-		pointer-events: none;
-		animation: tacFloatToast 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-	}
-	.tac-toast-dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: #fbbf24;
-		box-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
-		flex-shrink: 0;
-	}
-	@keyframes tacFloatToast {
-		0% {
-			opacity: 0;
-			transform: translate(-50%, -10px) scale(0.96);
-		}
-		12%,
-		82% {
-			opacity: 1;
-			transform: translate(-50%, 0) scale(1);
-		}
-		100% {
-			opacity: 0;
-			transform: translate(-50%, -6px) scale(0.98);
-		}
-	}
 	.sequence-skip {
 		position: fixed;
 		inset: 0;

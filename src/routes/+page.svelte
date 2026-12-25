@@ -14,10 +14,16 @@
 	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'expansion' | 'showcase';
 
 	let activeTab = $state<TabId>('pack');
+	let tabBeforeBattle = $state<TabId>('pack');
 	let sets = $state<TcgSet[]>([]);
 	let selectedSet = $state<TcgSet | null>(null);
 	let loadingSets = $state(true);
 	let loadError = $state('');
+
+	function enterBattle() {
+		if (activeTab !== 'battle') tabBeforeBattle = activeTab;
+		activeTab = 'battle';
+	}
 
 	onMount(async () => {
 		try {
@@ -44,144 +50,146 @@
 	});
 </script>
 
-<header class="top-header">
-	<div class="brand-block">
-		<div class="orb-icon"></div>
-		<div>
-			<h1>Poké-Holo TCG Arena 🇰🇷</h1>
-			<p>한국어 카드 수집 · 3D 홀로그램 · 20장 택티컬 배틀</p>
-		</div>
-	</div>
-
-	<div class="economy-bar">
-		<div class="trainer-lv-pill">
-			<div class="lv-badge-row">
-				<span class="lv-num">Lv.{collectionStore.trainerLevel}</span>
-				<strong class="lv-title">{collectionStore.trainerTitle}</strong>
-				<span class="exp-text">
-					{#if collectionStore.trainerLevel >= 50}
-						MAX
-					{:else}
-						{collectionStore.levelProgress.currentLevelExp}/{collectionStore.levelProgress.nextLevelExp} EXP
-					{/if}
-				</span>
-			</div>
-			<div class="exp-bar-track" aria-label="트레이너 경험치">
-				<div
-					class="exp-bar-fill"
-					style:width="{collectionStore.levelProgress.progressPercent}%"
-				></div>
+{#if activeTab === 'battle'}
+	<PvpBattleArena
+		onExit={() => (activeTab = tabBeforeBattle)}
+		onOpenLab={() => collectionStore.openStarterLab()}
+		onOpenDeckBuilder={() => (activeTab = 'deck')}
+	/>
+{:else}
+	<header class="top-header">
+		<div class="brand-block">
+			<div class="orb-icon"></div>
+			<div>
+				<h1>Poké-Holo TCG Arena 🇰🇷</h1>
+				<p>한국어 카드 수집 · 3D 홀로그램 · 20장 택티컬 배틀</p>
 			</div>
 		</div>
 
+		<div class="economy-bar">
+			<div class="trainer-lv-pill">
+				<div class="lv-badge-row">
+					<span class="lv-num">Lv.{collectionStore.trainerLevel}</span>
+					<strong class="lv-title">{collectionStore.trainerTitle}</strong>
+					<span class="exp-text">
+						{#if collectionStore.trainerLevel >= 50}
+							MAX
+						{:else}
+							{collectionStore.levelProgress.currentLevelExp}/{collectionStore.levelProgress.nextLevelExp} EXP
+						{/if}
+					</span>
+				</div>
+				<div class="exp-bar-track" aria-label="트레이너 경험치">
+					<div
+						class="exp-bar-fill"
+						style:width="{collectionStore.levelProgress.progressPercent}%"
+					></div>
+				</div>
+			</div>
+
+			<button
+				type="button"
+				class="btn-open-lab"
+				onclick={() => collectionStore.openStarterLab()}
+			>
+				🥼 오박사 연구소
+			</button>
+
+			<div class="stat-pill">
+				<span class="label">개봉한 팩</span>
+				<strong>{collectionStore.totalPacksOpened}</strong>
+			</div>
+			<div class="stat-pill">
+				<span class="label">수집 카드</span>
+				<strong>{collectionStore.uniqueOwnedCount}종 ({collectionStore.totalOwnedCopies}장)</strong>
+			</div>
+			<div class="stat-pill dust">
+				<span class="label">더스트</span>
+				<strong>{collectionStore.craftDust}✦</strong>
+			</div>
+			<div class="stat-pill tickets">
+				<span class="label">팩 티켓</span>
+				<strong>{collectionStore.packCredits}장</strong>
+				<button type="button" class="btn-refill" onclick={() => collectionStore.claimFreePacks(5)}>
+					+5 무료 충전
+				</button>
+			</div>
+		</div>
+	</header>
+
+	<nav class="main-tabs" aria-label="주요 메뉴">
 		<button
 			type="button"
-			class="btn-open-lab"
-			onclick={() => collectionStore.openStarterLab()}
+			class:active={activeTab === 'pack'}
+			onclick={() => (activeTab = 'pack')}
 		>
-			🥼 오박사 연구소
+			⚡ 한국 부스터 팩 개봉
 		</button>
+		<button
+			type="button"
+			class="battle-tab"
+			onclick={enterBattle}
+		>
+			⚔️ 유저 배틀 아레나 (20장 아레나)
+		</button>
+		<button
+			type="button"
+			class:active={activeTab === 'deck'}
+			onclick={() => (activeTab = 'deck')}
+		>
+			🃏 덱 구성 ({collectionStore.activeDeckValidation.totalCards}/{collectionStore.activeDeckValidation.targetSize})
+		</button>
+		<button
+			type="button"
+			class:active={activeTab === 'binder'}
+			onclick={() => (activeTab = 'binder')}
+		>
+			📖 내 바인더 ({collectionStore.uniqueOwnedCount}종)
+		</button>
+		<button
+			type="button"
+			class:active={activeTab === 'expansion'}
+			onclick={() => (activeTab = 'expansion')}
+		>
+			🇰🇷 한국 카드팩 도감 ({sets.length || 27}종)
+		</button>
+	</nav>
 
-		<div class="stat-pill">
-			<span class="label">개봉한 팩</span>
-			<strong>{collectionStore.totalPacksOpened}</strong>
-		</div>
-		<div class="stat-pill">
-			<span class="label">수집 카드</span>
-			<strong>{collectionStore.uniqueOwnedCount}종 ({collectionStore.totalOwnedCopies}장)</strong>
-		</div>
-		<div class="stat-pill dust">
-			<span class="label">더스트</span>
-			<strong>{collectionStore.craftDust}✦</strong>
-		</div>
-		<div class="stat-pill tickets">
-			<span class="label">팩 티켓</span>
-			<strong>{collectionStore.packCredits}장</strong>
-			<button type="button" class="btn-refill" onclick={() => collectionStore.claimFreePacks(5)}>
-				+5 무료 충전
-			</button>
-		</div>
-	</div>
-</header>
-
-<nav class="main-tabs" aria-label="주요 메뉴">
-	<button
-		type="button"
-		class:active={activeTab === 'pack'}
-		onclick={() => (activeTab = 'pack')}
-	>
-		⚡ 한국 부스터 팩 개봉
-	</button>
-	<button
-		type="button"
-		class="battle-tab"
-		class:active={activeTab === 'battle'}
-		onclick={() => (activeTab = 'battle')}
-	>
-		⚔️ 유저 배틀 아레나 (20장 아레나)
-	</button>
-	<button
-		type="button"
-		class:active={activeTab === 'deck'}
-		onclick={() => (activeTab = 'deck')}
-	>
-		🃏 덱 구성 ({collectionStore.activeDeckValidation.totalCards}/{collectionStore.activeDeckValidation.targetSize})
-	</button>
-	<button
-		type="button"
-		class:active={activeTab === 'binder'}
-		onclick={() => (activeTab = 'binder')}
-	>
-		📖 내 바인더 ({collectionStore.uniqueOwnedCount}종)
-	</button>
-	<button
-		type="button"
-		class:active={activeTab === 'expansion'}
-		onclick={() => (activeTab = 'expansion')}
-	>
-		🇰🇷 한국 카드팩 도감 ({sets.length || 27}종)
-	</button>
-</nav>
-
-<main class="stage-container">
-	{#if activeTab === 'battle'}
-		<PvpBattleArena
-			onOpenLab={() => collectionStore.openStarterLab()}
-			onOpenDeckBuilder={() => (activeTab = 'deck')}
-		/>
-	{:else if activeTab === 'deck'}
-		<DeckBuilderView
-			onGoBattle={() => (activeTab = 'battle')}
-		/>
-	{:else if activeTab === 'binder'}
-		<!-- 보유 카드는 외부 카탈로그 연결과 상관없이 항상 표시 -->
-		<CollectionBinder mode="binder" {sets} {selectedSet} onSelectSet={(s) => (selectedSet = s)} />
-	{:else if loadingSets}
-		<div class="init-loader">한국어 공식 카드 카탈로그 및 확장팩 데이터를 동기화하고 있습니다...</div>
-	{:else if loadError || !selectedSet}
-		<div class="init-loader error">{loadError || '확장팩을 찾을 수 없습니다.'}</div>
-	{:else if activeTab === 'pack'}
-		<PackOpener
-			{sets}
-			{selectedSet}
-			onSelectSet={(s) => (selectedSet = s)}
-		/>
-	{:else}
-		<CollectionBinder
-			mode={activeTab}
-			{sets}
-			{selectedSet}
-			onSelectSet={(s) => (selectedSet = s)}
-		/>
-	{/if}
-</main>
+	<main class="stage-container">
+		{#if activeTab === 'deck'}
+			<DeckBuilderView
+				onGoBattle={enterBattle}
+			/>
+		{:else if activeTab === 'binder'}
+			<!-- 보유 카드는 외부 카탈로그 연결과 상관없이 항상 표시 -->
+			<CollectionBinder mode="binder" {sets} {selectedSet} onSelectSet={(s) => (selectedSet = s)} />
+		{:else if loadingSets}
+			<div class="init-loader">한국어 공식 카드 카탈로그 및 확장팩 데이터를 동기화하고 있습니다...</div>
+		{:else if loadError || !selectedSet}
+			<div class="init-loader error">{loadError || '확장팩을 찾을 수 없습니다.'}</div>
+		{:else if activeTab === 'pack'}
+			<PackOpener
+				{sets}
+				{selectedSet}
+				onSelectSet={(s) => (selectedSet = s)}
+			/>
+		{:else}
+			<CollectionBinder
+				mode={activeTab}
+				{sets}
+				{selectedSet}
+				onSelectSet={(s) => (selectedSet = s)}
+			/>
+		{/if}
+	</main>
+{/if}
 
 {#if collectionStore.showStarterModal}
 	<StarterSelectionModal
 		onClose={() => collectionStore.closeStarterLab()}
 		onStartBattle={() => {
 			collectionStore.closeStarterLab();
-			activeTab = 'battle';
+			enterBattle();
 		}}
 	/>
 {/if}

@@ -47,7 +47,7 @@
 	);
 
 	function centerOf(selector: string, base: DOMRect) {
-		const el = root?.closest('.tac-mobile-shell, .tac-playmat')?.querySelector(selector);
+		const el = root?.closest('.tac-table')?.querySelector(selector);
 		if (!el) return null;
 		const r = el.getBoundingClientRect();
 		return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 };
@@ -117,7 +117,7 @@
 		const base = root.getBoundingClientRect();
 		slot =
 			root
-				.closest('.tac-mobile-shell, .tac-playmat')
+				.closest('.tac-table')
 				?.querySelector(`[data-slot="${mine ? 'me' : 'opp'}-${knockout.zone}-${knockout.slotIndex}"]`) ??
 			null;
 		if (slot) {

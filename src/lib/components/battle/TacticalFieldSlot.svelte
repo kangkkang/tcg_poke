@@ -64,7 +64,7 @@
 		}
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const target = slotEl
-			.closest('.tac-mobile-shell, .tac-pc-arena')
+			.closest('.tac-table')
 			?.querySelector(`[data-mon-id="${attackTargetId}"]`);
 		if (!target) return;
 		// 멀리서 쏘는 타입은 조금만 나갔다가 쏜다
@@ -281,7 +281,7 @@
 
 			{#if canFireFree && onFireTrap}
 				<div class="slot-micro-bar">
-					<button type="button" class="micro-btn fire-now" onclick={onFireTrap}>⚡ 발동</button>
+					<button type="button" class="micro-btn fire-now" onclick={onFireTrap}>발동</button>
 				</div>
 			{/if}
 		{:else}

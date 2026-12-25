@@ -96,7 +96,7 @@
 	});
 
 	function findZone(instanceId: string | undefined, fallback: string) {
-		const shell = canvas?.closest('.tac-mobile-shell, .tac-pc-arena');
+		const shell = canvas?.closest('.tac-table');
 		const zone =
 			(instanceId ? shell?.querySelector(`[data-mon-id="${instanceId}"]`) : null) ??
 			shell?.querySelector(fallback);

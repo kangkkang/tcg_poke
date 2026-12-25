@@ -126,9 +126,6 @@
 		font-weight: 800;
 		cursor: pointer;
 	}
-	:global(.tac-m-grid3) .bench-empty {
-		aspect-ratio: 0.76;
-	}
 	.opp .bench-empty {
 		cursor: default;
 	}

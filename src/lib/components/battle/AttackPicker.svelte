@@ -8,12 +8,28 @@
 		color: string;
 		/** 상대가 뒷면이면 null */
 		targetHp: { now: number; max: number } | null;
+		/** PC에서 창을 띄울 내 출전 존 번호. 없으면 화면 아래에서 연다 */
+		besideSlot: number | null;
 		options: AttackOption[];
 		onpick: (attackIndex: number) => void;
 		onclose: () => void;
 	}
 
-	let { attackerName, targetName, color, targetHp, options, onpick, onclose }: Props = $props();
+	let { attackerName, targetName, color, targetHp, besideSlot, options, onpick, onclose }: Props = $props();
+
+	const BESIDE_WIDTH = 380;
+	let layer = $state<HTMLElement | null>(null);
+	let place = $state('');
+	$effect(() => {
+		if (besideSlot === null || !layer) return;
+		const slot = document.querySelector(`[data-slot="me-front-${besideSlot}"]`);
+		if (!slot) return;
+		const base = layer.getBoundingClientRect();
+		const rect = slot.getBoundingClientRect();
+		const top = Math.max(14, Math.min(rect.top - base.top, base.height - 320));
+		const left = Math.min(rect.right - base.left + 14, base.width - BESIDE_WIDTH - 14);
+		place = `left:${left}px; width:${BESIDE_WIDTH}px; top:${top}px; max-height:${base.height - top - 14}px`;
+	});
 
 	const percent = (hp: number) => (targetHp ? (hp / targetHp.max) * 100 : 0);
 </script>
@@ -24,9 +40,9 @@
 	}}
 />
 
-<div class="picker-layer" style="--type:{color}">
+<div class="picker-layer" class:beside={besideSlot !== null} bind:this={layer} style="--type:{color}">
 	<button type="button" class="picker-dim" aria-label="기술 선택 닫기" onclick={onclose}></button>
-	<div class="picker" role="dialog" aria-modal="true" aria-label="기술 선택">
+	<div class="picker" role="dialog" aria-modal="true" aria-label="기술 선택" style={place}>
 		<div class="picker-head">
 			<strong>{attackerName}</strong>
 			<span aria-hidden="true">→</span>
@@ -86,9 +102,8 @@
 		inset: 0;
 		z-index: 240;
 		display: flex;
-		align-items: center;
+		align-items: flex-end;
 		justify-content: center;
-		padding: 1rem;
 	}
 	.picker-dim {
 		position: absolute;
@@ -99,11 +114,11 @@
 	}
 	.picker {
 		position: relative;
-		width: min(430px, 100%);
-		max-height: 62dvh;
+		width: 100%;
+		max-height: 62%;
 		overflow-y: auto;
-		padding: 0.9rem;
-		border-radius: 20px;
+		padding: 0.9rem 0.9rem calc(1rem + env(safe-area-inset-bottom));
+		border-radius: 22px 22px 0 0;
 		border: 1px solid rgba(255, 255, 255, 0.2);
 		background: rgba(13, 20, 36, 0.97);
 		color: #f8fafc;
@@ -246,17 +261,10 @@
 			transform: translateY(24px);
 		}
 	}
-	@media (max-width: 899px) {
-		.picker-layer {
-			align-items: flex-end;
-			padding: 0;
-		}
-		.picker {
-			width: 100%;
-			border-radius: 22px 22px 0 0;
-			border-width: 1px 0 0;
-			padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-		}
+	.beside .picker {
+		position: absolute;
+		padding: 0.9rem;
+		border-radius: 20px;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.picker {
