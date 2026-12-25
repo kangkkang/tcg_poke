@@ -9,6 +9,7 @@
 | `src/lib/domain/tactical-combat.ts` | 공격, 피해, 차례 끝내기, AI |
 | `src/lib/domain/attack-effects.ts` | 기술 설명글을 효과 값으로 읽기 |
 | `src/lib/domain/tactical-choices.ts` | 기술, 함정, 트레이너가 고르게 하는 자리와 빈 존 턴 종료 막기 |
+| `src/lib/domain/tactical-aim.ts` | 공격 준비 상태, 누를 수 있는 자리와 예상 결과, 먼저 가리킬 상대와 기술 |
 | `src/lib/domain/tactical-attack-effects.ts` | 봉인, 에너지, 자리 바꾸기 같은 기술 효과 |
 | `src/lib/domain/tactical-effects.ts` | 특성, 쓰러짐, 승리 판정 |
 | `src/lib/domain/tactical-trap-effects.ts` | 함정 효과 |
@@ -26,7 +27,8 @@
 | `src/lib/components/battle/BattleResult.svelte` | 승리·패배 화면 |
 | `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
 | `src/lib/components/battle/CoinToss.svelte`, `ChoiceBar.svelte` | 순서 정하기, 판에서 고르는 동안의 안내 |
-| `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `ChainResponse.svelte` | 기술 창, 후퇴할 자리 고르기, 내 덱 보기, 함정 응답 |
+| `src/lib/components/battle/AimArrow.svelte`, `MoveBar.svelte` | 점선 화살표와 결과 글, 손패 자리의 기술 목록 |
+| `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `ChainResponse.svelte` | 메타몽이 복사할 기술 고르기, 후퇴할 자리 고르기, 내 덱 보기, 함정 응답 |
 
 ## 흐름
 
@@ -56,6 +58,11 @@
 - **체인은 1번(`chainCause`)과 2번으로만 그립니다.** 규칙에 3번째 연쇄가 없습니다. 1번은 공격 선언이나 소환이고, 2번은 고르는 중인 함정이나 지금 발동한 함정에서 계산합니다. 상대 함정이 내 행동에 반응할 때도 같은 값을 씁니다.
 - **기술 효과는 두 번에 나눠 적용합니다.** 봉인과 에너지는 기절을 확인하기 전에, 자리 바꾸기와 덱으로 되돌리기는 확인한 뒤에 합니다. 먼저 자리를 바꾸면 쓰러질 포켓몬이 대기 자리로 도망갑니다.
 - **고르는 효과는 공격 전에 모두 묻습니다.** `nextAttackChoice`가 다음에 물을 것을 하나씩 돌려주고, 답은 `AttackChoices`에 모아 `commitTacticalAttack`에 넘깁니다. 포켓몬은 칸 번호가 아니라 `instanceId`로 적습니다. 함정 단계에서 자리가 바뀌거나 쓰러져도 엉뚱한 포켓몬이 걸리지 않고, 찾지 못하면 자동 기준으로 정합니다.
+- **상대를 누르는 것이 공격입니다.** 공격 버튼을 따로 두면 같은 일을 두 번 하게 됩니다. 대신 아무것도 고르지 않고 상대를 누르면 화살표만 보여 줘, 잘못 눌러 차례를 날리지 않게 합니다.
+- **화살표 옆의 숫자는 실제 피해 계산을 그대로 씁니다.** 따로 계산하면 규칙이 바뀔 때 어긋납니다. 동전, 무작위, 뒷면처럼 미리 알 수 없으면 숫자를 적지 않습니다.
+- **화살표는 두 줄 사이의 빈 곳에서 휩니다.** 곧게 이으면 옆 포켓몬의 체력과 결과를 가립니다.
+- **화석은 덱을 대전용으로 바꿀 때 포켓몬이 됩니다.** `toBattleFossil`이 한 번만 바꾸고, 소환과 진화는 다른 포켓몬과 같은 코드를 씁니다. 바인더와 덱 구성에서는 그대로 아이템입니다.
+- **포켓몬을 스스로 치우는 효과는 다른 포켓몬이 남을 때만 됩니다.** 독수와 화석 버리기로 출전 존을 비우면 공격을 피할 수 있기 때문입니다.
 - **AI는 묻는 단계를 거치지 않습니다.** 고른 것이 없으면 도메인이 자동 기준으로 정하므로 AI와 시험 코드가 같은 함수를 씁니다.
 - **동전은 규칙이 먼저 던집니다.** `createTacticalMatch`가 먼저 할 쪽을 정하고, `CoinToss`는 그 결과에 맞는 면을 보여 줍니다. 앞뒤 어느 쪽을 골라도 확률은 반반입니다.
 - **시작 손패에 기본 포켓몬 1장을 넣어 줍니다.** 빈 존에서 시작하므로 낼 포켓몬이 없으면 첫 차례를 아무것도 못 하고 보내게 됩니다.

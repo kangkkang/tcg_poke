@@ -2056,6 +2056,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 						{/if}
 					</p>
 				</div>
+			{:else if rawTac?.fossil}
+				<div class="trait-box ability-trait">
+					<div class="trait-head"><span class="trait-badge ability">화석</span></div>
+					<p class="trait-desc">{display.trainerEffect}</p>
+				</div>
 			{:else if abilities.length > 0}
 				{@const ab = abilities[0]}
 				<div class="trait-box ability-trait">
@@ -8179,6 +8184,8 @@ export function ensurePlayableBattleCard(raw: TcgCard): TcgCard {
 		};
 	}
 
+	// 대전에서 포켓몬으로 바꾼 화석에는 기술과 특성을 지어 주지 않는다
+	if (raw.subtypes.includes('화석')) return raw;
 	if (raw.supertype !== 'Pokémon') {
 		if (raw.supertype === 'Trainer' && !raw.trainerEffect) {
 			return {
@@ -9030,6 +9037,8 @@ export interface TacticalCardMeta {
 	fieldElement?: string;
 	stadiumTheme?: StadiumThemeId;
 	fieldEffect?: string;
+	/** 아이템이지만 포켓몬으로 내보내는 화석 */
+	fossil?: boolean;
 }
 
 export interface TacticalCard extends TcgCard {
@@ -9713,6 +9722,29 @@ export function estimateStandardCardCp(card: TcgCard): number {
 	return 2;
 }
 
+const FOSSIL_NAMES = new Set(['조개화석', '껍질화석', '비밀의호박']);
+
+/** 대전에서 화석을 체력 40의 무색 기본 포켓몬으로 바꾼다. 다른 카드는 그대로 둔다 */
+export function toBattleFossil(card: TacticalCard): TacticalCard {
+	if (card.supertype !== 'Trainer' || !FOSSIL_NAMES.has(card.name)) return card;
+	return {
+		...card,
+		supertype: 'Pokémon',
+		subtypes: ['화석'],
+		hp: 40,
+		types: ['Colorless'],
+		attacks: [],
+		weaknesses: [],
+		convertedRetreatCost: 0,
+		tactical: { ...card.tactical, fossil: true }
+	};
+}
+
+/** 진화 전 단계가 없는 진짜 포켓몬인지. 화석은 덱에서 찾거나 시작 손패로 보장하지 않는다 */
+export function isTrueBasic(card: TacticalCard): boolean {
+	return card.supertype === 'Pokémon' && !card.evolvesFrom && !card.tactical.fossil;
+}
+
 export function wrapAsTacticalCard(card: TcgCard): TacticalCard {
 	if ('tactical' in card && (card as TacticalCard).tactical) {
 		return card as TacticalCard;
@@ -9943,6 +9975,7 @@ export interface TacticalMonsterSlot {
 	instanceId: string;
 	slotIndex: number; // 0, 1, 2
 	card: TacticalCard;
+	evolvedFrom: TacticalCard[]; // 아래에 깔린 진화 전 카드
 	faceDown: boolean;
 	damage: number;
 	status: SpecialCondition;
@@ -10100,7 +10133,9 @@ export function getTrapTierLabel(tier?: TrapTier): string {
 ```ts
 import type { PlayerId } from './battle-engine';
 import { LEAGUE_CONFIGS } from './leveling-system';
-import type { TacticalCard } from './tactical-catalog';
+import { switchWithBench } from './tactical-attack-effects';
+import { isTrueBasic, type TacticalCard } from './tactical-catalog';
+import { getMonsterAt, getTrainerAim, hasOtherPokemon, type TacticalSpot } from './tactical-choices';
 import { buildCustomTacticalDeck, buildTacticalArchetypeDeck } from './tactical-decks';
 import {
 	applyEnterOrEvolveAbilities,
@@ -10152,6 +10187,7 @@ export function createMonsterSlot(
 		instanceId: nextInst('tmon'),
 		slotIndex,
 		card,
+		evolvedFrom: [],
 		faceDown,
 		damage: 0,
 		status: 'normal',
@@ -10188,7 +10224,7 @@ function setupSide(
 	let pool = shuffle(built.cards);
 
 	// 첫 차례에 내보낼 기본 포켓몬 1장을 손패에 넣어 준다
-	const starterIdx = pool.findIndex((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+	const starterIdx = pool.findIndex(isTrueBasic);
 	const starter = pool.splice(Math.max(0, starterIdx), 1)[0];
 	// 첫 기본 포켓몬 앞쪽에는 비포켓몬 카드만 남아 있으므로 다시 섞어 손패 편향을 없앤다
 	pool = shuffle(pool);
@@ -10473,12 +10509,11 @@ export function activateFreeChainTrap(
 export function playTacticalFieldOrSupporter(
 	match: TacticalMatchState,
 	handCardId: string,
-	/** 카드를 쓸 내 출전 존 번호. 없으면 알아서 고른다 */
-	targetSlot?: number
+	/** 고른 자리. 없으면 알아서 고른다 */
+	picked: { target?: TacticalSpot; exitId?: string } = {}
 ): string | null {
 	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	const me = getTacticalPlayer(match, match.activePlayer);
-	const chosen = targetSlot === undefined ? null : me.frontRow[targetSlot];
 	const idx = me.hand.findIndex((c) => c.id === handCardId);
 	if (idx < 0) return '손패에서 카드를 찾을 수 없습니다.';
 	const card = me.hand[idx];
@@ -10508,9 +10543,15 @@ export function playTacticalFieldOrSupporter(
 		if (!isItem && me.supporterUsedThisTurn) {
 			return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
 		}
-		if (['상처약', '민화', '이슬'].includes(card.name) && !me.frontRow.some(Boolean)) {
-			return '출전 중인 포켓몬이 있어야 쓸 수 있습니다.';
-		}
+		const aim = getTrainerAim(match, card);
+		if (aim && aim.spots.length === 0) return aim.missing;
+		const spot = aim?.spots.find(
+			(s) =>
+				s.owner === picked.target?.owner &&
+				s.zone === picked.target.zone &&
+				s.slotIndex === picked.target.slotIndex
+		);
+		const target = aim && getMonsterAt(match, spot ?? aim.spots[0]);
 		me.hand.splice(idx, 1);
 		me.discard.push(card);
 		if (!isItem) {
@@ -10518,7 +10559,7 @@ export function playTacticalFieldOrSupporter(
 		}
 
 		if (card.name === '몬스터볼') {
-			const basicIdx = me.deck.findIndex((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+			const basicIdx = me.deck.findIndex(isTrueBasic);
 			if (basicIdx >= 0) {
 				const [found] = me.deck.splice(basicIdx, 1);
 				me.hand.push(found);
@@ -10536,49 +10577,8 @@ export function playTacticalFieldOrSupporter(
 		} else if (card.name === '비주기') {
 			me.turnDamageBoost += 20;
 			pushTacticalLog(match, me.id, `🕶️ 서포트 '비주기' 발동: 이번 턴 내 포켓몬 기술 피해 +20!`, 'trainer');
-		} else if (card.name === '초련') {
-			const opp = getTacticalOpponent(match, match.activePlayer);
-			const oppFront = opp.frontRow.filter((s): s is TacticalMonsterSlot => Boolean(s));
-			oppFront.forEach((m) => {
-				m.tempShield = 0;
-			});
-			const threat = [...oppFront].sort(
-				(a, b) => b.attachedEnergies.length - a.attachedEnergies.length
-			)[0];
-			if (threat) {
-				threat.tempAttackPenalty += 15;
-			}
-			drawCards(me, 1);
-			pushTacticalLog(
-				match,
-				me.id,
-				`🌀 서포트 '초련' 발동: 상대 전열 보호막 해제·주력 공격력 -15 교란 및 1장 드로우!`,
-				'trainer'
-			);
-		} else if (card.name === '이슬') {
-			const target =
-				chosen ??
-				me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ??
-				me.frontRow.find(Boolean);
-			if (target) target.attachedEnergies.push('Water');
-			pushTacticalLog(match, me.id, `💧 서포트 '이슬' 발동: 물 에너지 1개 즉시 가속 부착!`, 'trainer');
-		} else if (card.name === '민화' || card.name === '상처약') {
-			const healAmt = card.name === '민화' ? 50 : 20;
-			const target =
-				chosen ??
-				me.frontRow
-					.filter((s): s is TacticalMonsterSlot => Boolean(s) && (s!.damage > 0 || (card.name === '민화' && s!.status !== 'normal')))
-					.sort((a, b) => b.damage - a.damage)[0] ?? me.frontRow.find(Boolean);
-			if (target) {
-				target.damage = Math.max(0, target.damage - healAmt);
-				if (card.name === '민화') target.status = 'normal';
-			}
-			pushTacticalLog(
-				match,
-				me.id,
-				`🌿 '${card.name}' 발동: 전열 포켓몬 HP ${healAmt} 회복${card.name === '민화' ? ' 및 상태이상 완전 회복' : ''}!`,
-				'trainer'
-			);
+		} else if (target) {
+			applyAimedTrainer(match, card, target, picked.exitId);
 		} else {
 			me.turnDamageBoost += 20;
 			drawCards(me, 1);
@@ -10587,6 +10587,76 @@ export function playTacticalFieldOrSupporter(
 		return null;
 	}
 	return '이 카드는 직접 발동할 수 없습니다.';
+}
+
+/** 고른 포켓몬에게 쓰는 트레이너 카드의 효과 */
+function applyAimedTrainer(
+	match: TacticalMatchState,
+	card: TacticalCard,
+	target: TacticalMonsterSlot,
+	exitId?: string
+) {
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const log = (text: string) => pushTacticalLog(match, me.id, `'${card.name}': ${text}`, 'trainer');
+	switch (card.name) {
+		case '상처약':
+		case '민화': {
+			const healed = card.name === '민화' ? 50 : 20;
+			target.damage = Math.max(0, target.damage - healed);
+			if (card.name === '민화') target.status = 'normal';
+			return log(`체력 ${healed} 회복`);
+		}
+		case '이슬':
+			target.attachedEnergies.push('Water');
+			return log(`'${target.card.name}'에게 물 에너지 1개`);
+		case '웅':
+			target.attachedEnergies.push('Fighting');
+			return log(`'${target.card.name}'에게 격투 에너지 1개`);
+		case '마티스': {
+			let moved = 0;
+			for (const mon of me.bench) {
+				if (!mon) continue;
+				const rest = mon.attachedEnergies.filter((e) => e !== 'Lightning');
+				moved += mon.attachedEnergies.length - rest.length;
+				mon.attachedEnergies = rest;
+			}
+			target.attachedEnergies.push(...Array<string>(moved).fill('Lightning'));
+			return log(`'${target.card.name}'에게 번개 에너지 ${moved}개`);
+		}
+		case '독수':
+			removeFromBoard(me, target);
+			me.hand.push(...target.evolvedFrom, target.card);
+			return log(`'${target.card.name}'을(를) 손패로`);
+		case '초련': {
+			const entering = switchWithBench(match, getTacticalOpponent(match, me.id), target, exitId);
+			drawCards(me, 1);
+			return log(`상대 '${target.card.name}' 대신 '${entering?.card.name}' 출전, 1장 뽑기`);
+		}
+	}
+}
+
+function removeFromBoard(side: TacticalPlayerState, mon: TacticalMonsterSlot) {
+	for (const row of [side.frontRow, side.bench]) {
+		const index = row.findIndex((m) => m?.instanceId === mon.instanceId);
+		if (index >= 0) row[index] = null;
+	}
+}
+
+/** 화석을 버린다. 기절이 아니라서 상대가 프라이즈를 가져가지 않는다 */
+export function discardFossil(
+	match: TacticalMatchState,
+	zone: MonsterZone,
+	slotIndex: number
+): string | null {
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const me = getTacticalPlayer(match, match.activePlayer);
+	const mon = getZone(me, zone)[slotIndex];
+	if (!mon?.card.tactical.fossil) return '화석만 버릴 수 있습니다.';
+	if (!hasOtherPokemon(me, mon)) return '다른 포켓몬이 있어야 화석을 버릴 수 있습니다.';
+	removeFromBoard(me, mon);
+	me.discard.push(mon.card);
+	pushTacticalLog(match, me.id, `'${mon.card.name}'을(를) 버렸습니다.`, 'rule');
+	return null;
 }
 
 export function evolveTacticalMonster(
@@ -10609,6 +10679,7 @@ export function evolveTacticalMonster(
 		return `'${evoCard.name}'은(는) '${evoCard.evolvesFrom}' 위에서만 진화할 수 있습니다.`;
 	}
 	me.hand.splice(idx, 1);
+	slot.evolvedFrom.push(slot.card);
 	slot.card = evoCard;
 	slot.status = 'normal';
 	slot.evolvedThisTurn = true;
@@ -10684,6 +10755,7 @@ export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: numb
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const slot = me.frontRow[slotIndex];
 	if (!slot) return '후퇴할 포켓몬이 없습니다.';
+	if (slot.card.tactical.fossil) return '화석은 후퇴할 수 없습니다.';
 	if (me.retreatedThisTurn) return '후퇴는 한 턴에 1번만 가능합니다.';
 	if (me.attackedThisTurn) return '공격한 뒤에는 후퇴할 수 없습니다.';
 	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
@@ -10795,7 +10867,7 @@ import {
 let chainSeq = 1;
 
 /** 기술의 기본 피해. 피해 칸이 비어 있으면 설명글에 적힌 피해를 쓴다 */
-function getBaseDamage(attack?: { damage?: string; text?: string }): number {
+export function getBaseDamage(attack?: { damage?: string; text?: string }): number {
 	const printed = Number.parseInt((attack?.damage ?? '').replace(/[^0-9]/g, ''), 10);
 	return printed || parseAttackBonusSpec(attack?.text, attack?.damage).textDamage;
 }
@@ -11466,7 +11538,7 @@ export function commitTacticalAttack(
 		if (bonus.searchBasicCount > 0) {
 			let found = 0;
 			for (let i = 0; i < bonus.searchBasicCount; i += 1) {
-				const bIdx = atkSide.deck.findIndex((c) => isBasicPokemon(c));
+				const bIdx = atkSide.deck.findIndex((c) => isBasicPokemon(c) && !c.tactical.fossil);
 				if (bIdx === -1) break;
 				const [picked] = atkSide.deck.splice(bIdx, 1);
 				atkSide.hand.push(picked);
@@ -11827,8 +11899,14 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 	}
 
 	if (!ai.supporterUsedThisTurn) {
-		const supCard = ai.hand.find((c) => c.supertype === 'Trainer' && c.tactical.kind === 'standard');
-		if (supCard && playTacticalFieldOrSupporter(match, supCard.id) === null) {
+		// 쓸 대상이 없는 카드는 건너뛴다
+		const supCard = ai.hand.find(
+			(c) =>
+				c.supertype === 'Trainer' &&
+				c.tactical.kind === 'standard' &&
+				playTacticalFieldOrSupporter(match, c.id) === null
+		);
+		if (supCard) {
 			yield {
 				kind: 'trainer-cutin',
 				card: supCard,
@@ -12054,7 +12132,7 @@ export function destroyMonsterDirectly(
 	const isEx = monCard.name.endsWith(' ex') || monCard.subtypes.includes('ex');
 	const prizeTake = isEx ? 2 : 1;
 
-	victimSide.discard.push(monCard);
+	victimSide.discard.push(...mon.evolvedFrom, monCard);
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	const taken = scorer.prizes.splice(0, prizeTake);
@@ -12617,6 +12695,7 @@ import {
 	TACTICAL_FIELD_CARDS,
 	TACTICAL_FLIP_MONSTERS,
 	TACTICAL_TRAP_CARDS,
+	toBattleFossil,
 	wrapAsTacticalCard,
 	type TacticalCard
 } from './tactical-catalog';
@@ -12853,7 +12932,7 @@ export function buildCustomTacticalDeck(
 	const { cpCap } = TACTICAL_CP_CAPS[leagueId];
 	const wrapped = rawCards.map((c, idx) => {
 		const playable = ensurePlayableBattleCard(c);
-		const tc = wrapAsTacticalCard(playable);
+		const tc = toBattleFossil(wrapAsTacticalCard(playable));
 		return { ...tc, id: `${tc.id}#ct${idx}` };
 	});
 	const totalCp = wrapped.reduce((sum, c) => sum + c.tactical.cpCost, 0);

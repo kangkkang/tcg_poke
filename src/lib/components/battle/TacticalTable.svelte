@@ -3,7 +3,8 @@
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
-	import { getTrainerSpots, type TacticalSpot } from '#lib/domain/tactical-choices';
+	import type { AimOption } from '#lib/domain/tactical-aim';
+	import { getTrainerAim, type TacticalSpot } from '#lib/domain/tactical-choices';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
 	import type {
 		TacticalKnockout,
@@ -16,6 +17,9 @@
 	import BenchSlot from './BenchSlot.svelte';
 	import ChainLinks from './ChainLinks.svelte';
 	import ChoiceBar, { type BoardChoice } from './ChoiceBar.svelte';
+	import AimArrow from './AimArrow.svelte';
+	import MoveBar from './MoveBar.svelte';
+	import type { AttackOption } from './battle-helpers';
 	import CoinToss from './CoinToss.svelte';
 	import ChainResponse from './ChainResponse.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
@@ -29,6 +33,15 @@
 	} from './battle-vfx';
 	import './battle-motions.css';
 	import './tactical-table.css';
+
+	/** 공격을 겨누는 중에 보여 줄 것 */
+	export interface AttackAim {
+		attackerSlot: number;
+		attackIndex: number | null;
+		moves: AttackOption[];
+		/** 누를 수 있는 자리. 화살표가 가리키는 자리가 맨 앞이다 */
+		targets: AimOption[];
+	}
 
 	interface Props {
 		match: TacticalMatchState;
@@ -52,6 +65,14 @@
 		/** 먼저 할 쪽을 정하는 동전 던지기. 끝났으면 null */
 		opening: { won: boolean; caller?: string; turnLabel: string } | null;
 		onOpened: () => void;
+		aim: AttackAim | null;
+		/** 출전 존마다 공격할 수 있는지 */
+		readiness: ({ ready: boolean; label: string } | null)[];
+		/** 공격하지 않고 끝내도 되는지 한 번 알린 뒤 */
+		endWarned: boolean;
+		onAimMove: (attackIndex: number) => void;
+		onAimSpot: (spot: TacticalSpot) => void;
+		onCancelAim: () => void;
 		/** 기술을 고르는 중이라 고른 두 포켓몬만 밝게 둔다 */
 		picking: boolean;
 		/** 숫자가 뜨기 전이라 체력 막대에 아직 보이지 않게 할 피해 */
@@ -73,6 +94,7 @@
 		onOpenMenu: () => void;
 		onOpenDeck: () => void;
 		onOpenRetreat: () => void;
+		onDiscardFossil: () => void;
 		onPickHandCard: (card: TacticalCard) => void;
 		onToggleSummonFaceDown: (faceDown: boolean) => void;
 		onPlayInstantCard: () => void;
@@ -101,6 +123,12 @@
 		knockoutsHeld,
 		trapStage,
 		choice,
+		aim,
+		readiness,
+		endWarned,
+		onAimMove,
+		onAimSpot,
+		onCancelAim,
 		opening,
 		onOpened,
 		picking,
@@ -119,6 +147,7 @@
 		onOpenMenu,
 		onOpenDeck,
 		onOpenRetreat,
+		onDiscardFossil,
 		onPickHandCard,
 		onToggleSummonFaceDown,
 		onPlayInstantCard,
@@ -163,6 +192,33 @@
 			responseTraps.some((t) => t.slotIndex === index));
 	const choosable = (owner: PlayerId, zone: TacticalSpot['zone'], slotIndex: number) =>
 		choice?.spots.find((s) => s.owner === owner && s.zone === zone && s.slotIndex === slotIndex);
+	const findAimed = (owner: PlayerId, zone: TacticalSpot['zone'], slotIndex: number) =>
+		aim?.targets.find(
+			({ spot }) => spot.owner === owner && spot.zone === zone && spot.slotIndex === slotIndex
+		);
+	const aimedAs = (owner: PlayerId, zone: TacticalSpot['zone'], slotIndex: number) => {
+		const found = findAimed(owner, zone, slotIndex);
+		return !found ? null : found === aim?.targets[0] ? 'current' : 'option';
+	};
+	const aimLabels = $derived(
+		(aim?.targets ?? []).map(({ spot, label, short }, i) => ({
+			slot: `${spot.owner === viewerId ? 'me' : 'opp'}-${spot.zone}-${spot.slotIndex}`,
+			// 좁은 대기 자리에는 가리키는 카드의 결과만 적는다
+			text: i === 0 ? label : spot.zone === 'bench' ? '' : short
+		}))
+	);
+	const aimHint = $derived.by(() => {
+		if (!aim) return '';
+		if (aim.attackIndex === null) return '지금은 공격할 수 없습니다';
+		const spot = aim.targets[0]?.spot;
+		if (!spot) return '공격할 상대가 없습니다';
+		return spot.owner === viewerId ? '밝은 카드를 누르면 기술을 씁니다' : '상대를 누르면 공격합니다';
+	});
+	/** 카드나 버튼이 아닌 빈 곳을 누르면 겨누기를 그만둔다 */
+	function handleBlankClick(event: MouseEvent) {
+		if (!aim || !(event.target instanceof Element)) return;
+		if (!event.target.closest('button, .mon-card-holder, .bench-card, .move-bar')) onCancelAim();
+	}
 	/** 고르는 중이면 그 자리를 고르고, 아니면 평소 동작을 한다 */
 	function clickSlot(
 		owner: PlayerId,
@@ -170,16 +226,33 @@
 		slotIndex: number,
 		otherwise?: () => void
 	) {
-		if (!choice) return otherwise?.();
+		if (!choice) {
+			if (!findAimed(owner, zone, slotIndex)) return otherwise?.();
+			return onAimSpot({ owner, zone, slotIndex });
+		}
 		const spot = choosable(owner, zone, slotIndex);
 		if (spot) choice.choose(spot);
 	}
+	/** 고른 트레이너 카드를 쓸 수 있는 자리 */
+	const trainerAim = $derived(
+		isMyTurn && !choice && picked?.supertype === 'Trainer' && picked.tactical.kind === 'standard'
+			? getTrainerAim(match, picked)
+			: null
+	);
+	const aimedByTrainer = (owner: PlayerId, zone: TacticalSpot['zone'], slotIndex: number) =>
+		trainerAim?.spots.some((s) => s.owner === owner && s.zone === zone && s.slotIndex === slotIndex) ??
+		false;
 	const wantsFieldDrop = $derived(
 		isMyTurn &&
 			picked !== null &&
 			(picked.tactical.kind === 'field' ||
 				(picked.supertype === 'Trainer' && picked.tactical.kind === 'standard'))
 	);
+	/** 지금 고른 화석. 대기 자리에서 고른 것이 먼저다 */
+	const fossilName = $derived.by(() => {
+		const mon = selectedBenchSlot !== null ? me.bench[selectedBenchSlot] : attacker;
+		return isMyTurn && mon && !mon.faceDown && mon.card.tactical.fossil ? mon.card.name : null;
+	});
 	const canRetreat = $derived(isMyTurn && attacker !== null && !attacker.faceDown);
 	const targetPrizes = $derived(Math.max(me.targetKnockouts, me.prizes.length, opp.prizes.length));
 
@@ -198,9 +271,7 @@
 		if (!picked) return false;
 		if (picked.supertype === 'Energy') return mon !== null;
 		if (picked.supertype === 'Trainer') {
-			if (picked.tactical.kind !== 'standard') return false;
-			const spots = getTrainerSpots(match, picked);
-			return !spots || spots.some((s) => me.frontRow[s.slotIndex] === mon);
+			return picked.tactical.kind === 'standard' && !trainerAim;
 		}
 		return picked.evolvesFrom
 			? mon !== null && !mon.faceDown && mon.card.name === picked.evolvesFrom
@@ -247,8 +318,10 @@
 		inChain={inChain(isOwner ? 'me' : 'opp', 'front', index)}
 		heldDamage={heldFor(side.id, index)}
 		selected={mon !== null && index === (isOwner ? selectedAttackerSlot : selectedTargetSlot)}
-		dropHint={isOwner && canUseOnFront(mon)}
+		dropHint={(isOwner && canUseOnFront(mon)) || aimedByTrainer(side.id, 'front', index)}
 		choosable={choosable(side.id, 'front', index) !== undefined}
+		aimed={aimedAs(side.id, 'front', index)}
+		readiness={isOwner && !picked ? readiness[index] : null}
 		isActor={mon !== null &&
 			attackVfx?.attacker === side.id &&
 			attackVfx.attackerInstanceId === mon.instanceId}
@@ -273,11 +346,15 @@
 	/>
 {/snippet}
 
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+	onclick={handleBlankClick}
 	class="tac-table"
 	class:wide
 	class:calm
 	class:picking
+	class:aiming={aim !== null}
 	class:choosing={choice !== null}
 	class:opening={opening !== null}
 	class:chaining={chainLinks.length > 0}
@@ -301,6 +378,9 @@
 		viewingPlayerId={viewerId}
 	/>
 
+	{#if aim && aim.targets.length > 0}
+		<AimArrow from="me-front-{aim.attackerSlot}" targets={aimLabels} />
+	{/if}
 	{#if chainLinks.length > 0}<ChainLinks links={chainLinks} />{/if}
 
 	<header class="t-head">
@@ -346,6 +426,7 @@
 				{monster}
 				isOwner={false}
 				choosable={choosable(opp.id, 'bench', i) !== undefined}
+				aimed={aimedAs(opp.id, 'bench', i)}
 				onSlotClick={() => clickSlot(opp.id, 'bench', i)}
 				{onInspect}
 			/>
@@ -406,8 +487,9 @@
 				{monster}
 				isOwner={true}
 				selected={selectedBenchSlot === i}
-				dropHint={canUseOnBench(monster)}
+				dropHint={canUseOnBench(monster) || aimedByTrainer(me.id, 'bench', i)}
 				choosable={choosable(me.id, 'bench', i) !== undefined}
+				aimed={aimedAs(me.id, 'bench', i)}
 				onSlotClick={() => clickSlot(me.id, 'bench', i, () => onClickMyBenchSlot(i))}
 				{onInspect}
 			/>
@@ -461,6 +543,17 @@
 		{/each}
 	</div>
 
+	{#if aim}
+		<MoveBar
+			options={aim.moves}
+			selected={aim.attackIndex}
+			color={getElementVfx(me.frontRow[aim.attackerSlot]?.card.types?.[0] ?? 'Colorless').primary}
+			hint={aimHint}
+			onselect={onAimMove}
+			onclose={onCancelAim}
+		/>
+	{/if}
+
 	<div class="t-deck">
 		<button type="button" class="deck-btn" onclick={onOpenDeck}>내 덱</button>
 		{@render prizeDots(me.prizes.length, 'me')}
@@ -469,7 +562,11 @@
 	</div>
 	<div class="t-actions">
 		<div class="t-status">
-			{#if canRetreat && attacker}
+			{#if fossilName}
+				<button type="button" class="retreat-btn" disabled={Boolean(attackVfx)} onclick={onDiscardFossil}>
+					🗑 {fossilName} 버리기
+				</button>
+			{:else if canRetreat && attacker}
 				<button
 					type="button"
 					class="retreat-btn"
@@ -488,8 +585,9 @@
 		<button
 			type="button"
 			class="end-btn"
+			class:warned={endWarned}
 			disabled={!isMyTurn || Boolean(attackVfx) || choice !== null || opening !== null}
-			onclick={onEndTurn}>턴 종료</button
+			onclick={onEndTurn}>{endWarned ? '그래도 종료' : '턴 종료'}</button
 		>
 	</div>
 

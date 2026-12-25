@@ -7,6 +7,7 @@ import {
 	TACTICAL_FIELD_CARDS,
 	TACTICAL_FLIP_MONSTERS,
 	TACTICAL_TRAP_CARDS,
+	toBattleFossil,
 	wrapAsTacticalCard,
 	type TacticalCard
 } from './tactical-catalog';
@@ -243,7 +244,7 @@ export function buildCustomTacticalDeck(
 	const { cpCap } = TACTICAL_CP_CAPS[leagueId];
 	const wrapped = rawCards.map((c, idx) => {
 		const playable = ensurePlayableBattleCard(c);
-		const tc = wrapAsTacticalCard(playable);
+		const tc = toBattleFossil(wrapAsTacticalCard(playable));
 		return { ...tc, id: `${tc.id}#ct${idx}` };
 	});
 	const totalCp = wrapped.reduce((sum, c) => sum + c.tactical.cpCost, 0);

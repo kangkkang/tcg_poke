@@ -261,6 +261,11 @@
 						{/if}
 					</p>
 				</div>
+			{:else if rawTac?.fossil}
+				<div class="trait-box ability-trait">
+					<div class="trait-head"><span class="trait-badge ability">화석</span></div>
+					<p class="trait-desc">{display.trainerEffect}</p>
+				</div>
 			{:else if abilities.length > 0}
 				{@const ab = abilities[0]}
 				<div class="trait-box ability-trait">

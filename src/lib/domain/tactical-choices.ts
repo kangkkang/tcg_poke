@@ -177,7 +177,7 @@ export function listChargeTargets(side: TacticalPlayerState, attacker: TacticalM
 /** 상대를 억지로 바꾸는 기술이면 맞는 쪽이 고를 자리 */
 export function getForcedSwitchSpots(match: TacticalMatchState, attack: CardAttack | undefined): TacticalSpot[] {
 	if (!attack || !parseAttackBonusSpec(attack.text, attack.damage).switchEnemy) return [];
-	return spotsOf(getTacticalOpponent(match, match.activePlayer), 'bench');
+	return getExitSpots(match);
 }
 
 /** 함정이 노릴 자리. 고를 필요가 없는 함정이면 null */
@@ -216,18 +216,100 @@ export function getTrapSpots(
 	}
 }
 
-/** 트레이너 카드를 쓸 내 출전 포켓몬. 대상이 없는 카드면 null */
-export function getTrainerSpots(match: TacticalMatchState, card: TacticalCard): TacticalSpot[] | null {
+export interface TrainerAim {
+	title: string;
+	/** 알아서 고를 때 먼저 고를 자리가 앞에 온다. 비어 있으면 쓸 수 없다 */
+	spots: TacticalSpot[];
+	/** 쓸 수 없는 이유 */
+	missing: string;
+}
+
+/** 트레이너 카드를 쓸 자리. 대상이 없는 카드면 null */
+export function getTrainerAim(match: TacticalMatchState, card: TacticalCard): TrainerAim | null {
 	const side = getTacticalPlayer(match, match.activePlayer);
-	const all = spotsOf(side, 'front');
-	const prefer = (test: (mon: TacticalMonsterSlot) => boolean) => {
-		const fit = all.filter((s) => test(side.frontRow[s.slotIndex]!));
-		return fit.length > 0 ? fit : all;
-	};
-	if (card.name === '상처약') return prefer((m) => m.damage > 0);
-	if (card.name === '민화') return prefer((m) => m.damage > 0 || m.status !== 'normal');
-	if (card.name === '이슬') return prefer((m) => !m.faceDown && Boolean(m.card.types?.includes('Water')));
-	return null;
+	const opponent = getTacticalOpponent(match, match.activePlayer);
+	const pick = (
+		owner: TacticalPlayerState,
+		zones: ('front' | 'bench')[],
+		fits: (mon: TacticalMonsterSlot) => boolean,
+		score: (mon: TacticalMonsterSlot) => number = () => 0
+	) =>
+		zones
+			.flatMap((zone) => spotsOf(owner, zone))
+			.map((spot) => ({ spot, mon: getMonsterAt(match, spot)! }))
+			.filter(({ mon }) => fits(mon))
+			.sort((a, b) => score(b.mon) - score(a.mon))
+			.map(({ spot }) => spot);
+	const named = (...names: string[]) => (mon: TacticalMonsterSlot) =>
+		!mon.faceDown && names.includes(mon.card.name);
+
+	switch (card.name) {
+		case '상처약':
+		case '민화':
+			return {
+				title: `${card.name}: 회복할 포켓몬을 고르세요`,
+				spots: pick(
+					side,
+					['front'],
+					(m) => m.damage > 0 || (card.name === '민화' && m.status !== 'normal'),
+					(m) => m.damage
+				),
+				missing: '회복할 포켓몬이 없습니다.'
+			};
+		case '이슬':
+			return {
+				title: '이슬: 물 에너지를 붙일 포켓몬을 고르세요',
+				spots: pick(side, ['front'], (m) => !m.faceDown && Boolean(m.card.types?.includes('Water'))),
+				missing: '앞면으로 출전한 물 포켓몬이 있어야 쓸 수 있습니다.'
+			};
+		case '웅':
+			return {
+				title: '웅: 격투 에너지를 붙일 포켓몬을 고르세요',
+				spots: pick(side, ['front', 'bench'], named('딱구리', '롱스톤')),
+				missing: '딱구리나 롱스톤이 있어야 쓸 수 있습니다.'
+			};
+		case '마티스': {
+			const charged = side.bench.some((m) => m?.attachedEnergies.includes('Lightning'));
+			return {
+				title: '마티스: 번개 에너지를 모을 포켓몬을 고르세요',
+				spots: charged ? pick(side, ['front'], named('라이츄', '붐볼', '에레브')) : [],
+				missing: charged
+					? '라이츄, 붐볼, 에레브 중 하나가 출전해 있어야 쓸 수 있습니다.'
+					: '대기 포켓몬에게 번개 에너지가 있어야 쓸 수 있습니다.'
+			};
+		}
+		case '독수':
+			return {
+				title: '독수: 손패로 되돌릴 포켓몬을 고르세요',
+				spots: pick(
+					side,
+					['front'],
+					(m) => named('질뻐기', '또도가스')(m) && hasOtherPokemon(side, m),
+					(m) => m.damage
+				),
+				missing: '출전한 질뻐기나 또도가스가 있고, 다른 포켓몬이 남아야 쓸 수 있습니다.'
+			};
+		case '초련':
+			return {
+				title: '초련: 교체할 상대 포켓몬을 고르세요',
+				spots: opponent.bench.some(Boolean)
+					? pick(opponent, ['front'], (m) => !m.faceDown, (m) => m.attachedEnergies.length)
+					: [],
+				missing: '상대의 앞면 출전 포켓몬과 대기 포켓몬이 있어야 쓸 수 있습니다.'
+			};
+		default:
+			return null;
+	}
+}
+
+/** 이 포켓몬이 떠나도 내 포켓몬이 남는지 */
+export function hasOtherPokemon(side: TacticalPlayerState, mon: TacticalMonsterSlot): boolean {
+	return [...side.frontRow, ...side.bench].some((m) => m && m.instanceId !== mon.instanceId);
+}
+
+/** 상대 출전 포켓몬을 바꿀 때 대신 나올 수 있는 자리 */
+export function getExitSpots(match: TacticalMatchState): TacticalSpot[] {
+	return spotsOf(getTacticalOpponent(match, match.activePlayer), 'bench');
 }
 
 /** 내보낼 수 있는 포켓몬이 있는데 출전 존을 비우고 끝내려 하면 이유를 돌려준다 */

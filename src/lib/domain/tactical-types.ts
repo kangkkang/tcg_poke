@@ -10,6 +10,7 @@ export interface TacticalMonsterSlot {
 	instanceId: string;
 	slotIndex: number; // 0, 1, 2
 	card: TacticalCard;
+	evolvedFrom: TacticalCard[]; // 아래에 깔린 진화 전 카드
 	faceDown: boolean;
 	damage: number;
 	status: SpecialCondition;

@@ -811,6 +811,8 @@ export function ensurePlayableBattleCard(raw: TcgCard): TcgCard {
 		};
 	}
 
+	// 대전에서 포켓몬으로 바꾼 화석에는 기술과 특성을 지어 주지 않는다
+	if (raw.subtypes.includes('화석')) return raw;
 	if (raw.supertype !== 'Pokémon') {
 		if (raw.supertype === 'Trainer' && !raw.trainerEffect) {
 			return {

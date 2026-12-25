@@ -550,6 +550,37 @@
 	display: none;
 }
 
+/* 겨누는 동안에는 누를 수 있는 카드와 내 포켓몬만 밝게 둔다 */
+.aiming :is(.tslot, .bench-slot):not(.aimed, .front:not(.opp)) {
+	opacity: 0.34;
+}
+.aiming .t-hand {
+	visibility: hidden;
+}
+.aiming .field-chip {
+	visibility: hidden;
+}
+.tac-table.aiming .aimed.aimed.aimed.aimed.aimed :is(.mon-card-holder, .bench-card) {
+	border-color: #38bdf8;
+	box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+}
+.tac-table.aiming .aimed.aimed.aimed.aimed.aim-current.aim-current :is(.mon-card-holder, .bench-card) {
+	border-color: #fde047;
+	box-shadow: 0 0 20px rgba(253, 224, 71, 0.8);
+}
+.end-btn.warned {
+	background: linear-gradient(#f87171, #dc2626);
+	color: #fff;
+	font-size: 0.92rem;
+	white-space: nowrap;
+}
+
+/* 카드를 쓸 수 있는 상대는 지금 겨눈 포켓몬이어도 표시를 바꾼다 */
+.tac-table .tslot.opp.drop-hint.drop-hint .mon-card-holder {
+	border-color: #38bdf8;
+	box-shadow: 0 0 16px rgba(56, 189, 248, 0.75);
+}
+
 /* 순서가 정해지기 전에는 손패를 보여 주지 않는다 */
 .opening .t-hand {
 	visibility: hidden;

@@ -154,7 +154,7 @@ export function destroyMonsterDirectly(
 	const isEx = monCard.name.endsWith(' ex') || monCard.subtypes.includes('ex');
 	const prizeTake = isEx ? 2 : 1;
 
-	victimSide.discard.push(monCard);
+	victimSide.discard.push(...mon.evolvedFrom, monCard);
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	const taken = scorer.prizes.splice(0, prizeTake);

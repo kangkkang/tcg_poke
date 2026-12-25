@@ -20,6 +20,8 @@
 		selected = false,
 		dropHint = false,
 		choosable = false,
+		aimed = null,
+		readiness = null,
 		isActor = false,
 		attackTargetId = undefined,
 		attackElement = 'Colorless',
@@ -49,6 +51,10 @@
 		dropHint?: boolean;
 		/** 지금 고를 수 있는 자리 */
 		choosable?: boolean;
+		/** 공격을 겨누는 중에 누를 수 있는 자리 */
+		aimed?: 'current' | 'option' | null;
+		/** 지금 공격할 수 있는지 알려 주는 글 */
+		readiness?: { ready: boolean; label: string } | null;
 		isActor?: boolean;
 		attackTargetId?: string;
 		attackElement?: string;
@@ -97,6 +103,8 @@
 		class:selected
 		class:drop-hint={dropHint}
 		class:choosable
+		class:aimed={aimed !== null}
+		class:aim-current={aimed === 'current'}
 		class:opp={!isOwner}
 		class:in-chain={inChain}
 		style="--atk-dir: {atkDir}; --aura-color: {auraColor}"
@@ -197,6 +205,9 @@
 							</div>
 						{/if}
 					</div>
+					{#if readiness}
+						<span class="readiness" class:ready={readiness.ready}>{readiness.label}</span>
+					{/if}
 					<div class="hp-hud">
 						<div class="hp-track">
 							<div
@@ -339,6 +350,27 @@
 	.tslot.opp.selected .mon-card-holder {
 		border-color: #f87171;
 		box-shadow: 0 0 18px rgba(248, 113, 113, 0.45);
+	}
+	/* 카드의 작은 글씨 자리에 놓아 그림과 에너지를 가리지 않는다 */
+	.readiness {
+		position: absolute;
+		bottom: 25%;
+		left: 50%;
+		z-index: 9;
+		padding: 0.16rem 0.6rem;
+		transform: translateX(-50%);
+		border-radius: 99px;
+		background: #334155;
+		color: #e2e8f0;
+		font-size: 0.78rem;
+		font-weight: 800;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+	.readiness.ready {
+		background: #facc15;
+		color: #241300;
+		box-shadow: 0 0 14px rgba(250, 204, 21, 0.8);
 	}
 	.tslot.drop-hint .empty-pad,
 	.tslot.drop-hint .mon-card-holder {
