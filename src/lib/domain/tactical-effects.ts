@@ -102,13 +102,33 @@ export function applyEnterOrEvolveAbilities(
 	}
 }
 
+/** 포켓몬이 하나도 남지 않았고 손패에도 내보낼 포켓몬이 없으면 진다 */
+function resolveWipeOut(match: TacticalMatchState) {
+	const wiped = [match.p1, match.p2].filter((side) => {
+		if ([...side.frontRow, ...side.bench].some(Boolean)) return false;
+		if (side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom)) return false;
+		// 첫 차례를 마치기 전의 빈 판은 전멸이 아니다
+		const firstTurn = side.id === match.firstPlayer ? 1 : 2;
+		return match.turnNumber > firstTurn || match.knockouts.some((k) => k.owner === side.id);
+	});
+	if (wiped.length === 0) return;
+	const winner =
+		wiped.length === 2
+			? getTacticalPlayer(match, match.activePlayer)
+			: getTacticalOpponent(match, wiped[0].id);
+	match.winner = winner.id;
+	match.endedBy = 'wipe-out';
+	match.winReason = `상대 포켓몬이 모두 쓰러져 ${winner.name} 승리!`;
+	pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
+}
+
 export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 	if (match.winner) return;
 	const p1Goal =
 		match.p1.knockoutsScored >= match.p1.targetKnockouts || match.p1.prizes.length === 0;
 	const p2Goal =
 		match.p2.knockoutsScored >= match.p2.targetKnockouts || match.p2.prizes.length === 0;
-	if (!p1Goal && !p2Goal) return;
+	if (!p1Goal && !p2Goal) return resolveWipeOut(match);
 
 	let winnerSide: TacticalPlayerState;
 	if (p1Goal && !p2Goal) {
@@ -128,6 +148,7 @@ export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 	}
 
 	match.winner = winnerSide.id;
+	match.endedBy = 'prizes';
 	match.winReason =
 		p1Goal && p2Goal
 			? `양측 동시 목표 달성 타이브레이커 ▶ ${winnerSide.name} 최종 승리!`
@@ -155,6 +176,7 @@ export function destroyMonsterDirectly(
 	const prizeTake = isEx ? 2 : 1;
 
 	victimSide.discard.push(...mon.evolvedFrom, monCard);
+	victimSide.trashedEnergy += mon.attachedEnergies.length;
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
 	const taken = scorer.prizes.splice(0, prizeTake);
@@ -301,6 +323,7 @@ export function triggerMonsterFlip(
 				const oppMon = opp.frontRow.find((m) => m && m.attachedEnergies.length > 0);
 				if (oppMon) {
 					oppMon.attachedEnergies.pop();
+					opp.trashedEnergy += 1;
 					summary += ' + 상대 에너지 1개 바운스!';
 				}
 			}
@@ -312,6 +335,7 @@ export function triggerMonsterFlip(
 				.sort((a, b) => b.attachedEnergies.length - a.attachedEnergies.length)[0];
 			if (richest) {
 				richest.attachedEnergies.pop();
+				opp.trashedEnergy += 1;
 				summary = `${richest.faceDown ? '뒷면 포켓몬' : richest.card.name}의 에너지 1개 파괴`;
 			} else {
 				summary = '파괴할 상대 에너지 없음';

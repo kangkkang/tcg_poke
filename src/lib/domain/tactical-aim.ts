@@ -88,7 +88,8 @@ export function getAimOptions(
 		label: '눌러서 사용',
 		short: '',
 		hitWeakness: false,
-		score: 0
+		// 상대에게 쓸 기술이 없을 때만 먼저 고른다
+		score: -2
 	});
 	// 내 쪽에만 효과가 있는 기술은 상대가 아니라 내 포켓몬을 누른다
 	if (getBaseDamage(attack) === 0 && (bonus.chargeEnergy || bonus.callToBench || bonus.switchSelf)) {
@@ -162,7 +163,7 @@ export function pickAttackToAim(match: TacticalMatchState, attackerSlot: number)
 	const mon = activeSide(match).frontRow[attackerSlot];
 	const usable = (mon?.card.attacks ?? []).flatMap((_, index) => {
 		if (!mon || getAttackBlockReason(match, mon, index)) return [];
-		return [{ index, score: getAimOptions(match, attackerSlot, index)[0]?.score ?? -2 }];
+		return [{ index, score: getAimOptions(match, attackerSlot, index)[0]?.score ?? -3 }];
 	});
 	return usable.sort((a, b) => b.score - a.score || b.index - a.index)[0]?.index ?? null;
 }
@@ -188,4 +189,33 @@ export function resolveAim(
 	const isSelf = spot.zone === 'front' && spot.slotIndex === attackerSlot;
 	if (isSelf || !id) return { targetSlot: front, choices: {} };
 	return { targetSlot: front, choices: bonus.switchSelf ? { switchId: id } : { chargeIds: [id] } };
+}
+
+export interface AiAttack {
+	attackerSlotIndex: number;
+	attackIndex: number;
+	targetSlotIndex: number;
+	choices: AttackChoices;
+}
+
+/** AI가 할 공격. 화살표와 같은 기준으로 가장 좋은 것을 고른다 */
+export function chooseTacticalAiAttack(match: TacticalMatchState): AiAttack | null {
+	const plans = activeSide(match).frontRow.flatMap((mon, attackerSlotIndex) => {
+		if (!mon || mon.faceDown) return [];
+		const attackIndex = pickAttackToAim(match, attackerSlotIndex);
+		if (attackIndex === null) return [];
+		const best = getAimOptions(match, attackerSlotIndex, attackIndex)[0];
+		return best ? [{ attackerSlotIndex, attackIndex, best }] : [];
+	});
+	const plan = plans.sort((a, b) => b.best.score - a.best.score)[0];
+	if (!plan) return null;
+	const { attackerSlotIndex, attackIndex, best } = plan;
+	const { targetSlot, choices } = resolveAim(match, attackerSlotIndex, attackIndex, best.spot);
+	return {
+		attackerSlotIndex,
+		attackIndex,
+		targetSlotIndex: targetSlot,
+		// 내 포켓몬을 고르는 효과는 규칙의 자동 기준(체력, 모자란 에너지)에 맡긴다
+		choices: best.spot.owner === match.activePlayer ? {} : choices
+	};
 }

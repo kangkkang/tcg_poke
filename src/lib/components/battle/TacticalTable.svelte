@@ -557,7 +557,7 @@
 	<div class="t-deck">
 		<button type="button" class="deck-btn" onclick={onOpenDeck}>내 덱</button>
 		{@render prizeDots(me.prizes.length, 'me')}
-		{#if wide}<span class="pile">덱 {me.deck.length} · 트래시 {me.discard.length}</span>{/if}
+		{#if wide}<span class="pile">덱 {me.deck.length} · 트래시 {me.discard.length + me.trashedEnergy}</span>{/if}
 		{#if me.lastEmote}<span class="emote">{me.lastEmote}</span>{/if}
 	</div>
 	<div class="t-actions">

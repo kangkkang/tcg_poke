@@ -148,7 +148,7 @@ export function resolveTrapSlot(
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
 				mark(opp.id, sumIdx);
-				if (sumMon.attachedEnergies.length > 0) sumMon.attachedEnergies.pop();
+				if (sumMon.attachedEnergies.pop()) opp.trashedEnergy += 1;
 				sumMon.overheatUntilTurn = match.turnNumber + 1;
 				effectLog = `상대 출전 몬스터 에너지 파괴 & 1턴 오버히트 봉인!`;
 			}

@@ -20,7 +20,6 @@
 	} from '#lib/domain/tactical-battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import {
-		chooseTacticalAiAttack,
 		commitTacticalAttack,
 		endTacticalTurn,
 		prepareTacticalAttack,
@@ -43,6 +42,7 @@
 	import { parseAttackBonusSpec } from '#lib/domain/attack-effects';
 	import type { BoardChoice } from './ChoiceBar.svelte';
 	import {
+		chooseTacticalAiAttack,
 		getAimOptions,
 		getAttackBlockReason,
 		getReadiness,
@@ -658,12 +658,10 @@
 		const mineId = result.demo || match.mode === 'online-sim' ? viewerId : (match.winner ?? 'p1');
 		const mine = getTacticalPlayer(match, mineId);
 		const other = getTacticalPlayer(match, mineId === 'p1' ? 'p2' : 'p1');
-		if (match.winner) {
-			const loser = getTacticalPlayer(match, match.winner === 'p1' ? 'p2' : 'p1');
-			const winner = getTacticalPlayer(match, match.winner);
-			if (winner.prizes.length > 0 && winner.knockoutsScored < winner.targetKnockouts) {
-				return loser === mine ? '내 덱이 바닥났어요' : '상대 덱이 바닥났어요';
-			}
+		const lost = match.winner !== null && match.winner !== mineId;
+		if (match.endedBy === 'deck-out') return lost ? '내 덱이 바닥났어요' : '상대 덱이 바닥났어요';
+		if (match.endedBy === 'wipe-out') {
+			return lost ? '내 포켓몬이 모두 쓰러졌어요' : '상대 포켓몬이 모두 쓰러졌어요';
 		}
 		const taken = (p: typeof mine) => p.targetKnockouts - p.prizes.length;
 		return `프라이즈 ${taken(mine)} : ${taken(other)}`;
@@ -906,6 +904,10 @@
 			localAttackVfx ||
 			sequenceBusy ||
 			resolvingAttack ||
+			// 상대가 AI일 때만 기다려 준다. 유저끼리 싸우면 창을 봐도 진행된다
+			covered ||
+			showDeck ||
+			showCatalog ||
 			revealedHand ||
 			opening ||
 			choosing
@@ -937,11 +939,14 @@
 		const choice = chooseTacticalAiAttack(match);
 		const firstTurnLock = match.turnNumber === 1 && match.activePlayer === match.firstPlayer;
 		if (!choice || firstTurnLock) return endTacticalTurn(match);
+		attackChoices = choice.choices;
 		const prep = prepareTacticalAttack(
 			match,
 			choice.attackerSlotIndex,
 			choice.attackIndex,
-			choice.targetSlotIndex
+			choice.targetSlotIndex,
+			false,
+			choice.choices
 		);
 		if (prep.openedChain) return;
 		if (prep.ready) playAttackSequence(prep);
@@ -1529,6 +1534,11 @@
 		runTurnChange(() => endTacticalTurn(match), 0);
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
+	}
+
+	/** 순서가 정해졌고 아직 끝나지 않은 경기인지 */
+	export function isMatchRunning(): boolean {
+		return !opening && match.winner === null;
 	}
 
 	export function openCatalog() {

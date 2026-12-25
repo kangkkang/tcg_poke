@@ -142,7 +142,13 @@
 		};
 		updateViewport();
 		window.addEventListener('resize', updateViewport);
-		return () => window.removeEventListener('resize', updateViewport);
+		// 아레나 뒤의 페이지가 함께 스크롤되지 않게 잠근다
+		window.scrollTo(0, 0);
+		document.documentElement.classList.add('arena-open');
+		return () => {
+			window.removeEventListener('resize', updateViewport);
+			document.documentElement.classList.remove('arena-open');
+		};
 	});
 
 	const isMobileLayout = $derived(
@@ -184,6 +190,27 @@
 		['⚙️ 강철', 'Metal', '강철 칼날', 120, false]
 	];
 
+	/** 진행 중인 경기를 버리는 일. 그만둘지 물은 뒤에 한다 */
+	let pendingLeave = $state.raw<(() => void) | null>(null);
+
+	function leaveMatch(action: () => void) {
+		menuOpen = false;
+		if (tacticalCtrl?.isMatchRunning()) pendingLeave = action;
+		else action();
+	}
+
+	function confirmLeave() {
+		const action = pendingLeave;
+		pendingLeave = null;
+		if (mode === 'online-sim') collectionStore.recordForfeit();
+		action?.();
+	}
+
+	function openLab() {
+		tacticalCtrl?.restartMatch();
+		onOpenLab?.();
+	}
+
 	/** 창을 닫고 실행해 판 위의 결과가 바로 보이게 한다 */
 	function run(action: () => void) {
 		menuOpen = false;
@@ -191,7 +218,11 @@
 	}
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)} />
+<svelte:window onkeydown={(e) => {
+		if (e.key !== 'Escape') return;
+		menuOpen = false;
+		pendingLeave = null;
+	}} />
 
 <section class="arena-screen" class:framed={deviceOverride === 'mobile' && viewportWidth >= 900}>
 	<TacticalArenaController
@@ -204,12 +235,29 @@
 		previewFieldCard={demoFieldCard}
 		showcaseCardVfx={cardVfx}
 		showcaseAttackVfx={attackVfx}
-		covered={menuOpen || collectionStore.inspectedCard !== null}
-		{onExit}
+		covered={menuOpen || pendingLeave !== null || collectionStore.inspectedCard !== null}
+		onExit={() => leaveMatch(onExit)}
 		onOpenMenu={() => (menuOpen = true)}
 		onInspectCard={(c) => collectionStore.inspect(c, 'battle')}
 		onCompleteMatchReward={(won) => collectionStore.recordBattleOutcome(selectedLeague, won)}
 	/>
+
+	{#if pendingLeave}
+		<div class="leave-layer">
+			<div class="leave" role="alertdialog" aria-modal="true" aria-labelledby="leave-title">
+				<h2 id="leave-title">경기를 그만둘까요?</h2>
+				<p>
+					{mode === 'online-sim'
+						? '지금 그만두면 패배로 기록되고 경험치를 받지 못합니다.'
+						: '지금까지 진행한 경기가 사라집니다.'}
+				</p>
+				<div class="leave-actions">
+					<button type="button" class="stay" onclick={() => (pendingLeave = null)}>계속하기</button>
+					<button type="button" class="quit" onclick={confirmLeave}>그만두기</button>
+				</div>
+			</div>
+		</div>
+	{/if}
 
 	{#if menuOpen}
 		<div class="menu-layer">
@@ -228,28 +276,28 @@
 					<button
 						type="button"
 						class:active={mode === 'online-sim'}
-						onclick={() => run(() => startMatch('online-sim'))}>유저 매칭</button
+						onclick={() => leaveMatch(() => startMatch('online-sim'))}>유저 매칭</button
 					>
 					<button
 						type="button"
 						class:active={mode === 'local-pvp'}
-						onclick={() => run(() => startMatch('local-pvp'))}>2인 대전</button
+						onclick={() => leaveMatch(() => startMatch('local-pvp'))}>2인 대전</button
 					>
-					<button type="button" onclick={() => run(() => startMatch(mode))}>새 매치</button>
+					<button type="button" onclick={() => leaveMatch(() => startMatch(mode))}>새 매치</button>
 				</div>
 
 				<h3>덱</h3>
 				<div class="chips">
 					{#if myDeck.ready}
-						<button type="button" onclick={() => run(() => tacticalCtrl?.restartMatch('my-deck'))}>
+						<button type="button" onclick={() => leaveMatch(() => tacticalCtrl?.restartMatch('my-deck'))}>
 							{myDeck.deckName}으로 새 매치
 						</button>
 					{/if}
 					{#if onOpenDeckBuilder}
-						<button type="button" onclick={onOpenDeckBuilder}>덱 구성 편집</button>
+						<button type="button" onclick={() => leaveMatch(onOpenDeckBuilder)}>덱 구성 편집</button>
 					{/if}
 					{#if onOpenLab}
-						<button type="button" onclick={() => run(onOpenLab)}>오박사 스타터 선택</button>
+						<button type="button" onclick={() => leaveMatch(openLab)}>오박사 스타터 선택</button>
 					{/if}
 					<button type="button" onclick={() => run(() => tacticalCtrl?.openCatalog())}>카드 도감</button>
 				</div>
@@ -258,7 +306,7 @@
 					<h3>연습용 덱으로 새 매치</h3>
 					<div class="chips">
 						{#each TACTICAL_ARCHETYPES.filter((a) => a.id !== 'my-deck') as arch (arch.id)}
-							<button type="button" onclick={() => run(() => tacticalCtrl?.restartMatch(arch.id))}>
+							<button type="button" onclick={() => leaveMatch(() => tacticalCtrl?.restartMatch(arch.id))}>
 								{arch.name}
 							</button>
 						{/each}
@@ -413,6 +461,67 @@
 		box-shadow:
 			0 0 0 6px #1e293b,
 			0 0 0 100vmax #050914;
+	}
+	/* 끌어도 판과 주소창이 움직이지 않게 한다. 긴 창은 스스로 스크롤한다 */
+	.arena-screen {
+		touch-action: none;
+	}
+	:global(html.arena-open),
+	:global(html.arena-open body) {
+		height: 100%;
+		min-height: 0;
+		overflow: hidden;
+		overscroll-behavior: none;
+	}
+	.leave-layer {
+		position: absolute;
+		inset: 0;
+		z-index: 260;
+		display: grid;
+		place-items: center;
+		padding: 1rem;
+		background: rgba(3, 7, 18, 0.72);
+	}
+	.leave {
+		width: min(360px, 100%);
+		padding: 1.5rem 1.3rem 1.3rem;
+		border-radius: 22px;
+		background: #141d33;
+		color: #f8fafc;
+		text-align: center;
+	}
+	.leave h2 {
+		margin: 0;
+		font-size: 1.35rem;
+		font-weight: 900;
+	}
+	.leave p {
+		margin: 0.6rem 0 1.3rem;
+		font-size: 0.98rem;
+		line-height: 1.5;
+		color: #cbd5e1;
+		word-break: keep-all;
+	}
+	.leave-actions {
+		display: grid;
+		grid-template-columns: 1.4fr 1fr;
+		gap: 0.6rem;
+	}
+	.leave-actions button {
+		min-height: 52px;
+		border: none;
+		border-radius: 14px;
+		font-size: 1.02rem;
+		font-weight: 900;
+		cursor: pointer;
+	}
+	.stay {
+		background: #facc15;
+		color: #1c1503;
+	}
+	.quit {
+		background: #3b2331;
+		color: #fca5a5;
 	}
 	.menu-layer {
 		position: absolute;

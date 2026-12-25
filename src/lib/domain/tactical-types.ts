@@ -70,6 +70,7 @@ export interface TacticalPlayerState {
 	deck: TacticalCard[];
 	prizes: TacticalCard[];
 	discard: TacticalCard[];
+	trashedEnergy: number; // 포켓몬에게 붙어 있다가 버려진 에너지 수
 	summonedThisTurn: boolean;
 	energyAttachedThisTurn: boolean;
 	supporterUsedThisTurn: boolean;
@@ -131,6 +132,8 @@ export interface TacticalMatchState {
 	pendingChain: TacticalChainPrompt | null;
 	winner: PlayerId | null;
 	winReason: string | null;
+	/** 이긴 까닭. 결과 화면의 설명에 쓴다 */
+	endedBy: 'prizes' | 'deck-out' | 'wipe-out' | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
