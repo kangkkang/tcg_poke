@@ -10,6 +10,8 @@
 		selected?: boolean;
 		dropHint?: boolean;
 		choosable?: boolean;
+		/** 공격을 겨누는 중에 누를 수 있는 자리 */
+		aimed?: 'current' | 'option' | null;
 		onSlotClick: () => void;
 		onInspect: (card: TacticalMonsterSlot['card']) => void;
 	}
@@ -21,6 +23,7 @@
 		selected = false,
 		dropHint = false,
 		choosable = false,
+		aimed = null,
 		onSlotClick,
 		onInspect
 	}: Props = $props();
@@ -35,7 +38,7 @@
 	const curHp = $derived(monster ? Math.max(0, maxHp - monster.damage) : 0);
 </script>
 
-<div data-mon-id={monster?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-bench-{index}" class="bench-slot" class:selected class:drop-hint={dropHint} class:choosable class:opp={!isOwner}>
+<div data-mon-id={monster?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-bench-{index}" class="bench-slot" class:selected class:drop-hint={dropHint} class:choosable class:aimed={aimed !== null} class:aim-current={aimed === 'current'} class:opp={!isOwner}>
 	{#if monster}
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->

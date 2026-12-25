@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { canPayAttackCost, type PlayerId } from '#lib/domain/battle-engine';
+	import type { PlayerId } from '#lib/domain/battle-engine';
 	import {
 		activateFreeChainTrap,
 		attachTacticalEnergy,
@@ -23,7 +23,6 @@
 		chooseTacticalAiAttack,
 		commitTacticalAttack,
 		endTacticalTurn,
-		isAttackLockedByOverheat,
 		prepareTacticalAttack,
 		previewTacticalDamage,
 		tacticalAiActions,
@@ -43,7 +42,13 @@
 	} from '#lib/domain/tactical-choices';
 	import { parseAttackBonusSpec } from '#lib/domain/attack-effects';
 	import type { BoardChoice } from './ChoiceBar.svelte';
-	import { getAttackLockReason } from '#lib/domain/tactical-attack-effects';
+	import {
+		getAimOptions,
+		getAttackBlockReason,
+		getReadiness,
+		pickAttackToAim,
+		resolveAim
+	} from '#lib/domain/tactical-aim';
 	import { getTacticalPlayer, pushTacticalLog } from '#lib/domain/tactical-effects';
 	import {
 		previewGuardedDamage,
@@ -73,7 +78,7 @@
 	import type { AttackOption } from './battle-helpers';
 	import TacticalCatalogModal from './TacticalCatalogModal.svelte';
 	import MyDeckSheet from './MyDeckSheet.svelte';
-	import TacticalTable from './TacticalTable.svelte';
+	import TacticalTable, { type AttackAim } from './TacticalTable.svelte';
 	import {
 		getCardVfxDurationMs,
 		getElementVfx,
@@ -169,7 +174,14 @@
 	let selectedAttackerSlot = $state(0);
 	let selectedTargetSlot = $state(0);
 	let showCatalog = $state(false);
-	let attackPickerOpen = $state(false);
+	/** 공격을 겨누는 중인 내 포켓몬, 기술, 먼저 가리킬 상대 */
+	let aiming = $state.raw<{
+		attackerSlot: number;
+		attackIndex: number | null;
+		first?: TacticalSpot;
+	} | null>(null);
+	/** 공격할 수 있는데 턴을 끝내려 해서 한 번 알린 턴 */
+	let warnedTurn = $state(0);
 	let retreatOpen = $state(false);
 	let selectedBenchSlot = $state<number | null>(null);
 	let passShield = $state(false);
@@ -312,7 +324,8 @@
 		selectedAttackerSlot = 0;
 		selectedTargetSlot = 0;
 		passShield = false;
-		attackPickerOpen = false;
+		aiming = null;
+		warnedTurn = 0;
 		retreatOpen = false;
 		selectedBenchSlot = null;
 		localCardVfx = null;
@@ -973,14 +986,17 @@
 				if (!mon) return handleDeploy(selectedBenchSlot, slotIdx);
 				selectedBenchSlot = null;
 			}
-			if (!mon) return;
+			if (!mon) return void (aiming = null);
 			if (mon.faceDown) {
+				aiming = null;
 				if (match.activePlayer === viewerId) {
 					handleManualFlip(slotIdx);
 				}
 				return;
 			}
+			if (aim?.attackerSlot === slotIdx) return void (aiming = null);
 			selectedAttackerSlot = slotIdx;
+			startAim(slotIdx);
 			return;
 		}
 
@@ -1148,10 +1164,7 @@
 
 	const cleanMonName = (name: string) => name.replace(/\s*\[FLIP\]$/, '');
 	const pickerAttacker = $derived(getTacticalPlayer(match, viewerId).frontRow[selectedAttackerSlot]);
-	const pickerTarget = $derived(
-		getTacticalPlayer(match, viewerId === 'p1' ? 'p2' : 'p1').frontRow[selectedTargetSlot]
-	);
-	const canOpenAttackPicker = $derived(
+	const canAct = $derived(
 		match.activePlayer === viewerId &&
 			!match.winner &&
 			!match.pendingChain &&
@@ -1160,52 +1173,62 @@
 			!opening &&
 			!choosing
 	);
-	const attackOptions = $derived.by<AttackOption[]>(() => {
-		const attacker = pickerAttacker;
-		if (!attacker || attacker.faceDown || !pickerTarget) return [];
-		const me = getTacticalPlayer(match, viewerId);
-		const opponentFrontCount = getTacticalPlayer(
-			match,
-			viewerId === 'p1' ? 'p2' : 'p1'
-		).frontRow.filter(Boolean).length;
-		return (attacker.card.attacks ?? []).map((atk, index) => {
-			const calc = previewTacticalDamage(match, me, attacker, pickerTarget, atk.damage, atk.text, atk.cost);
-			const spec = parseAttackBonusSpec(atk.text, atk.damage);
-			return {
-				index,
-				name: atk.name,
-				cost: atk.cost,
-				// 무작위로 나뉘는 피해는 평균으로 보여 준다
-				damage: spec.copyAttack
-					? '복사'
-					: /랜덤으로 \d+번 선택/.test(atk.text ?? '') && opponentFrontCount > 1
-						? `약 ${calc.total}`
-						: String(calc.total),
-				aimed: spec.snipe !== null,
-				text: atk.text || undefined,
-				hitWeakness: calc.hitWeakness,
-				disabledReason:
-					match.turnNumber === 1 && match.activePlayer === match.firstPlayer
-						? '선공 첫 턴에는 공격할 수 없습니다.'
-						: (getAttackLockReason(attacker, match.turnNumber) ??
-							(isAttackLockedByOverheat(attacker, index, match.turnNumber)
-									? '이번 턴에는 쓸 수 없는 기술입니다. (예열)'
-									: !canPayAttackCost(attacker.attachedEnergies, atk.cost)
-										? '에너지가 부족합니다.'
-										: undefined))
-			};
-		});
+	const aim = $derived.by<AttackAim | null>(() => {
+		if (!aiming || !canAct || resolvingAttack) return null;
+		const { attackerSlot, attackIndex, first } = aiming;
+		const attacker = getTacticalPlayer(match, viewerId).frontRow[attackerSlot];
+		if (!attacker || attacker.faceDown) return null;
+		const optionsOf = (index: number) => getAimOptions(match, attackerSlot, index);
+		const same = (s: TacticalSpot) =>
+			s.owner === first?.owner && s.zone === first.zone && s.slotIndex === first.slotIndex;
+		const targets = attackIndex === null ? [] : optionsOf(attackIndex);
+		return {
+			attackerSlot,
+			attackIndex,
+			targets: targets.toSorted((a, b) => Number(same(b.spot)) - Number(same(a.spot))),
+			moves: (attacker.card.attacks ?? []).map((atk, index) => {
+				const spec = parseAttackBonusSpec(atk.text, atk.damage);
+				return {
+					index,
+					name: atk.name,
+					cost: atk.cost,
+					damage: spec.copyAttack ? '복사' : atk.damage || (spec.textDamage ? String(spec.textDamage) : ''),
+					text: atk.text || undefined,
+					hitWeakness: index === attackIndex && Boolean(targets[0]?.hitWeakness),
+					disabledReason: getAttackBlockReason(match, attacker, index)
+				};
+			})
+		};
 	});
+	const readiness = $derived(
+		canAct && !resolvingAttack && !aim
+			? getTacticalPlayer(match, viewerId).frontRow.map((mon) => getReadiness(match, mon))
+			: []
+	);
 
-	/** 공격할 내 포켓몬과 상대가 정해졌으면 기술 선택창을 연다 */
-	function openAttackPicker() {
-		if (!canOpenAttackPicker || resolvingAttack) return;
-		if (!pickerAttacker || pickerAttacker.faceDown) {
-			return showError('공격할 내 포켓몬(앞면)을 먼저 선택하세요.');
-		}
-		if (!pickerTarget) return showError('공격할 상대 포켓몬이 없습니다.');
+	function startAim(attackerSlot: number, first?: TacticalSpot) {
+		if (!canAct || resolvingAttack) return;
+		selectedAttackerSlot = attackerSlot;
 		selectedHandCardId = null;
-		attackPickerOpen = true;
+		selectedBenchSlot = null;
+		aiming = { attackerSlot, attackIndex: pickAttackToAim(match, attackerSlot), first };
+	}
+
+	function handleAimMove(attackIndex: number) {
+		if (!aim) return;
+		const reason = aim.moves[attackIndex]?.disabledReason;
+		if (reason) return showError(reason);
+		aiming = { attackerSlot: aim.attackerSlot, attackIndex };
+	}
+
+	/** 겨눈 자리를 누르면 공격한다 */
+	function handleAimSpot(spot: TacticalSpot) {
+		if (!aim || aim.attackIndex === null || resolvingAttack || choosing) return;
+		const { attackerSlot, attackIndex } = aim;
+		const { targetSlot, choices } = resolveAim(match, attackerSlot, attackIndex, spot);
+		aiming = null;
+		selectedTargetSlot = targetSlot;
+		gatherAttackChoices(attackIndex, attackerSlot, targetSlot, choices);
 	}
 
 	function handleDeploy(benchIdx: number, slotIdx: number) {
@@ -1218,6 +1241,7 @@
 	}
 
 	function handleClickMyBenchSlot(benchIdx: number) {
+		aiming = null;
 		if (match.activePlayer !== viewerId) return;
 		const me = getTacticalPlayer(match, viewerId);
 		const mon = me.bench[benchIdx];
@@ -1262,18 +1286,20 @@
 	}
 
 	function handleOpenRetreat() {
-		if (!canOpenAttackPicker || resolvingAttack) return;
+		if (!canAct || resolvingAttack) return;
 		const blocked = getRetreatBlockReason(match, selectedAttackerSlot);
 		if (blocked) return showError(blocked);
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
+		aiming = null;
 		retreatOpen = true;
 	}
 
 	function handleDiscardFossil() {
-		if (!canOpenAttackPicker || resolvingAttack) return;
+		if (!canAct || resolvingAttack) return;
 		const onBench = selectedBenchSlot !== null;
 		const slot = selectedBenchSlot ?? selectedAttackerSlot;
+		aiming = null;
 		selectedBenchSlot = null;
 		showError(discardFossil(match, onBench ? 'bench' : 'front', slot));
 	}
@@ -1297,7 +1323,7 @@
 
 	function handleRetreat(benchIdx: number) {
 		retreatOpen = false;
-		if (!canOpenAttackPicker || resolvingAttack) return;
+		if (!canAct || resolvingAttack) return;
 		const name = cleanMonName(pickerAttacker?.card.name ?? '');
 		const err = retreatTacticalMonster(match, selectedAttackerSlot, benchIdx);
 		if (err) return showError(err);
@@ -1313,13 +1339,23 @@
 			return handlePlayInstant({ owner: opp.id, zone: 'front', slotIndex: slotIdx });
 		}
 		selectedTargetSlot = slotIdx;
-		openAttackPicker();
-	}
-
-	function handleAttack(atkIdx: number) {
-		attackPickerOpen = false;
-		if (resolvingAttack || choosing) return;
-		gatherAttackChoices(atkIdx, selectedAttackerSlot, selectedTargetSlot, {});
+		if (!canAct || resolvingAttack) return;
+		if (aim) {
+			return showError(
+				aim.attackIndex === null
+					? '공격할 수 있는 다른 포켓몬을 누르세요.'
+					: '밝게 표시된 카드를 누르세요.'
+			);
+		}
+		// 고른 포켓몬이 공격할 수 없으면 공격할 수 있는 포켓몬으로 겨눈다
+		const slots = [selectedAttackerSlot, 0, 1, 2];
+		const attacker = slots.find((i) => pickAttackToAim(match, i) !== null) ?? selectedAttackerSlot;
+		if (!pickerAttacker || pickerAttacker.faceDown) {
+			if (pickAttackToAim(match, attacker) === null) {
+				return showError('공격할 내 포켓몬(앞면)이 없습니다.');
+			}
+		}
+		startAim(attacker, { owner: opp.id, zone: 'front', slotIndex: slotIdx });
 	}
 
 	/** 기술이 고르게 하는 것을 하나씩 물은 뒤에 공격한다 */
@@ -1482,6 +1518,14 @@
 		if (resolvingAttack || opening || choosing) return;
 		const blocked = getEndTurnBlockReason(match);
 		if (blocked) return showError(blocked);
+		const canAttack = getTacticalPlayer(match, viewerId).frontRow.some(
+			(mon) => getReadiness(match, mon)?.ready
+		);
+		if (canAttack && warnedTurn !== match.turnNumber) {
+			warnedTurn = match.turnNumber;
+			return showError('공격할 수 있습니다. 끝내려면 한 번 더 누르세요.');
+		}
+		aiming = null;
 		runTurnChange(() => endTacticalTurn(match), 0);
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
@@ -1552,7 +1596,13 @@
 			}
 		: null}
 	onOpened={handleOpened}
-	picking={attackPickerOpen && canOpenAttackPicker}
+	{aim}
+	{readiness}
+	endWarned={warnedTurn === match.turnNumber && canAct}
+	onAimMove={handleAimMove}
+	onAimSpot={handleAimSpot}
+	onCancelAim={() => (aiming = null)}
+	picking={moveChoice !== null}
 	{heldDamage}
 	{chainLinks}
 	{respondingTrap}
@@ -1582,24 +1632,6 @@
 	onInspect={onInspectCard}
 />
 
-{#if attackPickerOpen && canOpenAttackPicker && pickerAttacker && pickerTarget}
-	<AttackPicker
-		attackerName={cleanMonName(pickerAttacker.card.name)}
-		targetName={pickerTarget.faceDown ? '뒷면 포켓몬' : cleanMonName(pickerTarget.card.name)}
-		color={getElementVfx(pickerAttacker.card.types?.[0] ?? 'Colorless').primary}
-		targetHp={pickerTarget.faceDown
-			? null
-			: {
-					now: Math.max(0, (pickerTarget.card.hp ?? 70) - pickerTarget.damage),
-					max: pickerTarget.card.hp ?? 70
-				}}
-		besideSlot={isMobileLayout ? null : selectedAttackerSlot}
-		options={attackOptions}
-		onpick={handleAttack}
-		onclose={() => (attackPickerOpen = false)}
-	/>
-{/if}
-
 {#if moveChoice}
 	{@const moves = moveChoice.moves}
 	<AttackPicker
@@ -1622,7 +1654,7 @@
 	/>
 {/if}
 
-{#if retreatOpen && canOpenAttackPicker && pickerAttacker}
+{#if retreatOpen && canAct && pickerAttacker}
 	<RetreatSheet
 		name={cleanMonName(pickerAttacker.card.name)}
 		options={retreatOptions}

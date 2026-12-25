@@ -47,7 +47,7 @@ import {
 let chainSeq = 1;
 
 /** 기술의 기본 피해. 피해 칸이 비어 있으면 설명글에 적힌 피해를 쓴다 */
-function getBaseDamage(attack?: { damage?: string; text?: string }): number {
+export function getBaseDamage(attack?: { damage?: string; text?: string }): number {
 	const printed = Number.parseInt((attack?.damage ?? '').replace(/[^0-9]/g, ''), 10);
 	return printed || parseAttackBonusSpec(attack?.text, attack?.damage).textDamage;
 }
