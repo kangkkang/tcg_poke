@@ -26,6 +26,8 @@
 		ready: boolean;
 		/** 맞는 포켓몬의 위치. 피해 숫자를 그 자리에 띄운다 */
 		hitPoint: FxPoint | null;
+		/** 함께 맞은 포켓몬의 위치와 피해 */
+		extraHits: (FxPoint & { damage: number })[];
 		/** 함정 효과를 받는 자리들 */
 		trapPoints: FxPoint[];
 		/** 함정이 준 피해와 숫자를 띄울 자리 */
@@ -39,6 +41,7 @@
 		viewingPlayerId,
 		ready = $bindable(),
 		hitPoint = $bindable(),
+		extraHits = $bindable(),
 		trapPoints = $bindable(),
 		trapHits = $bindable()
 	}: Props = $props();
@@ -150,6 +153,16 @@
 				color1: fx.color1,
 				color2: fx.color2
 			});
+		});
+	});
+
+	// 함께 맞은 포켓몬은 피해가 정해진 뒤에 알 수 있다
+	$effect(() => {
+		const hits = attackVfx?.phase === 'impact' ? (attackVfx.extraHits ?? []) : [];
+		const side = attackVfx?.attacker === viewingPlayerId ? 'opp' : 'me';
+		extraHits = hits.flatMap(({ slotIndex, damage }) => {
+			const zone = findZone(undefined, `[data-slot="${side}-front-${slotIndex}"]`);
+			return zone ? { x: zone.x, y: zone.top + zone.height * 0.6, damage } : [];
 		});
 	});
 

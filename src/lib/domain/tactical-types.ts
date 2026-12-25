@@ -43,8 +43,6 @@ export interface TacticalChainPrompt {
 	trigger: Exclude<TrapTrigger, 'free-chain'>; // 'on-attack' | 'on-summon'
 	defender: PlayerId;
 	availableTrapSlotIndices: number[];
-	headline: string;
-	detail: string;
 	// 보류 중인 이벤트 컨텍스트
 	attackerSlotIndex?: number;
 	targetSlotIndex?: number;
@@ -105,6 +103,10 @@ export interface TacticalTrapActivation {
 	id: string;
 	card: TacticalCard;
 	owner: PlayerId;
+	/** 발동한 함정이 있던 함정 존 번호 */
+	slotIndex: number;
+	/** 상대의 소환에 반응했으면 소환된 출전 존 번호 */
+	summonedSlotIndex?: number;
 	/** 효과를 받은 자리. 이펙트의 중심이 앞에 온다 */
 	targets: TacticalTrapTarget[];
 }

@@ -13,12 +13,14 @@
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import BenchSlot from './BenchSlot.svelte';
-	import TacticalChainModal from './TacticalChainModal.svelte';
+	import ChainLinks from './ChainLinks.svelte';
+	import ChainResponse from './ChainResponse.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
 	import {
 		getElementVfx,
 		type AttackMotionVfxEvent,
 		type CardPlayVfxEvent,
+		type ChainLink,
 		type StadiumThemeId,
 		type TrapStage
 	} from './battle-vfx';
@@ -46,8 +48,12 @@
 		picking: boolean;
 		/** 숫자가 뜨기 전이라 체력 막대에 아직 보이지 않게 할 피해 */
 		heldDamage: TacticalTrapTarget[];
-		/** 함정 응답 창을 열어도 되는지 */
-		chainOpen: boolean;
+		/** 판 위에 보여 줄 체인 */
+		chainLinks: ChainLink[];
+		/** 응답할 함정을 고르는 중이면 고른 함정 존 번호 */
+		respondingTrap: number | null;
+		chainGuard: { before: number; after: number } | null;
+		onSelectChainTrap: (slot: number) => void;
 		/** 프라이즈에서 날아오는 중이라 아직 손패에 보이지 않는 카드 */
 		arrivingCardIds: string[];
 		selectedHandCardId: string | null;
@@ -88,7 +94,10 @@
 		trapStage,
 		picking,
 		heldDamage,
-		chainOpen,
+		chainLinks,
+		respondingTrap,
+		chainGuard,
+		onSelectChainTrap,
 		arrivingCardIds,
 		selectedHandCardId,
 		summonFaceDown,
@@ -125,9 +134,22 @@
 		match.sharedField?.stadiumTheme ?? previewFieldCard?.tactical.stadiumTheme ?? stadiumId
 	);
 	const attackSpec = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
-	const chainDefender = $derived(
+	const responder = $derived(
 		match.pendingChain ? getTacticalPlayer(match, match.pendingChain.defender) : null
 	);
+	const responseTraps = $derived(
+		(match.pendingChain?.availableTrapSlotIndices ?? []).flatMap((slotIndex) => {
+			const card = responder?.trapRow[slotIndex]?.card;
+			return card ? [{ slotIndex, card }] : [];
+		})
+	);
+	const chainedSlots = $derived(new Set(chainLinks.flatMap((l) => [l.from, l.to])));
+	const inChain = (side: 'me' | 'opp', zone: 'front' | 'trap', index: number) =>
+		chainedSlots.has(`${side}-${zone}-${index}`) ||
+		(zone === 'trap' &&
+			responder !== null &&
+			(side === 'me') === (responder.id === viewerId) &&
+			responseTraps.some((t) => t.slotIndex === index));
 	const wantsFieldDrop = $derived(
 		isMyTurn &&
 			picked !== null &&
@@ -194,6 +216,7 @@
 		{holoProjection}
 		turnNumber={match.turnNumber}
 		monster={mon}
+		inChain={inChain(isOwner ? 'me' : 'opp', 'front', index)}
 		heldDamage={heldFor(side.id, index)}
 		selected={mon !== null && index === (isOwner ? selectedAttackerSlot : selectedTargetSlot)}
 		dropHint={isOwner && canUseOnFront(mon)}
@@ -218,18 +241,12 @@
 	/>
 {/snippet}
 
-<TacticalChainModal
-	pendingChain={chainOpen ? match.pendingChain : null}
-	defenderPlayer={chainDefender}
-	onInspectCard={onInspect}
-	{onRespondChain}
-/>
-
 <div
 	class="tac-table"
 	class:wide
 	class:calm
 	class:picking
+	class:chaining={chainLinks.length > 0}
 	class:arena-impact-shake={attackVfx?.phase === 'impact' ||
 		(trapStage?.phase === 'effect' && trapStage.activation.card.tactical.trapTier === 'ultra')}
 >
@@ -249,6 +266,8 @@
 		{holoProjection}
 		viewingPlayerId={viewerId}
 	/>
+
+	{#if chainLinks.length > 0}<ChainLinks links={chainLinks} />{/if}
 
 	<header class="t-head">
 		{#if onExit}
@@ -271,6 +290,7 @@
 			<TacticalFieldSlot
 				kind="trap"
 				index={i}
+				inChain={inChain('opp', 'trap', i)}
 				isOwner={false}
 				compact={!wide}
 				turnNumber={match.turnNumber}
@@ -321,6 +341,7 @@
 			<TacticalFieldSlot
 				kind="trap"
 				index={i}
+				inChain={inChain('me', 'trap', i)}
 				isOwner={true}
 				compact={!wide}
 				turnNumber={match.turnNumber}
@@ -424,4 +445,18 @@
 			onclick={onEndTurn}>턴 종료</button
 		>
 	</div>
+
+	{#if respondingTrap !== null && match.pendingChain && responseTraps.length > 0}
+		<ChainResponse
+			trigger={match.pendingChain.trigger}
+			responder={match.mode === 'local-pvp' ? responder?.name : undefined}
+			traps={responseTraps}
+			selected={respondingTrap}
+			guard={chainGuard}
+			onselect={onSelectChainTrap}
+			onfire={() => onRespondChain(respondingTrap)}
+			onpass={() => onRespondChain(null)}
+			oninspect={onInspect}
+		/>
+	{/if}
 </div>

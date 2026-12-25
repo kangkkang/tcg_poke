@@ -36,10 +36,10 @@ import {
 
 let chainSeq = 1;
 
-export function parseTacticalDamage(raw?: string): number {
-	if (!raw) return 0;
-	const n = parseInt(raw.replace(/[^0-9]/g, ''), 10);
-	return Number.isFinite(n) ? n : 0;
+/** 기술의 기본 피해. 피해 칸이 비어 있으면 설명글에 적힌 피해를 쓴다 */
+function getBaseDamage(attack?: { damage?: string; text?: string }): number {
+	const printed = Number.parseInt((attack?.damage ?? '').replace(/[^0-9]/g, ''), 10);
+	return printed || parseAttackBonusSpec(attack?.text, attack?.damage).textDamage;
 }
 
 export function computeTacticalAuraAttackBoost(
@@ -126,13 +126,12 @@ function getTerrainBonus(
 export function isAttackLockedByOverheat(
 	mon: TacticalMonsterSlot,
 	attackIndex: number,
-	baseDmg: number,
 	turnNumber: number
 ): boolean {
 	if (mon.overheatUntilTurn < turnNumber) return false;
 	const totalAttacks = mon.card.attacks?.length ?? 1;
 	if (totalAttacks > 1 && attackIndex > 0) return true;
-	return baseDmg >= 40;
+	return getBaseDamage(mon.card.attacks?.[attackIndex]) >= 40;
 }
 
 export function previewTacticalDamage(
@@ -144,11 +143,16 @@ export function previewTacticalDamage(
 	attackText?: string,
 	attackCostLen = 1
 ): { total: number; hitWeakness: boolean } {
-	const rawBase = parseTacticalDamage(rawDamage);
+	const rawBase = getBaseDamage({ damage: rawDamage, text: attackText });
 	const bonus = parseAttackBonusSpec(attackText, rawDamage);
 	const atkElem = attacker.card.types?.[0] ?? 'Colorless';
 
 	let coreDmg = rawBase;
+	if (bonus.randomHits) {
+		// 몇 번 맞을지 알 수 없으므로 고르게 나뉜다고 보고 계산한다
+		const targets = getTacticalOpponent(match, attackerSide.id).frontRow.filter(Boolean).length;
+		coreDmg = Math.round(bonus.randomHits / Math.max(1, targets)) * rawBase;
+	}
 	if (bonus.allyCountScaling) {
 		const allies = countMatchingFrontAllies(attackerSide, bonus.allyCountScaling.element);
 		const scaled = allies * bonus.allyCountScaling.damagePerAlly;
@@ -274,8 +278,7 @@ export function prepareTacticalAttack(
 
 	const atk = attacker.card.attacks?.[attackIndex];
 	if (!atk) return { error: '유효하지 않은 기술입니다.' };
-	const baseDmg = parseTacticalDamage(atk.damage);
-	if (isAttackLockedByOverheat(attacker, attackIndex, baseDmg, match.turnNumber)) {
+	if (isAttackLockedByOverheat(attacker, attackIndex, match.turnNumber)) {
 		return {
 			error: `🌡️ 오버히트 봉인 중! 이번 턴에는 주력 기술 '${atk.name}'을(를) 사용할 수 없습니다.`
 		};
@@ -315,8 +318,6 @@ export function prepareTacticalAttack(
 				trigger: 'on-attack',
 				defender: opp.id,
 				availableTrapSlotIndices: readyTraps,
-				headline: `🚨 '${attacker.card.name}'이(가) [${atk.name}] 공격을 선언했습니다!`,
-				detail: '세트해 둔 방어/반격 함정을 지금 체인 발동하시겠습니까?',
 				attackerSlotIndex,
 				targetSlotIndex,
 				attackIndex
@@ -363,6 +364,13 @@ export interface TacticalAttackCommitResult {
 	hitWeakness?: boolean;
 	isKo?: boolean;
 	effectBadges?: string[];
+	extraHits?: TacticalExtraHit[];
+}
+
+/** 고른 대상 말고 함께 맞은 포켓몬 */
+export interface TacticalExtraHit {
+	slotIndex: number;
+	damage: number;
 }
 
 export function commitTacticalAttack(
@@ -396,7 +404,7 @@ export function commitTacticalAttack(
 	}
 
 	const atkSpec = attacker.card.attacks?.[attackIndex] ?? attacker.card.attacks?.[0];
-	const rawBaseDmg = parseTacticalDamage(atkSpec?.damage);
+	const rawBaseDmg = getBaseDamage(atkSpec);
 
 	let flippedCard: TacticalCard | undefined;
 	const wasFaceDown = defender.faceDown;
@@ -424,6 +432,15 @@ export function commitTacticalAttack(
 	let coinResults: boolean[] | undefined;
 	let attackFailedOnCoin = false;
 	let coreDmg = rawBaseDmg;
+	const extraHits: TacticalExtraHit[] = [];
+	const randomHits = [0, 0, 0];
+	if (bonus.randomHits) {
+		const slots = [0, 1, 2].filter((i) => defSide.frontRow[i]);
+		for (let i = 0; i < bonus.randomHits; i += 1) {
+			randomHits[slots[Math.floor(Math.random() * slots.length)]] += 1;
+		}
+		coreDmg = randomHits[targetIdx] * rawBaseDmg;
+	}
 
 	if (bonus.allyCountScaling) {
 		const allies = countMatchingFrontAllies(atkSide, bonus.allyCountScaling.element);
@@ -491,7 +508,7 @@ export function commitTacticalAttack(
 	let hitWeakness = false;
 	const moveCostLen = atkSpec?.cost.length ?? 1;
 
-	if (!attackFailedOnCoin && (coreDmg > 0 || rawBaseDmg > 0)) {
+	if (!attackFailedOnCoin && (coreDmg > 0 || (rawBaseDmg > 0 && !bonus.randomHits))) {
 		const auraBoost = computeTacticalAuraAttackBoost(atkSide, atkElem, moveCostLen);
 		if (auraBoost > 0) fxNotes.push(`오라 +${auraBoost}`);
 
@@ -621,12 +638,21 @@ export function commitTacticalAttack(
 		}
 		const splashTotal = bonus.benchSplash + resonance.splashDamage;
 		if (splashTotal > 0) {
-			const splashTarget = defSide.frontRow.find((m, idx) => m !== null && idx !== targetIdx);
-			if (splashTarget) {
-				splashTarget.damage += splashTotal;
+			const splashIdx = defSide.frontRow.findIndex((m, idx) => m !== null && idx !== targetIdx);
+			if (splashIdx >= 0) {
+				defSide.frontRow[splashIdx]!.damage += splashTotal;
+				extraHits.push({ slotIndex: splashIdx, damage: splashTotal });
 				fxNotes.push(`전열 스플래시 ${splashTotal}`);
 			}
 		}
+		randomHits.forEach((count, slotIndex) => {
+			if (count === 0 || slotIndex === targetIdx) return;
+			if (defSide.frontRow[slotIndex]?.faceDown) triggerMonsterFlip(match, defSide.id, slotIndex, false);
+			const mon = defSide.frontRow[slotIndex];
+			if (!mon) return;
+			mon.damage += count * rawBaseDmg;
+			extraHits.push({ slotIndex, damage: count * rawBaseDmg });
+		});
 		if (bonus.selfRecoil > 0) {
 			liveAttacker.damage += bonus.selfRecoil;
 			fxNotes.push(`반동 피해 ${bonus.selfRecoil}`);
@@ -675,7 +701,8 @@ export function commitTacticalAttack(
 		finalDamage: total,
 		hitWeakness,
 		isKo: defenderKo,
-		effectBadges
+		effectBadges,
+		extraHits
 	};
 }
 
@@ -796,7 +823,7 @@ function canAttackNow(match: TacticalMatchState, m: TacticalMonsterSlot | null):
 	if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep') return false;
 	return (m.card.attacks ?? []).some(
 		(atk, k) =>
-			!isAttackLockedByOverheat(m, k, parseTacticalDamage(atk.damage), match.turnNumber) &&
+			!isAttackLockedByOverheat(m, k, match.turnNumber) &&
 			canPayAttackCost(m.attachedEnergies, atk.cost)
 	);
 }
@@ -993,8 +1020,7 @@ export function chooseTacticalAiAttack(match: TacticalMatchState): {
 		if (!m || m.faceDown || m.status === 'paralyzed' || m.status === 'asleep' || !m.card.attacks?.length) continue;
 		for (let k = m.card.attacks.length - 1; k >= 0; k -= 1) {
 			const atk = m.card.attacks[k];
-			const dmg = parseTacticalDamage(atk.damage);
-			if (isAttackLockedByOverheat(m, k, dmg, match.turnNumber)) continue;
+			if (isAttackLockedByOverheat(m, k, match.turnNumber)) continue;
 			if (canPayAttackCost(m.attachedEnergies, atk.cost)) {
 				return { attackerSlotIndex: aIdx, attackIndex: k, targetSlotIndex };
 			}

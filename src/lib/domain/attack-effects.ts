@@ -49,6 +49,10 @@ export interface AttackBonusSpec {
 	sealEnemyTrap: boolean;
 	koBonusEnergy: boolean;
 	enemyEnergyScaling: number;
+	/** 피해 칸이 비어 있고 설명글에만 적힌 피해 */
+	textDamage: number;
+	/** 상대 포켓몬을 무작위로 골라 피해를 주는 횟수 */
+	randomHits: number;
 	allyCountScaling: AllyCountScalingSpec | null;
 	coinFlips: CoinFlipSpec | null;
 	failOnTails: boolean;
@@ -309,6 +313,8 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 		sealEnemyTrap: false,
 		koBonusEnergy: false,
 		enemyEnergyScaling: 0,
+		textDamage: 0,
+		randomHits: 0,
 		allyCountScaling: null,
 		coinFlips: null,
 		failOnTails: false,
@@ -414,6 +420,20 @@ function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	);
 	if (enemyEnergyMatch) {
 		spec.enemyEnergyScaling = Number.parseInt(enemyEnergyMatch[1], 10) || 20;
+	}
+
+	// 피해 칸이 빈 기술: "1마리에게 50데미지", "랜덤으로 4번 선택 … × 50데미지"
+	if (!rawDamage || !/\d/.test(rawDamage)) {
+		const single = baseText.match(/상대의\s*(?:벤치\s*)?포켓몬\s*1마리에게\s*(\d+)\s*(?:데미지|피해)/);
+		const random = baseText.match(/랜덤으로\s*(\d+)번\s*선택.*?[×xX*]\s*(\d+)\s*(?:데미지|피해)/);
+		if (single) {
+			spec.textDamage = Number.parseInt(single[1], 10);
+			// 고른 상대에게 주는 피해이므로 다른 포켓몬에게 번지지 않는다
+			spec.benchSplash = 0;
+		} else if (random) {
+			spec.randomHits = Number.parseInt(random[1], 10);
+			spec.textDamage = Number.parseInt(random[2], 10);
+		}
 	}
 
 	// 7. 코인 토스 시스템 (멀티 코인 배율 / 단일 코인 추뎀 / 뒷면 실패)

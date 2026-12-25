@@ -289,6 +289,10 @@
 	font-weight: 800;
 	cursor: pointer;
 }
+/* 체인의 기술 이름표가 같은 줄에 뜬다 */
+.chaining .field-chip {
+	visibility: hidden;
+}
 .field-chip small {
 	font-size: 0.78rem;
 	font-weight: 600;
@@ -727,5 +731,20 @@
 		min-width: 104px;
 		min-height: 46px;
 		font-size: 1rem;
+	}
+}
+
+/* 아주 좁은 휴대폰에서도 상대 손패 수가 잘리지 않게 한다 */
+@container (max-width: 350px) {
+	.t-head {
+		gap: 5px;
+		padding: 0 6px;
+	}
+	.turn-pill {
+		padding: 0.3rem 0.45rem;
+		font-size: 0.68rem;
+	}
+	.opp-info {
+		font-size: 0.7rem;
 	}
 }

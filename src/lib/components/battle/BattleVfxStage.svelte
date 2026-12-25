@@ -40,6 +40,7 @@
 
 	let gpuReady = $state(false);
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
+	let extraHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	let trapPoints = $state<{ x: number; y: number }[]>([]);
 	let trapHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	const trapHitDelayMs = $derived(
@@ -60,9 +61,15 @@
 		{viewingPlayerId}
 		bind:ready={gpuReady}
 		bind:hitPoint
+		bind:extraHits
 		bind:trapPoints
 		bind:trapHits
 	/>
+	{#each extraHits as hit, i (i)}
+		<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
+			<div class="damage-pop extra-hit"><strong>-{hit.damage}</strong></div>
+		</div>
+	{/each}
 	{#if trapStage}
 		{#key trapStage.activation.id}
 			{#if trapStage.phase === 'effect' && !gpuReady}
@@ -523,6 +530,10 @@
 			0 10px 28px rgba(0, 0, 0, 0.85);
 	}
 	/* 함정 피해는 이펙트가 닿는 때에 뜨고, 단계가 끝날 때까지 남는다 */
+	.damage-pop.extra-hit {
+		--atk-pri: #fda4af;
+		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
+	}
 	.damage-pop.trap-hit {
 		--atk-pri: #f0abfc;
 		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;

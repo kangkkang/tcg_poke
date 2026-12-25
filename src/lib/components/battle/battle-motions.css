@@ -208,3 +208,8 @@
 .picking .bench-slot {
 	opacity: 0.28;
 }
+
+/* 체인이 이어지는 동안 관련된 카드만 밝게 둔다 */
+.chaining :is(.tslot, .bench-slot):not(.in-chain) {
+	opacity: 0.38;
+}

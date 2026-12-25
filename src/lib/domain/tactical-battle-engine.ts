@@ -245,8 +245,6 @@ function resolveFrontEntry(match: TacticalMatchState, slotIndex: number) {
 				trigger: 'on-summon',
 				defender: opp.id,
 				availableTrapSlotIndices: ready,
-				headline: `⚡ 상대가 ${slotIndex + 1}번 존에 몬스터를 소환했습니다!`,
-				detail: '세트해 둔 [소환 반응형 함정]을 지금 체인 발동하시겠습니까?',
 				summonedSlotIndex: slotIndex
 			};
 		}
@@ -366,6 +364,7 @@ export function activateFreeChainTrap(
 	chosenAllySlot?: number
 ): string | null {
 	if (match.winner) return '이미 종료된 경기입니다.';
+	if (match.pendingChain) return '상대 행동에 응답할 함정을 먼저 골라 주세요.';
 	const owner = getTacticalPlayer(match, ownerId);
 	const slot = owner.trapRow[trapSlotIndex];
 	if (!slot) return '빈 함정 슬롯입니다.';

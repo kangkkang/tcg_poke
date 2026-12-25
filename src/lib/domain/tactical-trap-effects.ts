@@ -1,4 +1,5 @@
 import type { PlayerId } from './battle-engine';
+import type { TrapEffectId } from './tactical-catalog';
 import {
 	destroyMonsterDirectly,
 	drawCards,
@@ -58,6 +59,8 @@ export function resolveTrapSlot(
 		id: trapSlot.instanceId,
 		card: trapSlot.card,
 		owner: ownerId,
+		slotIndex: trapSlotIndex,
+		summonedSlotIndex: ctx?.summonedSlotIndex,
 		targets: []
 	});
 	// 화면 상태로 감싼 객체에 대상을 적어야 하므로 넣은 뒤에 다시 꺼낸다
@@ -266,4 +269,14 @@ export function resolveTrapSlot(
 	pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'trainer');
 	sweepKnockouts(match);
 	return outcome;
+}
+
+/**
+ * 공격에 반응하는 함정을 썼을 때 받는 피해. 미리 정해지지 않는 함정이면 null
+ */
+export function previewGuardedDamage(trapId: TrapEffectId | undefined, damage: number): number | null {
+	if (trapId === 'veil-shield') return Math.max(0, damage - 30);
+	if (trapId === 'mirror-coat-prism') return Math.floor(damage / 2);
+	if (trapId === 'ultra-mirror-force') return 0;
+	return null;
 }

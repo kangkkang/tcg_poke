@@ -15,6 +15,7 @@
 		turnNumber,
 		monster = null,
 		heldDamage = 0,
+		inChain = false,
 		trap = null,
 		selected = false,
 		dropHint = false,
@@ -40,6 +41,8 @@
 		monster?: TacticalMonsterSlot | null;
 		/** 이펙트가 나올 때까지 체력에서 빼지 않을 피해 */
 		heldDamage?: number;
+		/** 체인에 걸려 있어 밝게 남긴다 */
+		inChain?: boolean;
 		trap?: TacticalTrapSlot | null;
 		selected?: boolean;
 		dropHint?: boolean;
@@ -91,6 +94,7 @@
 		class:selected
 		class:drop-hint={dropHint}
 		class:opp={!isOwner}
+		class:in-chain={inChain}
 		style="--atk-dir: {atkDir}; --aura-color: {auraColor}"
 	>
 		{#if monster}
@@ -238,7 +242,7 @@
 		isOwner && trap && trap.card.tactical.trapTrigger === 'free-chain' && readyCheck.ok}
 	{@const tier = trap?.card.tactical.trapTier ?? 'normal'}
 	{@const isSealed = Boolean(trap && trap.sealedTurn >= turnNumber)}
-	<div data-mon-id={trap?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-trap-{index}" class="tslot trap" class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
+	<div data-mon-id={trap?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-trap-{index}" class="tslot trap" class:in-chain={inChain} class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
 		{#if trap}
 			{@const canInspectTrap = Boolean((isOwner || trap.revealed) && onInspect)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
