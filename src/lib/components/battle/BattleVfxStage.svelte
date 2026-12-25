@@ -2,8 +2,8 @@
 	import HoloCard from '../HoloCard.svelte';
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
+	import TrapReveal from './TrapReveal.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
-	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TacticalKnockout } from '#lib/domain/tactical-types';
 	import {
@@ -11,23 +11,27 @@
 		getElementVfx,
 		resolveStadiumTheme,
 		type AttackMotionVfxEvent,
-		type CardPlayVfxEvent
+		type CardPlayVfxEvent,
+		type TrapStage
 	} from './battle-vfx';
 
 	interface Props {
 		cardVfx: CardPlayVfxEvent | null;
 		attackVfx: AttackMotionVfxEvent | null;
 		knockouts: TacticalKnockout[];
+		/** 맞은 여운이나 함정 효과가 끝날 때까지 쓰러지지 않고 서 있는다 */
+		knockoutsHeld: boolean;
+		trapStage: TrapStage | null;
 		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
 	}
 
-	let { cardVfx, attackVfx, knockouts, holoProjection, viewingPlayerId }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
 		cardVfx
-			? (cardVfx.durationMs ?? getCardVfxDurationMs(cardVfx.kind, cardVfx.trapTier))
+			? (cardVfx.durationMs ?? getCardVfxDurationMs(cardVfx.kind))
 			: 1350
 	);
 	const atkElem = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
@@ -35,21 +39,40 @@
 
 	let gpuReady = $state(false);
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
+	let trapPoints = $state<{ x: number; y: number }[]>([]);
 
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
 
 <div class="vfx-stage" aria-live="polite">
+	{#each knockouts as knockout (knockout.id)}
+		<KnockoutFx {knockout} {viewingPlayerId} {holoProjection} held={knockoutsHeld} />
+	{/each}
 	<BattleFxCanvas
 		{cardVfx}
 		{attackVfx}
+		{trapStage}
 		{viewingPlayerId}
 		bind:ready={gpuReady}
 		bind:hitPoint
+		bind:trapPoints
 	/>
-	{#each knockouts as knockout (knockout.id)}
-		<KnockoutFx {knockout} {viewingPlayerId} {holoProjection} />
-	{/each}
+	{#if trapStage}
+		{#key trapStage.activation.id}
+			{#if trapStage.phase === 'effect' && !gpuReady}
+				{#each trapPoints as point, i (i)}
+					<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
+						<div class="soft-hit trap tier-{trapStage.activation.card.tactical.trapTier}"></div>
+					</div>
+				{/each}
+			{/if}
+			<TrapReveal
+				stage={trapStage}
+				mine={trapStage.activation.owner === viewingPlayerId}
+				targetsViewer={trapStage.activation.targets.at(-1)?.owner === viewingPlayerId}
+			/>
+		{/key}
+	{/if}
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
@@ -73,86 +96,6 @@
 							<span class="fx-tag">✨ EVOLUTION COMPLETE!</span>
 							<strong>{cardVfx.headline}</strong>
 							<small>{cardVfx.subline}</small>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'trap-activate'}
-					{@const tacMeta = (cardVfx.card as Partial<TacticalCard>).tactical}
-					{@const tier = cardVfx.trapTier ?? tacMeta?.trapTier ?? 'normal'}
-					{@const triggerTag =
-						cardVfx.trapTriggerLabel ??
-						(tacMeta?.trapTrigger === 'on-attack'
-							? '⚔️ 공격 반응 체인'
-							: tacMeta?.trapTrigger === 'on-summon'
-								? '🚨 소환 반응 함정'
-								: '⚡ 프리체인 발동')}
-					<!-- 6. Dedicated 3D Reverse-Holo Flip & Tier-Matched Trap Seal -->
-					<div class="trap-holo-scene tier-{tier}">
-						<div class="trap-blackout-veil"></div>
-
-						{#if tier === 'ultra'}
-							<div class="trap-ultra-pillar"></div>
-							<div class="trap-shockwave u1"></div>
-							<div class="trap-shockwave u2"></div>
-							<svg viewBox="0 0 320 320" class="trap-ultra-arcs" aria-hidden="true">
-								<polyline points="40,35 110,120 82,148 158,245" fill="none" stroke="#fef08a" stroke-width="5" stroke-linecap="round" />
-								<polyline points="282,42 208,124 238,152 166,248" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round" />
-							</svg>
-						{:else if tier === 'rare'}
-							<div class="trap-shockwave r1"></div>
-							<div class="trap-shockwave r2"></div>
-							{#each SPARK_DIRS as deg (deg)}
-								<span class="trap-prism-shard" style="--sdeg:{deg}deg">◆</span>
-							{/each}
-						{:else}
-							<div class="trap-shockwave n1"></div>
-						{/if}
-
-						<!-- 육각 홀로 봉인 마법진 -->
-						<svg viewBox="0 0 260 260" class="trap-hex-sigil" aria-hidden="true">
-							<polygon
-								points="130,12 232,71 232,189 130,248 28,189 28,71"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.6"
-							/>
-							<polygon
-								points="130,34 213,82 213,178 130,226 47,178 47,82"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-dasharray="8 6"
-							/>
-							<circle cx="130" cy="130" r="78" fill="none" stroke="currentColor" stroke-width="1.6" />
-						</svg>
-
-						<div class="trap-center-showcase">
-							<!-- 뒷면(0°→88°) → 앞면 HoloCard(-88°→0°) 무간섭 3D 리버스 홀로 플립 -->
-							<div class="trap-3d-card">
-								<div class="trap-flip-back">
-									<img class="trap-back-img" src={OFFICIAL_CARD_BACK_URL} alt="" />
-								</div>
-								<div class="trap-flip-front">
-									<HoloCard card={cardVfx.card} lod="hand" eagerImage={true} />
-									<div class="trap-foil-glare"></div>
-								</div>
-							</div>
-
-							<div class="trap-holo-plate">
-								<div class="trap-tier-row">
-									<span class="trap-tier-badge">
-										{#if tier === 'ultra'}
-											👑 ACE ULTRA HOLO TRAP
-										{:else if tier === 'rare'}
-											💎 RARE PRISM TRAP
-										{:else}
-											🪤 NORMAL HOLO TRAP
-										{/if}
-									</span>
-									<span class="trap-trig-chip">{triggerTag}</span>
-								</div>
-								<strong>{cardVfx.headline}</strong>
-								<p>{cardVfx.subline}</p>
-							</div>
 						</div>
 					</div>
 				{:else if cardVfx.kind === 'field-deploy'}
@@ -213,9 +156,7 @@
 						</div>
 						<div class="cutin-copy">
 							<span class="cutin-badge">
-								{#if tacMeta?.kind === 'trap'}
-									{tacMeta.trapTier === 'ultra' ? '👑 ULTRA TRAP ACTIVATE!' : '🪤 TRAP CARD ACTIVATE!'}
-								{:else if tacMeta?.kind === 'field'}
+								{#if tacMeta?.kind === 'field'}
 									🏟️ FIELD SPELL DEPLOY!
 								{:else}
 									🃏 SUPPORTER ACTIVATE
@@ -525,6 +466,19 @@
 		border: 3px solid var(--atk-sec);
 		animation: ringExpand 0.55s ease-out both;
 	}
+	.soft-hit.trap {
+		--atk-pri: #c084fc;
+		--atk-sec: #f0abfc;
+		animation-duration: 0.7s;
+	}
+	.soft-hit.tier-rare {
+		--atk-pri: #0ea5e9;
+		--atk-sec: #7dd3fc;
+	}
+	.soft-hit.tier-ultra {
+		--atk-pri: #f59e0b;
+		--atk-sec: #fde047;
+	}
 	@keyframes softHit {
 		from {
 			transform: scale(0.35);
@@ -784,196 +738,6 @@
 		}
 	}
 
-	/* ---------------- 6. TRAP ACTIVATE 3D HOLO FLIP ---------------- */
-	.trap-holo-scene {
-		--trap-pri: #d946ef;
-		--trap-sec: #a855f7;
-		--trap-glow: rgba(217, 70, 239, 0.72);
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-	}
-	.trap-holo-scene.tier-rare {
-		--trap-pri: #38bdf8;
-		--trap-sec: #c084fc;
-		--trap-glow: rgba(56, 189, 248, 0.8);
-	}
-	.trap-holo-scene.tier-ultra {
-		--trap-pri: #fde047;
-		--trap-sec: #ec4899;
-		--trap-glow: rgba(250, 204, 21, 0.88);
-		animation: trapUltraShake 0.42s ease-out 0.24s;
-	}
-
-	.trap-blackout-veil {
-		position: absolute;
-		inset: 0;
-		background: radial-gradient(circle at 50% 50%, rgba(88, 28, 135, 0.28), rgba(6, 9, 22, 0.62));
-	}
-	.tier-ultra .trap-blackout-veil {
-		background: radial-gradient(circle at 50% 50%, rgba(161, 98, 7, 0.34), rgba(3, 5, 14, 0.84));
-	}
-
-	.trap-hex-sigil {
-		position: absolute;
-		width: min(330px, 76vw);
-		height: min(330px, 76vw);
-		color: var(--trap-pri);
-		filter: drop-shadow(0 0 18px var(--trap-glow));
-		opacity: 0.86;
-		animation: trapSigilSpin 3.6s linear infinite, trapSigilPop 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-	}
-
-	.trap-shockwave {
-		position: absolute;
-		width: 220px;
-		height: 220px;
-		border-radius: 50%;
-		border: 3.5px solid var(--trap-pri);
-		box-shadow: 0 0 34px var(--trap-glow), inset 0 0 22px var(--trap-glow);
-		animation: ringExpand 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
-	}
-	.trap-shockwave.r2,
-	.trap-shockwave.u2 {
-		width: 280px;
-		height: 280px;
-		border-color: var(--trap-sec);
-		animation-delay: 0.32s;
-	}
-
-	.trap-ultra-pillar {
-		position: absolute;
-		width: 210px;
-		height: 100%;
-		background: linear-gradient(
-			90deg,
-			transparent,
-			rgba(253, 224, 71, 0.25) 20%,
-			rgba(255, 255, 255, 0.82) 50%,
-			rgba(236, 72, 153, 0.32) 80%,
-			transparent
-		);
-		filter: blur(8px);
-		animation: pillarBeam 1.25s ease-out forwards;
-	}
-	.trap-ultra-arcs {
-		position: absolute;
-		width: 320px;
-		height: 320px;
-		filter: drop-shadow(0 0 16px #fde047);
-		animation: boltFlicker 0.35s steps(2, end) infinite;
-	}
-	.trap-prism-shard {
-		position: absolute;
-		font-size: 1.35rem;
-		color: #bae6fd;
-		text-shadow: 0 0 14px #38bdf8, 0 0 24px #e879f9;
-		animation: sparkFly 0.88s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
-	}
-
-	.trap-center-showcase {
-		position: relative;
-		z-index: 3;
-		display: flex;
-		align-items: center;
-		gap: 1.05rem;
-		max-width: min(610px, 94%);
-		padding: 0.75rem 1.15rem;
-		border-radius: 20px;
-		background: linear-gradient(135deg, rgba(10, 14, 30, 0.92), rgba(24, 16, 48, 0.88));
-		border: 2px solid var(--trap-pri);
-		box-shadow:
-			0 22px 54px rgba(0, 0, 0, 0.82),
-			0 0 38px var(--trap-glow),
-			inset 0 0 24px rgba(255, 255, 255, 0.08);
-	}
-
-	.trap-3d-card {
-		position: relative;
-		width: 104px;
-		flex-shrink: 0;
-	}
-	.trap-flip-back {
-		position: absolute;
-		inset: 0;
-		z-index: 2;
-		border-radius: 8px;
-		overflow: hidden;
-		box-shadow: 0 0 22px var(--trap-glow);
-		animation: trapBackSpinOut 0.24s ease-in forwards;
-	}
-	.trap-back-img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
-	}
-	.trap-flip-front {
-		position: relative;
-		width: 104px;
-		border-radius: 8px;
-		overflow: hidden;
-		box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72), 0 0 26px var(--trap-glow);
-		animation: trapFrontSpinIn 0.52s cubic-bezier(0.18, 1, 0.3, 1) 0.22s both;
-	}
-	.trap-foil-glare {
-		position: absolute;
-		inset: -30%;
-		background: linear-gradient(
-			118deg,
-			transparent 28%,
-			rgba(56, 189, 248, 0.52) 44%,
-			rgba(255, 255, 255, 0.92) 50%,
-			rgba(244, 114, 182, 0.58) 56%,
-			transparent 72%
-		);
-		mix-blend-mode: screen;
-		animation: trapFoilSweep 0.9s ease-out 0.34s both;
-	}
-
-	.trap-holo-plate {
-		display: flex;
-		flex-direction: column;
-		gap: 0.26rem;
-		min-width: 0;
-	}
-	.trap-tier-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.trap-tier-badge {
-		padding: 0.14rem 0.55rem;
-		border-radius: 999px;
-		font-size: 0.66rem;
-		font-weight: 900;
-		letter-spacing: 0.06em;
-		background: var(--trap-pri);
-		color: #090d16;
-		box-shadow: 0 0 14px var(--trap-glow);
-	}
-	.trap-trig-chip {
-		font-size: 0.68rem;
-		font-weight: 800;
-		color: #e2e8f0;
-		background: rgba(255, 255, 255, 0.1);
-		padding: 0.12rem 0.48rem;
-		border-radius: 999px;
-	}
-	.trap-holo-plate strong {
-		font-size: 1.08rem;
-		color: #ffffff;
-		text-shadow: 0 0 14px var(--trap-glow);
-	}
-	.trap-holo-plate p {
-		margin: 0;
-		font-size: 0.77rem;
-		line-height: 1.38;
-		color: #e2e8f0;
-	}
-
 	/* ---------------- 7. FIELD DEPLOY DOMAIN EXPANSION ---------------- */
 	.field-deploy-scene {
 		position: absolute;
@@ -1144,37 +908,6 @@
 		color: #dbeafe;
 	}
 
-	@keyframes trapBackSpinOut {
-		0% {
-			transform: perspective(650px) translateY(14px) scale(0.84) rotateY(0deg);
-			opacity: 1;
-		}
-		95% {
-			transform: perspective(650px) translateY(0) scale(0.96) rotateY(88deg);
-			opacity: 1;
-		}
-		100% {
-			transform: perspective(650px) rotateY(90deg);
-			opacity: 0;
-		}
-	}
-	@keyframes trapFrontSpinIn {
-		0% {
-			transform: perspective(650px) scale(0.96) rotateY(-88deg);
-			opacity: 0;
-		}
-		12% {
-			opacity: 1;
-		}
-		70% {
-			transform: perspective(650px) scale(1.06) rotateY(8deg);
-			opacity: 1;
-		}
-		100% {
-			transform: perspective(650px) scale(1) rotateY(0deg);
-			opacity: 1;
-		}
-	}
 	@keyframes trapFoilSweep {
 		0% {
 			transform: translateX(-110%) translateY(-40%);
@@ -1194,34 +927,6 @@
 		}
 		to {
 			transform: rotate(360deg);
-		}
-	}
-	@keyframes trapSigilPop {
-		from {
-			transform: scale(0.35) rotate(-45deg);
-			opacity: 0;
-		}
-		to {
-			transform: scale(1) rotate(0deg);
-			opacity: 0.86;
-		}
-	}
-	@keyframes trapUltraShake {
-		0%,
-		100% {
-			transform: translate(0, 0);
-		}
-		20% {
-			transform: translate(-7px, 4px);
-		}
-		40% {
-			transform: translate(7px, -5px);
-		}
-		60% {
-			transform: translate(-5px, -3px);
-		}
-		80% {
-			transform: translate(5px, 3px);
 		}
 	}
 	@keyframes fieldDomainSpread {
@@ -1275,18 +980,4 @@
 		}
 	}
 
-	@media (max-width: 640px) {
-		.trap-center-showcase {
-			flex-direction: column;
-			text-align: center;
-			padding: 0.65rem 0.85rem;
-			gap: 0.55rem;
-		}
-		.trap-tier-row {
-			justify-content: center;
-		}
-		.trap-3d-card {
-			width: 86px;
-		}
-	}
 </style>

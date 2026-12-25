@@ -55,6 +55,17 @@ export function resolveTrapSlot(
 	const tierLabel = getTrapTierLabel(trapSlot.card.tactical.trapTier);
 	const outcome: TrapResolutionOutcome = { activated: true };
 	let effectLog = '';
+	match.trapActivations.push({
+		id: trapSlot.instanceId,
+		card: trapSlot.card,
+		owner: ownerId,
+		targets: []
+	});
+	// 화면 상태로 감싼 객체에 대상을 적어야 하므로 넣은 뒤에 다시 꺼낸다
+	const activation = match.trapActivations[match.trapActivations.length - 1];
+	const mark = (side: PlayerId, slotIndex: number, zone: 'front' | 'trap' = 'front') => {
+		if (slotIndex >= 0) activation.targets.push({ owner: side, zone, slotIndex });
+	};
 
 	switch (trapId) {
 		// === 노말 함정 (4종) ===
@@ -62,6 +73,7 @@ export function resolveTrapSlot(
 			const defIdx = ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null);
 			const defMon = defIdx >= 0 ? owner.frontRow[defIdx] : null;
 			if (defMon) {
+				mark(ownerId, defIdx);
 				defMon.tempShield += 30;
 				effectLog = `'${defMon.faceDown ? '매복 포켓몬' : defMon.card.name}' 피해 -30 경감 배리어 전개!`;
 			}
@@ -70,6 +82,8 @@ export function resolveTrapSlot(
 		case 'smoke-swap': {
 			const curIdx = ctx?.targetSlotIndex ?? 0;
 			const altIdx = owner.frontRow.findIndex((m, idx) => m !== null && idx !== curIdx);
+			mark(ownerId, curIdx);
+			mark(ownerId, altIdx);
 			if (altIdx >= 0 && owner.frontRow[altIdx]) {
 				outcome.redirectedTargetSlot = altIdx;
 				owner.frontRow[altIdx]!.tempShield += 20;
@@ -85,6 +99,7 @@ export function resolveTrapSlot(
 			const ally = allyIdx >= 0 ? owner.frontRow[allyIdx] : null;
 			if (ally) {
 				const elem = ally.card.types?.[0] ?? 'Colorless';
+				mark(ownerId, allyIdx);
 				ally.attachedEnergies.push(elem);
 				effectLog = `${ally.faceDown ? '뒷면 포켓몬' : ally.card.name}에게 에너지 1개 긴급 충전!`;
 			}
@@ -94,6 +109,7 @@ export function resolveTrapSlot(
 			const sumIdx = ctx?.summonedSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
+				mark(opp.id, sumIdx);
 				sumMon.damage += 25;
 				effectLog = `방금 출전한 상대 포켓몬에게 압정뿌리기 25 피해!`;
 			}
@@ -105,6 +121,8 @@ export function resolveTrapSlot(
 			outcome.halveDamage = true;
 			const atkIdx = ctx?.attackerSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
 			const atkMon = atkIdx >= 0 ? opp.frontRow[atkIdx] : null;
+			mark(ownerId, ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null));
+			mark(opp.id, atkIdx);
 			if (atkMon) {
 				atkMon.damage += 50;
 				effectLog = `받는 피해 50% 반감 + 공격한 '${atkMon.card.name}'에게 50 프리즘 반사 피해!`;
@@ -115,6 +133,7 @@ export function resolveTrapSlot(
 			const sumIdx = ctx?.summonedSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
+				mark(opp.id, sumIdx);
 				if (sumMon.attachedEnergies.length > 0) sumMon.attachedEnergies.pop();
 				sumMon.overheatUntilTurn = match.turnNumber + 1;
 				effectLog = `상대 출전 몬스터 에너지 파괴 & 1턴 오버히트 봉인!`;
@@ -123,6 +142,7 @@ export function resolveTrapSlot(
 		}
 		case 'trap-jammer': {
 			const oppTrapIdx = opp.trapRow.findIndex((t) => t !== null);
+			mark(opp.id, Math.max(0, oppTrapIdx), 'trap');
 			if (oppTrapIdx >= 0 && opp.trapRow[oppTrapIdx]) {
 				const broken = opp.trapRow[oppTrapIdx]!;
 				opp.trapRow[oppTrapIdx] = null;
@@ -140,6 +160,7 @@ export function resolveTrapSlot(
 				ctx?.chosenAllySlot ?? owner.frontRow.findIndex((m) => m !== null && !m.faceDown);
 			const ally = faceUpIdx >= 0 ? owner.frontRow[faceUpIdx] : null;
 			if (ally) {
+				mark(ownerId, faceUpIdx);
 				ally.damage = Math.max(0, ally.damage - 30);
 				ally.faceDown = true;
 				ally.summonedTurn = match.turnNumber; // 같은 턴 즉시 재반전 루프 방지
@@ -152,6 +173,8 @@ export function resolveTrapSlot(
 		case 'ultra-mirror-force': {
 			outcome.negateAttack = true;
 			const atkIdx = ctx?.attackerSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
+			mark(ownerId, ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null));
+			mark(opp.id, atkIdx);
 			effectLog = `상대 공격 완전 무효화 + 공격 몬스터 즉시 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (atkIdx >= 0 && opp.frontRow[atkIdx]) {
@@ -161,6 +184,7 @@ export function resolveTrapSlot(
 			return outcome;
 		}
 		case 'ultra-feather-storm': {
+			mark(opp.id, 1, 'trap');
 			let destroyedCount = 0;
 			for (let i = 0; i < 3; i += 1) {
 				const t = opp.trapRow[i];
@@ -195,6 +219,7 @@ export function resolveTrapSlot(
 					}
 				});
 			}
+			mark(opp.id, targetIdx);
 			effectLog = `상대 몬스터 1장 플립 발동 무시 즉시 낙뢰 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (targetIdx >= 0 && opp.frontRow[targetIdx]) {
@@ -208,6 +233,7 @@ export function resolveTrapSlot(
 			for (let i = 0; i < 3; i += 1) {
 				const m = opp.frontRow[i];
 				if (m) {
+					mark(opp.id, i);
 					if (m.faceDown) triggerMonsterFlip(match, opp.id, i, false);
 					if (opp.frontRow[i]) {
 						opp.frontRow[i]!.damage += 70;

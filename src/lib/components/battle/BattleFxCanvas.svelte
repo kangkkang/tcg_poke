@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { getHoloGrade } from '#lib/domain/holo-grade';
 	import type { PlayerId } from '#lib/domain/battle-engine';
-	import type { AttackMotionVfxEvent, CardPlayVfxEvent } from './battle-vfx';
+	import type { AttackMotionVfxEvent, CardPlayVfxEvent, TrapStage } from './battle-vfx';
 	import { BattleFxEngine, lowerFxQuality, type FxPoint } from './fx/fx-engine';
 	import {
 		ATTACK_FX_MS,
@@ -15,23 +15,29 @@
 		getRiseShader,
 		getTypeColors
 	} from './fx/fx-presets';
+	import { TRAP_FX, getTrapEffectMs } from './fx/trap-presets';
 
 	interface Props {
 		cardVfx: CardPlayVfxEvent | null;
 		attackVfx: AttackMotionVfxEvent | null;
+		trapStage: TrapStage | null;
 		viewingPlayerId: PlayerId;
 		/** GPU 이펙트를 쓸 수 있는지. 못 쓰면 단순한 충격 표시가 대신 나온다 */
 		ready: boolean;
 		/** 맞는 포켓몬의 위치. 피해 숫자를 그 자리에 띄운다 */
 		hitPoint: FxPoint | null;
+		/** 함정 효과를 받는 자리들 */
+		trapPoints: FxPoint[];
 	}
 
 	let {
 		cardVfx,
 		attackVfx,
+		trapStage,
 		viewingPlayerId,
 		ready = $bindable(),
-		hitPoint = $bindable()
+		hitPoint = $bindable(),
+		trapPoints = $bindable()
 	}: Props = $props();
 
 	/** 셰이더를 만들 때 기준으로 삼은 존 너비 대비 좌표 1의 길이 */
@@ -47,6 +53,7 @@
 	let engine: BattleFxEngine | null = null;
 	let lastAttackId = '';
 	let lastCardId = '';
+	let lastTrapId = '';
 
 	// 휴대폰은 앱을 오가거나 메모리가 모자라면 GPU 연결을 끊는다. 끊기면 캔버스를 새로 만들어 잇는다
 	$effect(() => {
@@ -173,6 +180,47 @@
 				durationMs: event.kind === 'trap-set' ? TRAP_SET_FX_MS : PLACEMENT_FX_MS,
 				power: event.kind === 'trap-set' ? zone.height / zone.width : 1,
 				...getTypeColors(event.element)
+			});
+		});
+	});
+
+	// 함정: 열리는 동안 셰이더를 준비하고, 효과 단계에서 대상 위에 재생한다
+	$effect(() => {
+		const stage = trapStage;
+		const trapId = stage?.activation.card.tactical.trapId;
+		if (!stage || !trapId) return;
+		untrack(() => {
+			const spec = TRAP_FX[trapId];
+			if (stage.phase === 'open') {
+				engine?.prepare(spec.shader);
+				return;
+			}
+			if (stage.activation.id === lastTrapId) return;
+			lastTrapId = stage.activation.id;
+			const zones = stage.activation.targets.flatMap((t) => {
+				const side = t.owner === viewingPlayerId ? 'me' : 'opp';
+				const zone = findZone(undefined, `[data-slot="${side}-${t.zone}-${t.slotIndex}"]`);
+				return zone ? [{ ...zone, front: t.zone === 'front' }] : [];
+			});
+			if (zones.length === 0 || !canvas) return;
+			const durationMs = getTrapEffectMs(stage.activation.card.tactical.trapTier);
+			const centers = zones.map((z) => ({ x: z.x, y: z.top + z.height * (z.front ? 0.38 : 0.5) }));
+			trapPoints = spec.each ? centers : centers.slice(0, 1);
+			const shared = {
+				x: canvas.clientWidth / 2,
+				y: centers.reduce((sum, c) => sum + c.y, 0) / centers.length + zones[0].height
+			};
+			trapPoints.forEach((center, i) => {
+				engine?.play({
+					shader: spec.shader,
+					center: spec.wide ? { x: (canvas?.clientWidth ?? 0) / 2, y: center.y } : center,
+					from: spec.each ? shared : spec.link ? (centers[1] ?? center) : undefined,
+					unit: (spec.wide ? (canvas?.clientWidth ?? 0) : zones[i].width) * spec.size,
+					durationMs,
+					reach: 2.6,
+					// 함정 셰이더는 전체 길이(초)를 받아 스스로 진행 정도를 정한다
+					power: durationMs / 1000
+				});
 			});
 		});
 	});

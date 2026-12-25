@@ -198,7 +198,8 @@ export function createTacticalMatch(
 		p1,
 		p2,
 		logs: [],
-		knockouts: []
+		knockouts: [],
+		trapActivations: []
 	};
 
 	pushTacticalLog(

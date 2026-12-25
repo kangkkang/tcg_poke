@@ -219,3 +219,13 @@
 	background: rgba(148, 163, 184, 0.1);
 	color: #94a3b8;
 }
+
+/* 기술을 고르는 동안 공격할 포켓몬과 상대만 밝게 둔다 */
+.tslot,
+.bench-slot {
+	transition: opacity 0.18s;
+}
+.picking .tslot:not(.front.selected),
+.picking .bench-slot {
+	opacity: 0.28;
+}

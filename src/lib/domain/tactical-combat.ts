@@ -822,7 +822,6 @@ export interface TacticalAiMainStepResult {
 			| 'energy-attach'
 			| 'trainer-cutin'
 			| 'trap-set'
-			| 'trap-activate'
 			| 'field-deploy';
 		card: TacticalCard;
 		headline: string;
@@ -918,14 +917,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			t.card.tactical.trapTrigger === 'free-chain' &&
 			canActivateTrapNow(t, match.turnNumber).ok
 		) {
-			const trapCard = t.card;
 			resolveTrapSlot(match, 'p2', i);
-			vfx = {
-				kind: 'trap-activate',
-				card: trapCard,
-				headline: `🪤 함정 [${trapCard.name}] 발동!`,
-				subline: trapCard.tactical.trapEffect ?? '프리체인 함정 발동'
-			};
 			if (match.winner) return { vfx };
 		}
 	}

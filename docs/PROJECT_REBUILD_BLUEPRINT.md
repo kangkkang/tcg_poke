@@ -4621,6 +4621,16 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	background: rgba(148, 163, 184, 0.1);
 	color: #94a3b8;
 }
+
+/* 기술을 고르는 동안 공격할 포켓몬과 상대만 밝게 둔다 */
+.tslot,
+.bench-slot {
+	transition: opacity 0.18s;
+}
+.picking .tslot:not(.front.selected),
+.picking .bench-slot {
+	opacity: 0.28;
+}
 ```
 
 #### C-2. `src/lib/components/battle/BattleVfxStage.svelte`
@@ -4629,8 +4639,8 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	import HoloCard from '../HoloCard.svelte';
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
+	import TrapReveal from './TrapReveal.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
-	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import type { TacticalKnockout } from '#lib/domain/tactical-types';
 	import {
@@ -4638,23 +4648,27 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		getElementVfx,
 		resolveStadiumTheme,
 		type AttackMotionVfxEvent,
-		type CardPlayVfxEvent
+		type CardPlayVfxEvent,
+		type TrapStage
 	} from './battle-vfx';
 
 	interface Props {
 		cardVfx: CardPlayVfxEvent | null;
 		attackVfx: AttackMotionVfxEvent | null;
 		knockouts: TacticalKnockout[];
+		/** 맞은 여운이나 함정 효과가 끝날 때까지 쓰러지지 않고 서 있는다 */
+		knockoutsHeld: boolean;
+		trapStage: TrapStage | null;
 		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
 	}
 
-	let { cardVfx, attackVfx, knockouts, holoProjection, viewingPlayerId }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
 		cardVfx
-			? (cardVfx.durationMs ?? getCardVfxDurationMs(cardVfx.kind, cardVfx.trapTier))
+			? (cardVfx.durationMs ?? getCardVfxDurationMs(cardVfx.kind))
 			: 1350
 	);
 	const atkElem = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
@@ -4662,21 +4676,40 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 
 	let gpuReady = $state(false);
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
+	let trapPoints = $state<{ x: number; y: number }[]>([]);
 
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
 
 <div class="vfx-stage" aria-live="polite">
+	{#each knockouts as knockout (knockout.id)}
+		<KnockoutFx {knockout} {viewingPlayerId} {holoProjection} held={knockoutsHeld} />
+	{/each}
 	<BattleFxCanvas
 		{cardVfx}
 		{attackVfx}
+		{trapStage}
 		{viewingPlayerId}
 		bind:ready={gpuReady}
 		bind:hitPoint
+		bind:trapPoints
 	/>
-	{#each knockouts as knockout (knockout.id)}
-		<KnockoutFx {knockout} {viewingPlayerId} {holoProjection} />
-	{/each}
+	{#if trapStage}
+		{#key trapStage.activation.id}
+			{#if trapStage.phase === 'effect' && !gpuReady}
+				{#each trapPoints as point, i (i)}
+					<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
+						<div class="soft-hit trap tier-{trapStage.activation.card.tactical.trapTier}"></div>
+					</div>
+				{/each}
+			{/if}
+			<TrapReveal
+				stage={trapStage}
+				mine={trapStage.activation.owner === viewingPlayerId}
+				targetsViewer={trapStage.activation.targets.at(-1)?.owner === viewingPlayerId}
+			/>
+		{/key}
+	{/if}
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
@@ -4700,86 +4733,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 							<span class="fx-tag">✨ EVOLUTION COMPLETE!</span>
 							<strong>{cardVfx.headline}</strong>
 							<small>{cardVfx.subline}</small>
-						</div>
-					</div>
-				{:else if cardVfx.kind === 'trap-activate'}
-					{@const tacMeta = (cardVfx.card as Partial<TacticalCard>).tactical}
-					{@const tier = cardVfx.trapTier ?? tacMeta?.trapTier ?? 'normal'}
-					{@const triggerTag =
-						cardVfx.trapTriggerLabel ??
-						(tacMeta?.trapTrigger === 'on-attack'
-							? '⚔️ 공격 반응 체인'
-							: tacMeta?.trapTrigger === 'on-summon'
-								? '🚨 소환 반응 함정'
-								: '⚡ 프리체인 발동')}
-					<!-- 6. Dedicated 3D Reverse-Holo Flip & Tier-Matched Trap Seal -->
-					<div class="trap-holo-scene tier-{tier}">
-						<div class="trap-blackout-veil"></div>
-
-						{#if tier === 'ultra'}
-							<div class="trap-ultra-pillar"></div>
-							<div class="trap-shockwave u1"></div>
-							<div class="trap-shockwave u2"></div>
-							<svg viewBox="0 0 320 320" class="trap-ultra-arcs" aria-hidden="true">
-								<polyline points="40,35 110,120 82,148 158,245" fill="none" stroke="#fef08a" stroke-width="5" stroke-linecap="round" />
-								<polyline points="282,42 208,124 238,152 166,248" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round" />
-							</svg>
-						{:else if tier === 'rare'}
-							<div class="trap-shockwave r1"></div>
-							<div class="trap-shockwave r2"></div>
-							{#each SPARK_DIRS as deg (deg)}
-								<span class="trap-prism-shard" style="--sdeg:{deg}deg">◆</span>
-							{/each}
-						{:else}
-							<div class="trap-shockwave n1"></div>
-						{/if}
-
-						<!-- 육각 홀로 봉인 마법진 -->
-						<svg viewBox="0 0 260 260" class="trap-hex-sigil" aria-hidden="true">
-							<polygon
-								points="130,12 232,71 232,189 130,248 28,189 28,71"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.6"
-							/>
-							<polygon
-								points="130,34 213,82 213,178 130,226 47,178 47,82"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-								stroke-dasharray="8 6"
-							/>
-							<circle cx="130" cy="130" r="78" fill="none" stroke="currentColor" stroke-width="1.6" />
-						</svg>
-
-						<div class="trap-center-showcase">
-							<!-- 뒷면(0°→88°) → 앞면 HoloCard(-88°→0°) 무간섭 3D 리버스 홀로 플립 -->
-							<div class="trap-3d-card">
-								<div class="trap-flip-back">
-									<img class="trap-back-img" src={OFFICIAL_CARD_BACK_URL} alt="" />
-								</div>
-								<div class="trap-flip-front">
-									<HoloCard card={cardVfx.card} lod="hand" eagerImage={true} />
-									<div class="trap-foil-glare"></div>
-								</div>
-							</div>
-
-							<div class="trap-holo-plate">
-								<div class="trap-tier-row">
-									<span class="trap-tier-badge">
-										{#if tier === 'ultra'}
-											👑 ACE ULTRA HOLO TRAP
-										{:else if tier === 'rare'}
-											💎 RARE PRISM TRAP
-										{:else}
-											🪤 NORMAL HOLO TRAP
-										{/if}
-									</span>
-									<span class="trap-trig-chip">{triggerTag}</span>
-								</div>
-								<strong>{cardVfx.headline}</strong>
-								<p>{cardVfx.subline}</p>
-							</div>
 						</div>
 					</div>
 				{:else if cardVfx.kind === 'field-deploy'}
@@ -4840,9 +4793,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 						</div>
 						<div class="cutin-copy">
 							<span class="cutin-badge">
-								{#if tacMeta?.kind === 'trap'}
-									{tacMeta.trapTier === 'ultra' ? '👑 ULTRA TRAP ACTIVATE!' : '🪤 TRAP CARD ACTIVATE!'}
-								{:else if tacMeta?.kind === 'field'}
+								{#if tacMeta?.kind === 'field'}
 									🏟️ FIELD SPELL DEPLOY!
 								{:else}
 									🃏 SUPPORTER ACTIVATE
@@ -5152,6 +5103,19 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		border: 3px solid var(--atk-sec);
 		animation: ringExpand 0.55s ease-out both;
 	}
+	.soft-hit.trap {
+		--atk-pri: #c084fc;
+		--atk-sec: #f0abfc;
+		animation-duration: 0.7s;
+	}
+	.soft-hit.tier-rare {
+		--atk-pri: #0ea5e9;
+		--atk-sec: #7dd3fc;
+	}
+	.soft-hit.tier-ultra {
+		--atk-pri: #f59e0b;
+		--atk-sec: #fde047;
+	}
 	@keyframes softHit {
 		from {
 			transform: scale(0.35);
@@ -5411,196 +5375,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		}
 	}
 
-	/* ---------------- 6. TRAP ACTIVATE 3D HOLO FLIP ---------------- */
-	.trap-holo-scene {
-		--trap-pri: #d946ef;
-		--trap-sec: #a855f7;
-		--trap-glow: rgba(217, 70, 239, 0.72);
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-	}
-	.trap-holo-scene.tier-rare {
-		--trap-pri: #38bdf8;
-		--trap-sec: #c084fc;
-		--trap-glow: rgba(56, 189, 248, 0.8);
-	}
-	.trap-holo-scene.tier-ultra {
-		--trap-pri: #fde047;
-		--trap-sec: #ec4899;
-		--trap-glow: rgba(250, 204, 21, 0.88);
-		animation: trapUltraShake 0.42s ease-out 0.24s;
-	}
-
-	.trap-blackout-veil {
-		position: absolute;
-		inset: 0;
-		background: radial-gradient(circle at 50% 50%, rgba(88, 28, 135, 0.28), rgba(6, 9, 22, 0.62));
-	}
-	.tier-ultra .trap-blackout-veil {
-		background: radial-gradient(circle at 50% 50%, rgba(161, 98, 7, 0.34), rgba(3, 5, 14, 0.84));
-	}
-
-	.trap-hex-sigil {
-		position: absolute;
-		width: min(330px, 76vw);
-		height: min(330px, 76vw);
-		color: var(--trap-pri);
-		filter: drop-shadow(0 0 18px var(--trap-glow));
-		opacity: 0.86;
-		animation: trapSigilSpin 3.6s linear infinite, trapSigilPop 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-	}
-
-	.trap-shockwave {
-		position: absolute;
-		width: 220px;
-		height: 220px;
-		border-radius: 50%;
-		border: 3.5px solid var(--trap-pri);
-		box-shadow: 0 0 34px var(--trap-glow), inset 0 0 22px var(--trap-glow);
-		animation: ringExpand 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
-	}
-	.trap-shockwave.r2,
-	.trap-shockwave.u2 {
-		width: 280px;
-		height: 280px;
-		border-color: var(--trap-sec);
-		animation-delay: 0.32s;
-	}
-
-	.trap-ultra-pillar {
-		position: absolute;
-		width: 210px;
-		height: 100%;
-		background: linear-gradient(
-			90deg,
-			transparent,
-			rgba(253, 224, 71, 0.25) 20%,
-			rgba(255, 255, 255, 0.82) 50%,
-			rgba(236, 72, 153, 0.32) 80%,
-			transparent
-		);
-		filter: blur(8px);
-		animation: pillarBeam 1.25s ease-out forwards;
-	}
-	.trap-ultra-arcs {
-		position: absolute;
-		width: 320px;
-		height: 320px;
-		filter: drop-shadow(0 0 16px #fde047);
-		animation: boltFlicker 0.35s steps(2, end) infinite;
-	}
-	.trap-prism-shard {
-		position: absolute;
-		font-size: 1.35rem;
-		color: #bae6fd;
-		text-shadow: 0 0 14px #38bdf8, 0 0 24px #e879f9;
-		animation: sparkFly 0.88s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
-	}
-
-	.trap-center-showcase {
-		position: relative;
-		z-index: 3;
-		display: flex;
-		align-items: center;
-		gap: 1.05rem;
-		max-width: min(610px, 94%);
-		padding: 0.75rem 1.15rem;
-		border-radius: 20px;
-		background: linear-gradient(135deg, rgba(10, 14, 30, 0.92), rgba(24, 16, 48, 0.88));
-		border: 2px solid var(--trap-pri);
-		box-shadow:
-			0 22px 54px rgba(0, 0, 0, 0.82),
-			0 0 38px var(--trap-glow),
-			inset 0 0 24px rgba(255, 255, 255, 0.08);
-	}
-
-	.trap-3d-card {
-		position: relative;
-		width: 104px;
-		flex-shrink: 0;
-	}
-	.trap-flip-back {
-		position: absolute;
-		inset: 0;
-		z-index: 2;
-		border-radius: 8px;
-		overflow: hidden;
-		box-shadow: 0 0 22px var(--trap-glow);
-		animation: trapBackSpinOut 0.24s ease-in forwards;
-	}
-	.trap-back-img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
-	}
-	.trap-flip-front {
-		position: relative;
-		width: 104px;
-		border-radius: 8px;
-		overflow: hidden;
-		box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72), 0 0 26px var(--trap-glow);
-		animation: trapFrontSpinIn 0.52s cubic-bezier(0.18, 1, 0.3, 1) 0.22s both;
-	}
-	.trap-foil-glare {
-		position: absolute;
-		inset: -30%;
-		background: linear-gradient(
-			118deg,
-			transparent 28%,
-			rgba(56, 189, 248, 0.52) 44%,
-			rgba(255, 255, 255, 0.92) 50%,
-			rgba(244, 114, 182, 0.58) 56%,
-			transparent 72%
-		);
-		mix-blend-mode: screen;
-		animation: trapFoilSweep 0.9s ease-out 0.34s both;
-	}
-
-	.trap-holo-plate {
-		display: flex;
-		flex-direction: column;
-		gap: 0.26rem;
-		min-width: 0;
-	}
-	.trap-tier-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.trap-tier-badge {
-		padding: 0.14rem 0.55rem;
-		border-radius: 999px;
-		font-size: 0.66rem;
-		font-weight: 900;
-		letter-spacing: 0.06em;
-		background: var(--trap-pri);
-		color: #090d16;
-		box-shadow: 0 0 14px var(--trap-glow);
-	}
-	.trap-trig-chip {
-		font-size: 0.68rem;
-		font-weight: 800;
-		color: #e2e8f0;
-		background: rgba(255, 255, 255, 0.1);
-		padding: 0.12rem 0.48rem;
-		border-radius: 999px;
-	}
-	.trap-holo-plate strong {
-		font-size: 1.08rem;
-		color: #ffffff;
-		text-shadow: 0 0 14px var(--trap-glow);
-	}
-	.trap-holo-plate p {
-		margin: 0;
-		font-size: 0.77rem;
-		line-height: 1.38;
-		color: #e2e8f0;
-	}
-
 	/* ---------------- 7. FIELD DEPLOY DOMAIN EXPANSION ---------------- */
 	.field-deploy-scene {
 		position: absolute;
@@ -5771,37 +5545,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		color: #dbeafe;
 	}
 
-	@keyframes trapBackSpinOut {
-		0% {
-			transform: perspective(650px) translateY(14px) scale(0.84) rotateY(0deg);
-			opacity: 1;
-		}
-		95% {
-			transform: perspective(650px) translateY(0) scale(0.96) rotateY(88deg);
-			opacity: 1;
-		}
-		100% {
-			transform: perspective(650px) rotateY(90deg);
-			opacity: 0;
-		}
-	}
-	@keyframes trapFrontSpinIn {
-		0% {
-			transform: perspective(650px) scale(0.96) rotateY(-88deg);
-			opacity: 0;
-		}
-		12% {
-			opacity: 1;
-		}
-		70% {
-			transform: perspective(650px) scale(1.06) rotateY(8deg);
-			opacity: 1;
-		}
-		100% {
-			transform: perspective(650px) scale(1) rotateY(0deg);
-			opacity: 1;
-		}
-	}
 	@keyframes trapFoilSweep {
 		0% {
 			transform: translateX(-110%) translateY(-40%);
@@ -5821,34 +5564,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		}
 		to {
 			transform: rotate(360deg);
-		}
-	}
-	@keyframes trapSigilPop {
-		from {
-			transform: scale(0.35) rotate(-45deg);
-			opacity: 0;
-		}
-		to {
-			transform: scale(1) rotate(0deg);
-			opacity: 0.86;
-		}
-	}
-	@keyframes trapUltraShake {
-		0%,
-		100% {
-			transform: translate(0, 0);
-		}
-		20% {
-			transform: translate(-7px, 4px);
-		}
-		40% {
-			transform: translate(7px, -5px);
-		}
-		60% {
-			transform: translate(-5px, -3px);
-		}
-		80% {
-			transform: translate(5px, 3px);
 		}
 	}
 	@keyframes fieldDomainSpread {
@@ -5902,26 +5617,13 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		}
 	}
 
-	@media (max-width: 640px) {
-		.trap-center-showcase {
-			flex-direction: column;
-			text-align: center;
-			padding: 0.65rem 0.85rem;
-			gap: 0.55rem;
-		}
-		.trap-tier-row {
-			justify-content: center;
-		}
-		.trap-3d-card {
-			width: 86px;
-		}
-	}
 </style>
 ```
 
 #### C-3. 원소 VFX 팔레트 · 스타디움 테마 데이터 원문 (`src/lib/components/battle/battle-vfx.ts`)
 ```ts
 import type { PlayerId } from '#lib/domain/battle-engine';
+import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
 
 export type StadiumThemeId =
@@ -6146,15 +5848,9 @@ export type CardPlayVfxKind =
 	| 'energy-attach'
 	| 'trainer-cutin'
 	| 'trap-set'
-	| 'trap-activate'
 	| 'field-deploy';
 
-export type TrapHoloTier = 'normal' | 'rare' | 'ultra';
-
-export function getCardVfxDurationMs(kind: CardPlayVfxKind, trapTier?: TrapHoloTier): number {
-	if (kind === 'trap-activate') {
-		return trapTier === 'ultra' ? 1950 : 1720;
-	}
+export function getCardVfxDurationMs(kind: CardPlayVfxKind): number {
 	if (kind === 'field-deploy') {
 		return 1780;
 	}
@@ -6169,6 +5865,12 @@ export const PLACEMENT_VFX_KINDS: ReadonlySet<CardPlayVfxKind> = new Set<CardPla
 	'field-deploy'
 ]);
 
+/** 지금 보여 주는 함정과 단계 */
+export interface TrapStage {
+	activation: TacticalTrapActivation;
+	phase: 'open' | 'effect';
+}
+
 export interface CardPlayVfxEvent {
 	id: string;
 	kind: CardPlayVfxKind;
@@ -6178,8 +5880,6 @@ export interface CardPlayVfxEvent {
 	headline: string;
 	subline: string;
 	targetInstanceId?: string;
-	trapTier?: TrapHoloTier;
-	trapTriggerLabel?: string;
 	stadiumTheme?: StadiumThemeId;
 	durationMs?: number;
 	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
@@ -10174,6 +9874,15 @@ export interface TacticalKnockout {
 	prizes: TacticalCard[];
 }
 
+/** 함정 발동 한 번의 기록. 화면이 순서대로 이펙트를 그리는 데 쓴다 */
+export interface TacticalTrapActivation {
+	id: string;
+	card: TacticalCard;
+	owner: PlayerId;
+	/** 효과를 받은 자리. 이펙트의 중심이 앞에 온다 */
+	targets: { owner: PlayerId; zone: 'front' | 'trap'; slotIndex: number }[];
+}
+
 export interface TacticalMatchState {
 	roomId: string;
 	mode: 'online-sim' | 'local-pvp';
@@ -10196,6 +9905,7 @@ export interface TacticalMatchState {
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
 	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
+	trapActivations: TacticalTrapActivation[]; // 이번 경기에서 발동한 함정 순서
 }
 
 export const TACTICAL_CP_CAPS: Record<BattleLeagueId, { cpCap: number; targetKos: number }> = {
@@ -10425,7 +10135,8 @@ export function createTacticalMatch(
 		p1,
 		p2,
 		logs: [],
-		knockouts: []
+		knockouts: [],
+		trapActivations: []
 	};
 
 	pushTacticalLog(
@@ -11715,7 +11426,6 @@ export interface TacticalAiMainStepResult {
 			| 'energy-attach'
 			| 'trainer-cutin'
 			| 'trap-set'
-			| 'trap-activate'
 			| 'field-deploy';
 		card: TacticalCard;
 		headline: string;
@@ -11811,14 +11521,7 @@ export function runTacticalAiMainStep(match: TacticalMatchState): TacticalAiMain
 			t.card.tactical.trapTrigger === 'free-chain' &&
 			canActivateTrapNow(t, match.turnNumber).ok
 		) {
-			const trapCard = t.card;
 			resolveTrapSlot(match, 'p2', i);
-			vfx = {
-				kind: 'trap-activate',
-				card: trapCard,
-				headline: `🪤 함정 [${trapCard.name}] 발동!`,
-				subline: trapCard.tactical.trapEffect ?? '프리체인 함정 발동'
-			};
 			if (match.winner) return { vfx };
 		}
 	}
@@ -12395,6 +12098,17 @@ export function resolveTrapSlot(
 	const tierLabel = getTrapTierLabel(trapSlot.card.tactical.trapTier);
 	const outcome: TrapResolutionOutcome = { activated: true };
 	let effectLog = '';
+	match.trapActivations.push({
+		id: trapSlot.instanceId,
+		card: trapSlot.card,
+		owner: ownerId,
+		targets: []
+	});
+	// 화면 상태로 감싼 객체에 대상을 적어야 하므로 넣은 뒤에 다시 꺼낸다
+	const activation = match.trapActivations[match.trapActivations.length - 1];
+	const mark = (side: PlayerId, slotIndex: number, zone: 'front' | 'trap' = 'front') => {
+		if (slotIndex >= 0) activation.targets.push({ owner: side, zone, slotIndex });
+	};
 
 	switch (trapId) {
 		// === 노말 함정 (4종) ===
@@ -12402,6 +12116,7 @@ export function resolveTrapSlot(
 			const defIdx = ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null);
 			const defMon = defIdx >= 0 ? owner.frontRow[defIdx] : null;
 			if (defMon) {
+				mark(ownerId, defIdx);
 				defMon.tempShield += 30;
 				effectLog = `'${defMon.faceDown ? '매복 포켓몬' : defMon.card.name}' 피해 -30 경감 배리어 전개!`;
 			}
@@ -12410,6 +12125,8 @@ export function resolveTrapSlot(
 		case 'smoke-swap': {
 			const curIdx = ctx?.targetSlotIndex ?? 0;
 			const altIdx = owner.frontRow.findIndex((m, idx) => m !== null && idx !== curIdx);
+			mark(ownerId, curIdx);
+			mark(ownerId, altIdx);
 			if (altIdx >= 0 && owner.frontRow[altIdx]) {
 				outcome.redirectedTargetSlot = altIdx;
 				owner.frontRow[altIdx]!.tempShield += 20;
@@ -12425,6 +12142,7 @@ export function resolveTrapSlot(
 			const ally = allyIdx >= 0 ? owner.frontRow[allyIdx] : null;
 			if (ally) {
 				const elem = ally.card.types?.[0] ?? 'Colorless';
+				mark(ownerId, allyIdx);
 				ally.attachedEnergies.push(elem);
 				effectLog = `${ally.faceDown ? '뒷면 포켓몬' : ally.card.name}에게 에너지 1개 긴급 충전!`;
 			}
@@ -12434,6 +12152,7 @@ export function resolveTrapSlot(
 			const sumIdx = ctx?.summonedSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
+				mark(opp.id, sumIdx);
 				sumMon.damage += 25;
 				effectLog = `방금 출전한 상대 포켓몬에게 압정뿌리기 25 피해!`;
 			}
@@ -12445,6 +12164,8 @@ export function resolveTrapSlot(
 			outcome.halveDamage = true;
 			const atkIdx = ctx?.attackerSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
 			const atkMon = atkIdx >= 0 ? opp.frontRow[atkIdx] : null;
+			mark(ownerId, ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null));
+			mark(opp.id, atkIdx);
 			if (atkMon) {
 				atkMon.damage += 50;
 				effectLog = `받는 피해 50% 반감 + 공격한 '${atkMon.card.name}'에게 50 프리즘 반사 피해!`;
@@ -12455,6 +12176,7 @@ export function resolveTrapSlot(
 			const sumIdx = ctx?.summonedSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
 			const sumMon = sumIdx >= 0 ? opp.frontRow[sumIdx] : null;
 			if (sumMon) {
+				mark(opp.id, sumIdx);
 				if (sumMon.attachedEnergies.length > 0) sumMon.attachedEnergies.pop();
 				sumMon.overheatUntilTurn = match.turnNumber + 1;
 				effectLog = `상대 출전 몬스터 에너지 파괴 & 1턴 오버히트 봉인!`;
@@ -12463,6 +12185,7 @@ export function resolveTrapSlot(
 		}
 		case 'trap-jammer': {
 			const oppTrapIdx = opp.trapRow.findIndex((t) => t !== null);
+			mark(opp.id, Math.max(0, oppTrapIdx), 'trap');
 			if (oppTrapIdx >= 0 && opp.trapRow[oppTrapIdx]) {
 				const broken = opp.trapRow[oppTrapIdx]!;
 				opp.trapRow[oppTrapIdx] = null;
@@ -12480,6 +12203,7 @@ export function resolveTrapSlot(
 				ctx?.chosenAllySlot ?? owner.frontRow.findIndex((m) => m !== null && !m.faceDown);
 			const ally = faceUpIdx >= 0 ? owner.frontRow[faceUpIdx] : null;
 			if (ally) {
+				mark(ownerId, faceUpIdx);
 				ally.damage = Math.max(0, ally.damage - 30);
 				ally.faceDown = true;
 				ally.summonedTurn = match.turnNumber; // 같은 턴 즉시 재반전 루프 방지
@@ -12492,6 +12216,8 @@ export function resolveTrapSlot(
 		case 'ultra-mirror-force': {
 			outcome.negateAttack = true;
 			const atkIdx = ctx?.attackerSlotIndex ?? opp.frontRow.findIndex((m) => m !== null);
+			mark(ownerId, ctx?.targetSlotIndex ?? owner.frontRow.findIndex((m) => m !== null));
+			mark(opp.id, atkIdx);
 			effectLog = `상대 공격 완전 무효화 + 공격 몬스터 즉시 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (atkIdx >= 0 && opp.frontRow[atkIdx]) {
@@ -12501,6 +12227,7 @@ export function resolveTrapSlot(
 			return outcome;
 		}
 		case 'ultra-feather-storm': {
+			mark(opp.id, 1, 'trap');
 			let destroyedCount = 0;
 			for (let i = 0; i < 3; i += 1) {
 				const t = opp.trapRow[i];
@@ -12535,6 +12262,7 @@ export function resolveTrapSlot(
 					}
 				});
 			}
+			mark(opp.id, targetIdx);
 			effectLog = `상대 몬스터 1장 플립 발동 무시 즉시 낙뢰 파괴!`;
 			pushTacticalLog(match, ownerId, `🪤 [${tierLabel}] ${trapSlot.card.name}: ${effectLog}`, 'ko');
 			if (targetIdx >= 0 && opp.frontRow[targetIdx]) {
@@ -12548,6 +12276,7 @@ export function resolveTrapSlot(
 			for (let i = 0; i < 3; i += 1) {
 				const m = opp.frontRow[i];
 				if (m) {
+					mark(opp.id, i);
 					if (m.faceDown) triggerMonsterFlip(match, opp.id, i, false);
 					if (opp.frontRow[i]) {
 						opp.frontRow[i]!.damage += 70;

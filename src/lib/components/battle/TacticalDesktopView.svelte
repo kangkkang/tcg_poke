@@ -28,7 +28,8 @@
 		resolveStadiumTheme,
 		type AttackMotionVfxEvent,
 		type CardPlayVfxEvent,
-		type StadiumThemeId
+		type StadiumThemeId,
+		type TrapStage
 	} from './battle-vfx';
 	import './battle-motions.css';
 	import './tactical-arena-pc.css';
@@ -43,6 +44,9 @@
 		cardVfx = null,
 		attackVfx = null,
 		knockouts,
+		knockoutsHeld,
+		trapStage,
+		picking,
 		arrivingCardIds,
 		selectedHandCardId,
 		summonFaceDown,
@@ -77,6 +81,10 @@
 		cardVfx?: CardPlayVfxEvent | null;
 		attackVfx?: AttackMotionVfxEvent | null;
 		knockouts: TacticalKnockout[];
+		knockoutsHeld: boolean;
+		trapStage: TrapStage | null;
+		/** 기술을 고르는 중이라 고른 두 포켓몬만 밝게 둔다 */
+		picking: boolean;
 		/** 프라이즈에서 날아오는 중이라 아직 손패에 보이지 않는 카드 */
 		arrivingCardIds: string[];
 		selectedHandCardId: string | null;
@@ -198,9 +206,10 @@
 	</aside>
 
 	<!-- 중앙: 스타디움 배경 + BattleVfxStage + 프라이즈/덱 + 3출전존/3함정존 + 부채꼴 손패 -->
-	<section class="tac-playmat" class:arena-impact-shake={attackVfx?.phase === 'impact'}>
+	<section class="tac-playmat" class:picking class:arena-impact-shake={attackVfx?.phase === 'impact' ||
+			(trapStage?.phase === 'effect' && trapStage.activation.card.tactical.trapTier === 'ultra')}>
 		<BattleStadiumBackdrop themeId={effectiveStadium} myElement={myDomElem} oppElement={oppDomElem} />
-		<BattleVfxStage {cardVfx} {attackVfx} {knockouts} {holoProjection} viewingPlayerId={viewerId} />
+		<BattleVfxStage {cardVfx} {attackVfx} {knockouts} {knockoutsHeld} {trapStage} {holoProjection} viewingPlayerId={viewerId} />
 
 		<!-- 상대 진영: 좌 프라이즈 | 중앙(후열 함정 3 + 전열 출전 3) | 우 덱·트래시 -->
 		<div class="tac-mat-half">

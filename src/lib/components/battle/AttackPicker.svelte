@@ -4,12 +4,18 @@
 	interface Props {
 		attackerName: string;
 		targetName: string;
+		/** 내 포켓몬의 타입 색 */
+		color: string;
+		/** 상대가 뒷면이면 null */
+		targetHp: { now: number; max: number } | null;
 		options: AttackOption[];
 		onpick: (attackIndex: number) => void;
 		onclose: () => void;
 	}
 
-	let { attackerName, targetName, options, onpick, onclose }: Props = $props();
+	let { attackerName, targetName, color, targetHp, options, onpick, onclose }: Props = $props();
+
+	const percent = (hp: number) => (targetHp ? (hp / targetHp.max) * 100 : 0);
 </script>
 
 <svelte:window
@@ -18,16 +24,18 @@
 	}}
 />
 
-<div class="picker-layer">
+<div class="picker-layer" style="--type:{color}">
 	<button type="button" class="picker-dim" aria-label="기술 선택 닫기" onclick={onclose}></button>
 	<div class="picker" role="dialog" aria-modal="true" aria-label="기술 선택">
 		<div class="picker-head">
 			<strong>{attackerName}</strong>
-			<span aria-hidden="true">➔</span>
+			<span aria-hidden="true">→</span>
 			<strong class="target">{targetName}</strong>
+			{#if targetHp}<span class="target-hp">체력 {targetHp.now}</span>{/if}
 			<button type="button" class="picker-close" aria-label="닫기" onclick={onclose}>✕</button>
 		</div>
 		{#each options as opt (opt.index)}
+			{@const left = targetHp ? Math.max(0, targetHp.now - Number(opt.damage)) : 0}
 			<button
 				type="button"
 				class="picker-row"
@@ -45,8 +53,25 @@
 				</span>
 				{#if opt.disabledReason}
 					<span class="row-note blocked">{opt.disabledReason}</span>
-				{:else if opt.hitWeakness}
-					<span class="row-note weak">약점! 피해 +20 포함</span>
+				{/if}
+				{#if opt.text || opt.hitWeakness}
+					<span class="row-note">
+						{#if opt.hitWeakness}<b>약점 +20 포함</b>{/if}
+						{opt.text ?? ''}
+					</span>
+				{/if}
+				{#if targetHp && !opt.disabledReason && Number(opt.damage) > 0}
+					<span class="row-result">
+						<span class="bar">
+							<i class="lost" style="width:{percent(targetHp.now)}%"></i>
+							<i class="left" style="width:{percent(left)}%"></i>
+						</span>
+						{#if left === 0}
+							<b class="ko">기절!</b>
+						{:else}
+							<b>{targetHp.now} → {left}</b>
+						{/if}
+					</span>
 				{/if}
 			</button>
 		{:else}
@@ -69,109 +94,156 @@
 		position: absolute;
 		inset: 0;
 		border: none;
-		background: rgba(3, 7, 18, 0.58);
+		background: transparent;
 		cursor: default;
 	}
 	.picker {
 		position: relative;
-		width: min(420px, 100%);
-		max-height: 80dvh;
+		width: min(430px, 100%);
+		max-height: 62dvh;
 		overflow-y: auto;
 		padding: 0.9rem;
-		border-radius: 18px;
-		border: 1px solid rgba(250, 204, 21, 0.45);
-		background: #0f172a;
+		border-radius: 20px;
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		background: rgba(13, 20, 36, 0.97);
 		color: #f8fafc;
 		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
-		animation: pickerIn 0.16s ease-out;
+		animation: pickerIn 0.18s ease-out;
 	}
 	.picker-head {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.7rem;
-		font-size: 0.95rem;
+		gap: 0.45rem;
+		font-size: 1.05rem;
 	}
 	.picker-head .target {
 		color: #fca5a5;
 	}
-	.picker-close {
+	.target-hp {
 		margin-left: auto;
+		font-size: 0.88rem;
+		font-weight: 700;
+		color: #cbd5e1;
+	}
+	.picker-close {
 		width: 40px;
 		height: 40px;
 		border-radius: 50%;
-		border: 1px solid rgba(255, 255, 255, 0.2);
-		background: transparent;
+		border: none;
+		background: rgba(255, 255, 255, 0.1);
 		color: #e2e8f0;
 		font-size: 1rem;
 		cursor: pointer;
 	}
+	.picker-head > strong:nth-of-type(2):last-of-type:not(:has(~ .target-hp)) {
+		margin-right: auto;
+	}
 	.picker-row {
-		display: block;
+		display: flex;
+		flex-direction: column;
+		gap: 0.32rem;
 		width: 100%;
-		min-height: 56px;
-		margin-top: 0.5rem;
-		padding: 0.7rem 0.85rem;
-		border-radius: 12px;
-		border: 1px solid rgba(250, 204, 21, 0.5);
-		background: rgba(250, 204, 21, 0.13);
+		min-height: 58px;
+		margin-top: 0.55rem;
+		padding: 0.7rem 0.9rem;
+		border-radius: 15px;
+		border: 1.5px solid var(--type);
+		background: linear-gradient(
+			100deg,
+			color-mix(in srgb, var(--type) 46%, #0d1424),
+			color-mix(in srgb, var(--type) 18%, #0d1424)
+		);
 		color: inherit;
 		text-align: left;
 		cursor: pointer;
 	}
-	.picker-row:hover:not(:disabled) {
-		background: rgba(250, 204, 21, 0.24);
+	.picker-row:hover:not(:disabled),
+	.picker-row:focus-visible {
+		filter: brightness(1.18);
 	}
 	.picker-row:disabled {
 		border-color: rgba(148, 163, 184, 0.3);
 		background: rgba(148, 163, 184, 0.08);
-		color: #94a3b8;
+		color: #a3b1c6;
 		cursor: not-allowed;
 	}
 	.row-main {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		font-size: 1rem;
+		gap: 0.55rem;
+	}
+	.row-main strong {
+		font-size: 1.12rem;
+		font-weight: 800;
 	}
 	.row-cost {
 		display: inline-flex;
 		gap: 3px;
 	}
 	.row-cost i {
-		width: 13px;
-		height: 13px;
+		width: 16px;
+		height: 16px;
 		border-radius: 50%;
+		border: 1.5px solid rgba(255, 255, 255, 0.75);
 	}
 	.row-dmg {
 		margin-left: auto;
-		font-size: 1.15rem;
+		font-size: 1.65rem;
 		font-weight: 900;
-		color: #fde047;
-	}
-	.picker-row:disabled .row-dmg {
-		color: inherit;
+		line-height: 1;
 	}
 	.row-note {
-		display: block;
-		margin-top: 0.25rem;
-		font-size: 0.8rem;
+		font-size: 0.82rem;
+		line-height: 1.35;
+		color: #e5e9f2;
 	}
-	.row-note.blocked {
+	.row-note b {
+		color: #fde047;
+	}
+	.picker-row:disabled .row-note {
+		color: inherit;
+	}
+	.picker-row:disabled .row-note.blocked {
 		color: #fca5a5;
 	}
-	.row-note.weak {
-		color: #fde68a;
+	.row-result {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		font-size: 0.92rem;
+	}
+	.bar {
+		position: relative;
+		flex: 1;
+		height: 9px;
+		border-radius: 99px;
+		background: rgba(2, 6, 18, 0.8);
+		overflow: hidden;
+	}
+	.bar i {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+	}
+	.bar .lost {
+		background: #fecaca;
+	}
+	.bar .left {
+		background: #4ade80;
+	}
+	.ko {
+		color: #fde047;
 	}
 	.picker-empty {
-		margin: 0.4rem 0;
+		margin: 0.6rem 0 0.2rem;
 		font-size: 0.9rem;
 		color: #cbd5e1;
 	}
 	@keyframes pickerIn {
 		from {
 			opacity: 0;
-			transform: translateY(14px);
+			transform: translateY(24px);
 		}
 	}
 	@media (max-width: 899px) {
@@ -181,7 +253,8 @@
 		}
 		.picker {
 			width: 100%;
-			border-radius: 18px 18px 0 0;
+			border-radius: 22px 22px 0 0;
+			border-width: 1px 0 0;
 			padding-bottom: calc(1rem + env(safe-area-inset-bottom));
 		}
 	}

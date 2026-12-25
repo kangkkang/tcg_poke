@@ -95,6 +95,15 @@ export interface TacticalKnockout {
 	prizes: TacticalCard[];
 }
 
+/** 함정 발동 한 번의 기록. 화면이 순서대로 이펙트를 그리는 데 쓴다 */
+export interface TacticalTrapActivation {
+	id: string;
+	card: TacticalCard;
+	owner: PlayerId;
+	/** 효과를 받은 자리. 이펙트의 중심이 앞에 온다 */
+	targets: { owner: PlayerId; zone: 'front' | 'trap'; slotIndex: number }[];
+}
+
 export interface TacticalMatchState {
 	roomId: string;
 	mode: 'online-sim' | 'local-pvp';
@@ -117,6 +126,7 @@ export interface TacticalMatchState {
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
 	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
+	trapActivations: TacticalTrapActivation[]; // 이번 경기에서 발동한 함정 순서
 }
 
 export const TACTICAL_CP_CAPS: Record<BattleLeagueId, { cpCap: number; targetKos: number }> = {
