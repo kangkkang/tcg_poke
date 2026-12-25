@@ -82,6 +82,7 @@
 	<div
 		bind:this={slotEl}
 		data-mon-id={monster?.instanceId}
+		data-slot="{isOwner ? 'me' : 'opp'}-front-{index}"
 		class="tslot front"
 		class:compact
 		class:selected
@@ -345,6 +346,17 @@
 	.facedown-card-wrap {
 		position: relative;
 		width: 100%;
+		animation: setDown 0.24s ease-out;
+	}
+	@keyframes setDown {
+		from {
+			transform: translateY(-7px) scale(1.07);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.facedown-card-wrap {
+			animation: none;
+		}
 	}
 	.slot-inspect-btn {
 		position: absolute;

@@ -276,3 +276,7 @@
 .tac-m-thumb-btn:disabled {
 	opacity: 0.4;
 }
+/* 프라이즈가 날아와 닿기 전에는 자리만 비워 둔다 */
+.tac-m-hand-item.arriving {
+	visibility: hidden;
+}

@@ -5,7 +5,7 @@
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
-	import type { TacticalMatchState, TacticalMonsterSlot } from '#lib/domain/tactical-types';
+	import type { TacticalKnockout, TacticalMatchState, TacticalMonsterSlot } from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import TacticalChainModal from './TacticalChainModal.svelte';
@@ -30,6 +30,8 @@
 		previewFieldCard = null,
 		cardVfx = null,
 		attackVfx = null,
+		knockouts,
+		arrivingCardIds,
 		selectedHandCardId,
 		summonFaceDown,
 		selectedAttackerSlot,
@@ -59,6 +61,9 @@
 		previewFieldCard?: TacticalCard | null;
 		cardVfx?: CardPlayVfxEvent | null;
 		attackVfx?: AttackMotionVfxEvent | null;
+		knockouts: TacticalKnockout[];
+		/** 프라이즈에서 날아오는 중이라 아직 손패에 보이지 않는 카드 */
+		arrivingCardIds: string[];
 		selectedHandCardId: string | null;
 		summonFaceDown: boolean;
 		selectedAttackerSlot: number;
@@ -149,13 +154,13 @@
 <div class="tac-mobile-wrap" class:phone-bezel={framed}>
 	<div class="tac-mobile-shell" class:arena-impact-shake={attackVfx?.phase === 'impact'}>
 		<BattleStadiumBackdrop themeId={effectiveStadium} myElement={myDomElem} oppElement={oppDomElem} compact={true} />
-		<BattleVfxStage {cardVfx} {attackVfx} viewingPlayerId={viewerId} />
+		<BattleVfxStage {cardVfx} {attackVfx} {knockouts} {holoProjection} viewingPlayerId={viewerId} />
 
 		<!-- 상단 프라이즈 도트 & 턴/CP HUD -->
 		<header class="tac-m-hud">
 			<div>
-				<div style="font-size:0.74rem; font-weight:800; color:#f8fafc;">{opp.avatarEmoji} {opp.name}</div>
-				<div class="tac-m-prize-dots">
+				<div data-hand="opp" style="font-size:0.74rem; font-weight:800; color:#f8fafc;">{opp.avatarEmoji} {opp.name}</div>
+				<div class="tac-m-prize-dots" data-prizes="opp">
 					{#each Array(opp.prizes.length) as _, idx (idx)}
 						<span class="tac-m-dot"></span>
 					{/each}
@@ -168,7 +173,7 @@
 
 			<div style="text-align:right;">
 				<div style="font-size:0.68rem; color:#94a3b8;">내 프라이즈</div>
-				<div class="tac-m-prize-dots" style="justify-content:flex-end;">
+				<div class="tac-m-prize-dots" data-prizes="me" style="justify-content:flex-end;">
 					{#each Array(me.prizes.length) as _, idx (idx)}
 						<span class="tac-m-dot mine"></span>
 					{/each}
@@ -364,13 +369,13 @@
 				{/if}
 				<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
 			</div>
-			<div class="tac-m-hand-scroll" class:has-picked={selectedHandCard !== null}>
+			<div class="tac-m-hand-scroll" data-hand="me" class:has-picked={selectedHandCard !== null}>
 				{#each me.hand as card (card.id)}
 					{@const picked = selectedHandCardId === card.id}
 					{@const isBasicMon = card.supertype === 'Pokémon' && !card.evolvesFrom}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<div class="tac-m-hand-item" class:picked>
+					<div class="tac-m-hand-item" class:picked class:arriving={arrivingCardIds.includes(card.id)}>
 						<div class="tac-m-hand-visual">
 							<div class="tac-m-holo-wrap">
 								<HoloCard

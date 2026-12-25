@@ -19,7 +19,7 @@ export type FxShaderId =
 	| 'rise-lightning'
 	| 'rise-grass'
 	| 'slam'
-	| 'trap-seal'
+	| 'trap-set'
 	| 'energy';
 
 export const FX_VERTEX = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
@@ -139,9 +139,11 @@ c+=vec3(.4,1.,.45)*.010*en/(abs(gl-.60*smoothstep(0.,.25,T))+.010);`,
 float gc=cracks(g,.25+.85*gr)*on*fd;c+=K1*gc*1.5;al=max(al,gc*.8);float d=fbm(vec2(cos(ga),sin(ga))*2.4+gl*3.-T*2.)+.3*fbm(p*9.);float k=smoothstep(.34,0.,abs(gl-.95*gr-(d-.6)*.35))*smoothstep(.35,.8,d)*on*fd;c=mix(c,mix(vec3(.35,.24,.17),vec3(.86,.70,.52),d)*fd,k*.8);al=max(al,k*.8);c+=K2*.012*on*fd/(abs(gl-.80*gr)+.012);
 for(int i=0;i<8;i++){float x=-.42+.12*float(i);c+=K2*.0014/(abs(p.x-x)+.0015)*smoothstep(.1,.9,p.y+T*2.)*h(vec2(float(i),3.))*(1.-smoothstep(.10,.30,T));}
 vec2 r=p-vec2(0.,-.42);` + DEBRIS('vec3(.24,.14,.09)', 'vec3(.80,.56,.36)', 16),
-	'trap-seal': `vec2 r=p-vec2(0.,-.18);float l=length(r),an=atan(r.y,r.x);float en=1.-smoothstep(.50,.85,T);float inn=smoothstep(0.,.30,T);float S=mix(1.45,1.,inn);r/=S;l/=S;float sp=(1.-inn)*1.6;
-for(int i=0;i<2;i++){float s=i==0?.60:.50;vec2 q=abs(rot((i==0?0.:.5236)+(i==0?sp:-sp))*r);float hx=max(q.x*.866+q.y*.5,q.y)-s;c+=vec3(.80,.50,1.)*.0065/(abs(hx)+.0045)*en*inn;}
-c+=vec3(.65,.35,1.)*.0055/(abs(l-.72)+.0045)*en*inn;float tk=step(.72,l)*step(l,.79)*step(.62,fract(an*7.64+T*1.2));c+=vec3(.75,.5,1.)*tk*.9*en*inn;float sm=fbm(r*3.5+T*.9);c+=vec3(.35,.12,.62)*smoothstep(.45,.85,sm)*smoothstep(1.,.3,l)*.8*en;c+=vec3(.8,.6,1.)*.02*smoothstep(.22,.32,T)*(1.-smoothstep(.32,.55,T))/(l*l+.03);`,
+	// 테두리를 한 바퀴 도는 빛. PW는 존의 세로/가로 비율
+	'trap-set': `vec2 r=p-vec2(0.,-.18);vec2 hs=vec2(.396,.396*PW)-.02;vec2 q=abs(r)-hs;float bd=abs(length(max(q,0.))+min(max(q.x,q.y),0.)-.02);
+float t=T/.40;float per=4.*(hs.x+hs.y);float s;if(abs(r.x)*hs.y<abs(r.y)*hs.x)s=r.y>0.?r.x+hs.x:3.*hs.x+2.*hs.y-r.x;else s=r.x>0.?2.*hs.x+hs.y-r.y:4.*hs.x+3.*hs.y+r.y;
+float hd=smoothstep(0.,.92,t)*per;float back=mod(hd-s,per);float lit=step(back,hd+.02);float tail=exp(-back*2.6)*lit;float en=1.-smoothstep(.80,1.08,t);
+c+=vec3(1.,.80,.36)*(.0030*lit+.0125*tail)/(bd+.005)*en;c+=vec3(1.,.95,.75)*.006*exp(-back*26.)*lit/(bd*bd+.004)*en;`,
 	energy: `vec2 b=vec2(0.,-.02);float t=clamp(T/.34,0.,1.);float ar=smoothstep(.30,.38,T);float en=1.-smoothstep(.55,.85,T);
 for(int i=0;i<22;i++){float f=float(i)/21.;float tt=t-f*.35;float v=step(0.,tt)*(1.-ar);tt=clamp(tt,0.,1.);vec2 o=mix(A,b,tt)+vec2(-.42*sin(tt*3.14),.10*sin(tt*3.14));float g=.034*(1.-f*.8);vec2 d=p-o;c+=K1*g*g/(dot(d,d)+g*g*.35)*.55*v;c+=vec3(1.)*g*g*.12/(dot(d,d)+g*g*.10)*v*(1.-f);}
 vec2 r=p-b;float l=length(r);c+=vec3(1.,.97,.85)*.012*ar*en/(l*l+.010);c+=K1*.045*ar*en/(l*l+.09);

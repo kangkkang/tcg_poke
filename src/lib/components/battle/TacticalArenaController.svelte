@@ -31,10 +31,16 @@
 	} from '#lib/domain/tactical-combat';
 	import { getTacticalPlayer, pushTacticalLog } from '#lib/domain/tactical-effects';
 	import { resolveTrapSlot, type TrapResolutionOutcome } from '#lib/domain/tactical-trap-effects';
-	import type { TacticalArchetypeId, TacticalMatchState } from '#lib/domain/tactical-types';
+	import type {
+		TacticalArchetypeId,
+		TacticalKnockout,
+		TacticalMatchState
+	} from '#lib/domain/tactical-types';
 	import type { BattleLeagueId, TcgCard } from '#lib/domain/types';
+	import { LEAGUE_CONFIGS } from '#lib/domain/leveling-system';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
-	import { ATTACK_HIT_MS } from './fx/fx-presets';
+	import { ATTACK_HIT_MS, KNOCKOUT_FX_MS } from './fx/fx-presets';
+	import BattleResult from './BattleResult.svelte';
 	import RetreatSheet, { type RetreatOption } from './RetreatSheet.svelte';
 	import AttackPicker from './AttackPicker.svelte';
 	import type { AttackOption } from './battle-helpers';
@@ -134,9 +140,20 @@
 	// 함정 연출 대기 중 재공격·턴 종료로 상대 턴에 공격이 실행되는 것을 막음
 	let resolvingAttack = false;
 
+	let knockoutFx = $state.raw<TacticalKnockout[]>([]);
+	let arrivingCardIds = $state.raw<string[]>([]);
+	let knockoutTimer: ReturnType<typeof setTimeout> | undefined;
+	let seenKnockouts = 0;
+	/** 2인 대전에서 기절 이펙트가 끝날 때까지 화면을 돌리지 않고 붙잡아 둔다 */
+	let heldViewer = $state<PlayerId | null>(null);
+	/** 각자 마지막으로 공격한 포켓몬. 승리 화면의 주인공이 된다 */
+	let lastAttackers: Partial<Record<PlayerId, TacticalCard>> = {};
+	let result = $state.raw<{ won: boolean; hero: TacticalCard | null; demo: boolean } | null>(null);
+	let demoSeq = 0;
+
 	let viewerId = $derived<PlayerId>(
 		// 2인 대전은 공격 연출이 끝난 뒤에 화면을 돌린다
-		mode === 'online-sim' ? 'p1' : (localAttackVfx?.attacker ?? match.activePlayer)
+		mode === 'online-sim' ? 'p1' : (localAttackVfx?.attacker ?? heldViewer ?? match.activePlayer)
 	);
 	let mergedCardVfx = $derived.by(() => {
 		if (localCardVfx) return localCardVfx;
@@ -174,6 +191,13 @@
 			return;
 		}
 		archetypeId = nextArch;
+		clearTimeout(knockoutTimer);
+		knockoutFx = [];
+		arrivingCardIds = [];
+		seenKnockouts = 0;
+		heldViewer = null;
+		lastAttackers = {};
+		result = null;
 		match = createTacticalMatch(mode, leagueId, nextArch, resolveCustomDeck(nextArch));
 		startingDecks = { p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') };
 		showDeck = false;
@@ -190,6 +214,115 @@
 		aiRunning = false;
 		resolvingAttack = false;
 	}
+
+	function playKnockouts(list: TacticalKnockout[]) {
+		knockoutFx = [...knockoutFx, ...list];
+		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			arrivingCardIds = [
+				...arrivingCardIds,
+				...list.filter((k) => k.taker === viewerId).flatMap((k) => k.prizes.map((c) => c.id))
+			];
+		}
+		clearTimeout(knockoutTimer);
+		knockoutTimer = setTimeout(() => {
+			knockoutFx = [];
+			arrivingCardIds = [];
+			heldViewer = null;
+		}, KNOCKOUT_FX_MS);
+	}
+
+	$effect(() => {
+		const list = match.knockouts;
+		if (list.length <= seenKnockouts) return;
+		const fresh = list.slice(seenKnockouts);
+		seenKnockouts = list.length;
+		untrack(() => playKnockouts(fresh));
+	});
+
+	/** 차례가 넘어갈 수 있는 처리를 하고, 2인 대전이면 이펙트가 끝난 뒤에 기기를 넘기게 한다 */
+	function runTurnChange(act: () => void, shieldDelayMs: number) {
+		const before = match.knockouts.length;
+		const prevActive = match.activePlayer;
+		const viewer = viewerId;
+		const pvp = match.mode === 'local-pvp';
+		if (pvp) heldViewer = viewer;
+		act();
+		if (!pvp) return;
+		const hasKnockout = match.knockouts.length > before;
+		if (!hasKnockout) heldViewer = null;
+		if (match.winner || match.activePlayer === prevActive) return;
+		const delay = hasKnockout ? KNOCKOUT_FX_MS - 40 : shieldDelayMs;
+		if (delay === 0) passShield = true;
+		else setTimeout(() => (passShield = true), delay);
+	}
+
+	/** 시연 버튼: 경기 상태는 바꾸지 않고 이펙트만 보여 준다 */
+	export function demoKnockout(ex: boolean) {
+		if (knockoutFx.length > 0) return;
+		const oppId: PlayerId = viewerId === 'p1' ? 'p2' : 'p1';
+		const target = getTacticalPlayer(match, oppId).frontRow[selectedTargetSlot];
+		const pool = startingDecks[viewerId].filter((c) => c.supertype === 'Pokémon');
+		if (!target || pool.length === 0) return showError('상대 포켓몬이 있을 때 볼 수 있습니다.');
+		demoSeq += 1;
+		playKnockouts([
+			{
+				id: `demo-ko-${demoSeq}`,
+				card: ex ? { ...target.card, subtypes: [...target.card.subtypes, 'ex'] } : target.card,
+				faceDown: target.faceDown,
+				owner: oppId,
+				zone: 'front',
+				slotIndex: selectedTargetSlot,
+				taker: viewerId,
+				prizes: pool.slice(0, ex ? 2 : 1).map((c, i) => ({ ...c, id: `demo-prize-${demoSeq}-${i}` }))
+			}
+		]);
+	}
+
+	export function demoResult(won: boolean) {
+		if (match.winner) return;
+		const mon = getTacticalPlayer(match, viewerId).frontRow.find((m) => m !== null);
+		result = { won, hero: mon?.card ?? null, demo: true };
+	}
+
+	// 마지막 기절과 프라이즈 이펙트가 끝난 뒤에 결과 화면을 연다
+	$effect(() => {
+		const winner = match.winner;
+		if (!winner) return;
+		return untrack(() => {
+			const online = match.mode === 'online-sim';
+			const won = !online || winner === 'p1';
+			const side = getTacticalPlayer(match, won ? winner : 'p1');
+			const standing = [...side.frontRow, ...side.bench].find((m) => m !== null)?.card;
+			const fallen = match.knockouts.findLast((k) => k.owner === side.id)?.card;
+			const hero = (won ? lastAttackers[winner] : undefined) ?? standing ?? fallen ?? null;
+			const timer = setTimeout(
+				() => (result = { won, hero, demo: false }),
+				match.knockouts.length > seenKnockouts || knockoutFx.length > 0 ? KNOCKOUT_FX_MS + 60 : 500
+			);
+			return () => clearTimeout(timer);
+		});
+	});
+
+	const resultDetail = $derived.by(() => {
+		if (!result) return '';
+		const mineId = result.demo || match.mode === 'online-sim' ? viewerId : (match.winner ?? 'p1');
+		const mine = getTacticalPlayer(match, mineId);
+		const other = getTacticalPlayer(match, mineId === 'p1' ? 'p2' : 'p1');
+		if (match.winner) {
+			const loser = getTacticalPlayer(match, match.winner === 'p1' ? 'p2' : 'p1');
+			const winner = getTacticalPlayer(match, match.winner);
+			if (winner.prizes.length > 0 && winner.knockoutsScored < winner.targetKnockouts) {
+				return loser === mine ? '내 덱이 바닥났어요' : '상대 덱이 바닥났어요';
+			}
+		}
+		const taken = (p: typeof mine) => p.targetKnockouts - p.prizes.length;
+		return `프라이즈 ${taken(mine)} : ${taken(other)}`;
+	});
+	const resultReward = $derived.by(() => {
+		if (!result || match.mode !== 'online-sim') return undefined;
+		const cfg = LEAGUE_CONFIGS[leagueId];
+		return `경험치 +${result.won ? cfg.winExp : cfg.lossExp}`;
+	});
 
 	let prevKey = $state('');
 	$effect(() => {
@@ -299,7 +432,7 @@
 		const aIdx = plan.attackIndex ?? 0;
 
 		if (trapOutcome?.negateAttack) {
-			commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome);
+			runTurnChange(() => commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome), 0);
 			return;
 		}
 
@@ -308,10 +441,11 @@
 		const liveAtk = atkPlayer.frontRow[aSlot];
 		const liveDef = defPlayer.frontRow[tSlot];
 		if (!liveAtk || !liveDef) {
-			commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome);
+			runTurnChange(() => commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome), 0);
 			return;
 		}
 
+		lastAttackers[atkSide] = liveAtk.card;
 		vfxSeq += 1;
 		const motionId = `tac-avfx-${vfxSeq}`;
 		localAttackVfx = {
@@ -330,8 +464,10 @@
 		};
 
 		setTimeout(() => {
-			const prevActive = match.activePlayer;
-			const res = commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome);
+			let res: ReturnType<typeof commitTacticalAttack> = {};
+			runTurnChange(() => {
+				res = commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome);
+			}, 820);
 			if (res.flippedCard) {
 				emitCardVfx(
 					'evolution',
@@ -356,11 +492,6 @@
 			setTimeout(() => {
 				if (localAttackVfx?.id === motionId) localAttackVfx = null;
 			}, lingerMs);
-			if (match.mode === 'local-pvp' && !match.winner && match.activePlayer !== prevActive) {
-				setTimeout(() => {
-					passShield = true;
-				}, 820);
-			}
 		}, ATTACK_HIT_MS);
 	}
 
@@ -372,6 +503,7 @@
 			match.winner ||
 			match.pendingChain ||
 			localAttackVfx ||
+			knockoutFx.length > 0 ||
 			aiRunning
 		) {
 			return;
@@ -859,13 +991,9 @@
 
 	function handleEndTurn() {
 		if (resolvingAttack) return;
-		const prev = match.activePlayer;
-		endTacticalTurn(match);
+		runTurnChange(() => endTacticalTurn(match), 0);
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
-		if (match.mode === 'local-pvp' && !match.winner && match.activePlayer !== prev) {
-			passShield = true;
-		}
 	}
 
 	function handleSendEmote(emote: string) {
@@ -910,6 +1038,8 @@
 		{previewFieldCard}
 		cardVfx={mergedCardVfx}
 		attackVfx={mergedAttackVfx}
+		knockouts={knockoutFx}
+		{arrivingCardIds}
 		{selectedHandCardId}
 		{summonFaceDown}
 		{selectedAttackerSlot}
@@ -944,6 +1074,8 @@
 		{previewFieldCard}
 		cardVfx={mergedCardVfx}
 		attackVfx={mergedAttackVfx}
+		knockouts={knockoutFx}
+		{arrivingCardIds}
 		{selectedHandCardId}
 		{summonFaceDown}
 		{selectedAttackerSlot}
@@ -1015,17 +1147,17 @@
 	</div>
 {/if}
 
-{#if match.winner}
-	<div class="tac-modal-mask">
-		<div class="tac-modal-card">
-			<div style="font-size:2.6rem;">{match.winner === 'p1' ? '🏆' : '⚔️'}</div>
-			<h3>{getTacticalPlayer(match, match.winner).name} 승리!</h3>
-			<p>{match.winReason}</p>
-			<button type="button" class="tac-modal-btn" onclick={() => restartMatch(archetypeId)}>
-				🔄 새 택티컬 매치 시작
-			</button>
-		</div>
-	</div>
+{#if result}
+	<BattleResult
+		won={result.won}
+		winnerName={match.mode === 'local-pvp' && match.winner
+			? getTacticalPlayer(match, match.winner).name
+			: undefined}
+		hero={result.hero}
+		detail={resultDetail}
+		reward={resultReward}
+		onrestart={() => (result?.demo ? (result = null) : restartMatch(archetypeId))}
+	/>
 {/if}
 
 <style>

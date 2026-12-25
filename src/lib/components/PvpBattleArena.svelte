@@ -412,6 +412,11 @@
 			<button type="button" onclick={() => previewDemoAttack('Metal', '강철 칼날', 120, false)}>
 				⚙️ 강철 베기
 			</button>
+			<span class="strip-label">|</span>
+			<button type="button" onclick={() => tacticalCtrl?.demoKnockout(false)}>💥 기절</button>
+			<button type="button" onclick={() => tacticalCtrl?.demoKnockout(true)}>💎 ex 기절</button>
+			<button type="button" onclick={() => tacticalCtrl?.demoResult(true)}>🏆 승리</button>
+			<button type="button" onclick={() => tacticalCtrl?.demoResult(false)}>🌧️ 패배</button>
 		</div>
 	</div>
 

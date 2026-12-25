@@ -1,9 +1,11 @@
 <script lang="ts">
 	import HoloCard from '../HoloCard.svelte';
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
+	import KnockoutFx from './KnockoutFx.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
+	import type { TacticalKnockout } from '#lib/domain/tactical-types';
 	import {
 		getCardVfxDurationMs,
 		getElementVfx,
@@ -15,10 +17,12 @@
 	interface Props {
 		cardVfx: CardPlayVfxEvent | null;
 		attackVfx: AttackMotionVfxEvent | null;
+		knockouts: TacticalKnockout[];
+		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
 	}
 
-	let { cardVfx, attackVfx, viewingPlayerId }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, holoProjection, viewingPlayerId }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
@@ -43,6 +47,9 @@
 		bind:ready={gpuReady}
 		bind:hitPoint
 	/>
+	{#each knockouts as knockout (knockout.id)}
+		<KnockoutFx {knockout} {viewingPlayerId} {holoProjection} />
+	{/each}
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->

@@ -623,3 +623,7 @@
 	font-weight: 800;
 	cursor: pointer;
 }
+/* 프라이즈가 날아와 닿기 전에는 자리만 비워 둔다 */
+.tac-fan-card.arriving {
+	visibility: hidden;
+}

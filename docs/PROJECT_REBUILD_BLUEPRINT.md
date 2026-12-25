@@ -4628,9 +4628,11 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 <script lang="ts">
 	import HoloCard from '../HoloCard.svelte';
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
+	import KnockoutFx from './KnockoutFx.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
+	import type { TacticalKnockout } from '#lib/domain/tactical-types';
 	import {
 		getCardVfxDurationMs,
 		getElementVfx,
@@ -4642,10 +4644,12 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	interface Props {
 		cardVfx: CardPlayVfxEvent | null;
 		attackVfx: AttackMotionVfxEvent | null;
+		knockouts: TacticalKnockout[];
+		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
 	}
 
-	let { cardVfx, attackVfx, viewingPlayerId }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, holoProjection, viewingPlayerId }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
@@ -4670,6 +4674,9 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		bind:ready={gpuReady}
 		bind:hitPoint
 	/>
+	{#each knockouts as knockout (knockout.id)}
+		<KnockoutFx {knockout} {viewingPlayerId} {holoProjection} />
+	{/each}
 	<!-- ========================================================= -->
 	<!-- PART A: CARD PLAY VFX BY CARD TYPE                        -->
 	<!-- ========================================================= -->
@@ -10155,6 +10162,18 @@ export interface TacticalPlayerState {
 	lastEmote?: string;
 }
 
+/** 기절 한 번의 기록. 화면이 기절과 프라이즈 이펙트를 그리는 데 쓴다 */
+export interface TacticalKnockout {
+	id: string;
+	card: TacticalCard;
+	faceDown: boolean;
+	owner: PlayerId;
+	zone: 'front' | 'bench';
+	slotIndex: number;
+	taker: PlayerId;
+	prizes: TacticalCard[];
+}
+
 export interface TacticalMatchState {
 	roomId: string;
 	mode: 'online-sim' | 'local-pvp';
@@ -10176,6 +10195,7 @@ export interface TacticalMatchState {
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];
+	knockouts: TacticalKnockout[]; // 이번 경기에서 기절한 순서
 }
 
 export const TACTICAL_CP_CAPS: Record<BattleLeagueId, { cpCap: number; targetKos: number }> = {
@@ -10404,7 +10424,8 @@ export function createTacticalMatch(
 		rewardGranted: false,
 		p1,
 		p2,
-		logs: []
+		logs: [],
+		knockouts: []
 	};
 
 	pushTacticalLog(
@@ -12050,10 +12071,18 @@ export function destroyMonsterDirectly(
 	victimSide.discard.push(monCard);
 	row[slotIndex] = null;
 	scorer.knockoutsScored += prizeTake;
-	for (let i = 0; i < prizeTake; i += 1) {
-		const p = scorer.prizes.shift();
-		if (p) scorer.hand.push(p);
-	}
+	const taken = scorer.prizes.splice(0, prizeTake);
+	scorer.hand.push(...taken);
+	match.knockouts.push({
+		id: `${mon.instanceId}-ko`,
+		card: monCard,
+		faceDown: mon.faceDown,
+		owner: victimSide.id,
+		zone,
+		slotIndex,
+		taker: scorer.id,
+		prizes: taken
+	});
 
 	match.lastBanner = `💥 ${monName} 파괴! (${reasonLabel} · 프라이즈 +${prizeTake})`;
 	pushTacticalLog(

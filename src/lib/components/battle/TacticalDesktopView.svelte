@@ -11,7 +11,12 @@
 	import { TACTICAL_ARCHETYPES } from '#lib/domain/tactical-decks';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
 	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
-	import type { TacticalArchetypeId, TacticalMatchState, TacticalMonsterSlot } from '#lib/domain/tactical-types';
+	import type {
+		TacticalArchetypeId,
+		TacticalKnockout,
+		TacticalMatchState,
+		TacticalMonsterSlot
+	} from '#lib/domain/tactical-types';
 	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
 	import BattleVfxStage from './BattleVfxStage.svelte';
 	import TacticalChainModal from './TacticalChainModal.svelte';
@@ -37,6 +42,8 @@
 		previewFieldCard = null,
 		cardVfx = null,
 		attackVfx = null,
+		knockouts,
+		arrivingCardIds,
 		selectedHandCardId,
 		summonFaceDown,
 		selectedAttackerSlot,
@@ -69,6 +76,9 @@
 		previewFieldCard?: TacticalCard | null;
 		cardVfx?: CardPlayVfxEvent | null;
 		attackVfx?: AttackMotionVfxEvent | null;
+		knockouts: TacticalKnockout[];
+		/** 프라이즈에서 날아오는 중이라 아직 손패에 보이지 않는 카드 */
+		arrivingCardIds: string[];
 		selectedHandCardId: string | null;
 		summonFaceDown: boolean;
 		selectedAttackerSlot: number;
@@ -190,13 +200,13 @@
 	<!-- 중앙: 스타디움 배경 + BattleVfxStage + 프라이즈/덱 + 3출전존/3함정존 + 부채꼴 손패 -->
 	<section class="tac-playmat" class:arena-impact-shake={attackVfx?.phase === 'impact'}>
 		<BattleStadiumBackdrop themeId={effectiveStadium} myElement={myDomElem} oppElement={oppDomElem} />
-		<BattleVfxStage {cardVfx} {attackVfx} viewingPlayerId={viewerId} />
+		<BattleVfxStage {cardVfx} {attackVfx} {knockouts} {holoProjection} viewingPlayerId={viewerId} />
 
 		<!-- 상대 진영: 좌 프라이즈 | 중앙(후열 함정 3 + 전열 출전 3) | 우 덱·트래시 -->
 		<div class="tac-mat-half">
 			<div class="tac-prize-zone">
 				<span class="tac-zone-caption">프라이즈 {opp.prizes.length}</span>
-				<div class="tac-prize-grid">
+				<div class="tac-prize-grid" data-prizes="opp">
 					{#each Array(opp.prizes.length) as _, idx (idx)}
 						<div class="tac-prize-card"></div>
 					{/each}
@@ -253,7 +263,7 @@
 			</div>
 
 			<div class="tac-deck-stack">
-				<div class="tac-deck-pile">{opp.deck.length}</div>
+				<div class="tac-deck-pile" data-hand="opp">{opp.deck.length}</div>
 				<span class="tac-zone-caption">패 {opp.hand.length} · 트래시 {opp.discard.length}</span>
 			</div>
 		</div>
@@ -332,7 +342,7 @@
 		<!-- 내 진영: 좌 프라이즈 | 중앙(전열 출전 3 + 후열 함정 3) | 우 덱·트래시 -->
 		<div class="tac-mat-half">
 			<div class="tac-prize-zone">
-				<div class="tac-prize-grid">
+				<div class="tac-prize-grid" data-prizes="me">
 					{#each Array(me.prizes.length) as _, idx (idx)}
 						<div class="tac-prize-card"></div>
 					{/each}
@@ -427,7 +437,7 @@
 				<span>소환 {me.summonedThisTurn ? '완료' : '가능'} · 에너지 {me.energyAttachedThisTurn ? '완료' : '가능'}</span>
 			</div>
 			<div
-				class="tac-fan-row"
+				class="tac-fan-row" data-hand="me"
 				class:has-picked={selectedHandCard !== null}
 				style="--hand-count: {Math.max(1, me.hand.length)}"
 			>
@@ -438,6 +448,7 @@
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div
 						class="tac-fan-card"
+						class:arriving={arrivingCardIds.includes(card.id)}
 						class:picked
 						style="--offset: {idx - (me.hand.length - 1) / 2}"
 					>

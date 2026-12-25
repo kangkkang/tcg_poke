@@ -17,6 +17,8 @@
 | `src/lib/components/battle/TacticalFieldSlot.svelte`, `MonsterHoloProjection.svelte`, `BenchSlot.svelte` | 출전 존, 홀로그램, 대기 자리 |
 | `src/lib/components/battle/BattleFxCanvas.svelte` | 이펙트 위치를 재고 엔진에 전달 |
 | `src/lib/components/battle/fx/` | 이펙트 엔진(`fx-engine.ts`), 셰이더(`fx-shaders.ts`), 타입별 설정과 시간(`fx-presets.ts`) |
+| `src/lib/components/battle/KnockoutFx.svelte`, `fx/shatter.ts` | 기절한 홀로그램 조각내기, 프라이즈 카드 날리기 |
+| `src/lib/components/battle/BattleResult.svelte` | 승리·패배 화면 |
 | `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
 | `src/lib/components/battle/AttackPicker.svelte`, `RetreatSheet.svelte`, `MyDeckSheet.svelte`, `TacticalChainModal.svelte` | 기술 창, 후퇴할 자리 고르기, 내 덱 보기, 함정 창 |
 
@@ -38,6 +40,8 @@
 - **공격과 놓기 이펙트는 WebGL 셰이더 하나의 캔버스에 그립니다.** 불길이나 물결 같은 질감은 CSS로 만들기 어렵습니다. 아레나에 들어오면 셰이더를 하나씩 미리 준비해 첫 공격에서 멈칫하지 않게 하고, 이펙트가 닿는 범위만 그립니다.
 - **GPU 연결이 끊기면 캔버스를 새로 만듭니다.** 휴대폰은 앱을 오가거나 메모리가 모자라면 WebGL 연결을 끊습니다. 화면을 보는 중에 끊긴 경우에는 화질도 한 단계 낮추고, 최대 4번까지만 다시 잇습니다.
 - **배경색이 바뀔 때는 새 배경을 위에 겹칩니다.** 배경은 넓고 무거워서 색만 바꿔도 다시 그리는 동안 검게 비었습니다. 앞 배경을 0.9초 남겨 두고 새 배경을 서서히 드러냅니다. 기절해서 자리가 비면 다음 포켓몬이 정해질 때까지 색을 유지합니다.
+- **기절 이펙트는 규칙이 남긴 기록(`match.knockouts`)을 보고 그립니다.** 공격, 함정, 독처럼 기절 원인이 여러 가지라 원인마다 이펙트를 붙이지 않고 `destroyMonsterDirectly` 한 곳에서 기록합니다. 그림 조각은 2D 캔버스로 그려서 GPU를 못 쓰는 기기에서도 나옵니다.
+- **2인 대전에서 차례가 넘어가는 처리는 `runTurnChange`를 거칩니다.** 기절 이펙트가 끝날 때까지 보던 사람의 화면을 붙잡아 두고, 가림막을 먼저 띄운 뒤에 화면을 바꿔 손패가 드러나지 않게 합니다.
 - **화질은 3단계입니다.** 30ms 넘는 프레임이 5번 이어지면 한 단계 내리고, 새로고침할 때까지 유지합니다.
 - **2인 대전은 공격 연출이 끝난 뒤에 화면을 돌립니다.** 연출 중에 바꾸면 공격한 포켓몬이 반대편으로 순간 이동합니다.
 - **함정과 대기 자리를 한 줄에 둡니다.** 휴대폰 화면이 더 길어지지 않습니다.
