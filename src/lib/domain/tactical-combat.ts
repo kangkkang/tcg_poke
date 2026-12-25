@@ -13,6 +13,7 @@ import {
 	manualFlipMonster,
 	placeOnBench,
 	retreatTacticalMonster,
+	getTrainerBlockReason,
 	playTacticalFieldOrSupporter,
 	setTacticalTrap,
 	summonTacticalMonster
@@ -619,7 +620,10 @@ export function commitTacticalAttack(
 		if (fieldId === 'field-volcano' && wasFaceDown && defElem === 'Fire') total -= 15;
 		const hasOtherEnemy = defSide.frontRow.some((m, idx) => m !== null && idx !== targetIdx);
 		if (resonance.splashDamage > 0 && !hasOtherEnemy) fxNotes.push('심해 집중 파도 +5');
-		total += getTerrainBonus(match, atkElem, resonance, hasOtherEnemy);
+		const terrainBonus = getTerrainBonus(match, atkElem, resonance, hasOtherEnemy);
+		total += terrainBonus;
+		// 공명은 이름표가 따로 있다
+		if (terrainBonus > 0 && !resonance.active) effectBadges.push(`🏟️ 체육관 +${terrainBonus}`);
 
 		if (liveDefender.card.weaknesses?.some((w) => w.type === atkElem)) {
 			total += 20;
@@ -1111,15 +1115,13 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 			(c) =>
 				c.supertype === 'Trainer' &&
 				c.tactical.kind === 'standard' &&
-				playTacticalFieldOrSupporter(match, c.id) === null
+				getTrainerBlockReason(match, c) === null
 		);
 		if (supCard) {
-			yield {
-				kind: 'trainer-play',
-				card: supCard,
-				headline: `✨ 서포트 [${supCard.name}] 발동!`,
-				subline: supCard.trainerEffect ?? '공격력 +20 & 1드로우'
-			};
+			// 화면이 카드를 먼저 열어 보인 뒤에 다시 부르면 효과가 일어난다
+			yield { kind: 'trainer-play', card: supCard, headline: supCard.name, subline: '' };
+			playTacticalFieldOrSupporter(match, supCard.id);
+			yield null;
 		}
 	}
 

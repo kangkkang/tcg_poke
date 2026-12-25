@@ -259,7 +259,7 @@ function resolveFrontEntry(match: TacticalMatchState, slotIndex: number) {
 function getActionBlockReason(match: TacticalMatchState): string | null {
 	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	return getTacticalPlayer(match, match.activePlayer).attackedThisTurn
-		? '이번 턴 공격을 마쳤습니다. 턴 종료를 눌러 주세요.'
+		? '공격한 뒤에는 함정만 놓을 수 있습니다.'
 		: null;
 }
 
@@ -343,8 +343,8 @@ export function setTacticalTrap(
 	handCardId: string,
 	preferredSlot?: number
 ): string | null {
-	const busy = getActionBlockReason(match);
-	if (busy) return busy;
+	// 공격한 뒤에도 놓을 수 있다. 상대 차례를 보고 준비하는 카드이기 때문이다
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const cardIdx = me.hand.findIndex((c) => c.id === handCardId);
 	if (cardIdx < 0 || me.hand[cardIdx].tactical.kind !== 'trap') return '함정 카드가 아닙니다.';
@@ -391,6 +391,24 @@ export function activateFreeChainTrap(
 	return res.activated ? null : (res.error ?? '발동 불가');
 }
 
+const isItemCard = (card: TacticalCard) =>
+	Boolean(card.subtypes?.includes('아이템') || card.subtypes?.includes('Item'));
+
+/** 서포트나 아이템을 지금 쓸 수 없으면 이유를 돌려준다 */
+export function getTrainerBlockReason(match: TacticalMatchState, card: TacticalCard): string | null {
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
+	const me = getTacticalPlayer(match, match.activePlayer);
+	if (!isItemCard(card) && me.supporterLockTurn === match.turnNumber) {
+		return '상대 기술의 효과로 이번 차례에는 서포트를 쓸 수 없습니다.';
+	}
+	if (!isItemCard(card) && me.supporterUsedThisTurn) {
+		return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
+	}
+	const aim = getTrainerAim(match, card);
+	return aim && aim.spots.length === 0 ? aim.missing : null;
+}
+
 export function playTacticalFieldOrSupporter(
 	match: TacticalMatchState,
 	handCardId: string,
@@ -422,15 +440,9 @@ export function playTacticalFieldOrSupporter(
 	}
 
 	if (card.supertype === 'Trainer') {
-		const isItem = card.subtypes?.includes('아이템') || card.subtypes?.includes('Item');
-		if (!isItem && me.supporterLockTurn === match.turnNumber) {
-			return '상대 기술의 효과로 이번 차례에는 서포트를 쓸 수 없습니다.';
-		}
-		if (!isItem && me.supporterUsedThisTurn) {
-			return '서포트 카드는 한 턴에 1장만 사용할 수 있습니다.';
-		}
+		const blocked = getTrainerBlockReason(match, card);
+		if (blocked) return blocked;
 		const aim = getTrainerAim(match, card);
-		if (aim && aim.spots.length === 0) return aim.missing;
 		const spot = aim?.spots.find(
 			(s) =>
 				s.owner === picked.target?.owner &&
@@ -449,12 +461,15 @@ export function playTacticalFieldOrSupporter(
 			cardName: card.name,
 			owner: me.id,
 			targets: targetSpot ? [targetSpot] : [],
-			sources: []
+			sources: [],
+			drawn: [],
+			leaving: ['독수', '초련'].includes(card.name) ? target?.card : undefined
 		};
+		const handBefore = me.hand.length - 1;
 		match.trainerPlay = play;
 		me.hand.splice(idx, 1);
 		me.discard.push(card);
-		if (!isItem) {
+		if (!isItemCard(card)) {
 			me.supporterUsedThisTurn = true;
 		}
 
@@ -488,6 +503,7 @@ export function playTacticalFieldOrSupporter(
 			drawCards(me, 1);
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 공격력 +20 & 카드 1장 드로우!`, 'trainer');
 		}
+		if (card.name !== '독수') play.drawn = me.hand.slice(handBefore);
 		return null;
 	}
 	return '이 카드는 직접 발동할 수 없습니다.';

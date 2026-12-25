@@ -23,11 +23,14 @@
 | `src/lib/components/battle/fx/` | 이펙트 엔진(`fx-engine.ts`), 셰이더(`fx-shaders.ts`), 타입별 설정과 시간(`fx-presets.ts`) |
 | `src/lib/components/battle/KnockoutFx.svelte`, `fx/shatter.ts` | 기절한 홀로그램 조각내기, 프라이즈 카드 날리기 |
 | `src/lib/components/battle/ChainLinks.svelte` | 체인의 번호와 사슬. 존 위치를 재서 잇는다 |
-| `src/lib/components/battle/TrapReveal.svelte`, `fx/trap-presets.ts` | 함정 카드 열기와 이름표, 함정마다의 이펙트·시간·짧은 설명 |
+| `src/lib/components/battle/CardReveal.svelte`, `fx/trap-presets.ts` | 함정, 서포트, 아이템의 카드 공개와 이름표. 함정마다의 이펙트·시간·짧은 설명 |
 | `src/lib/components/battle/BattleResult.svelte` | 승리·패배 화면 |
 | `src/lib/domain/holo-grade.ts` | 카드 등급별 홀로그램 종류 |
 | `src/lib/components/battle/CoinToss.svelte`, `CoinSpin.svelte` | 순서 정하기, 동전 회전 |
-| `src/lib/components/battle/fx/trainer-presets.ts`, `trainer-shaders.ts` | 서포트와 아이템마다의 이펙트, 위치, 짧은 설명 |
+| `src/lib/components/battle/TrainerFx.svelte` | 서포트와 아이템 이펙트의 위치 재기, 덱 펼치기, 뽑은 카드 보여 주기 |
+| `src/lib/components/battle/fx/trainer-presets.ts`, `trainer-effects.ts` | 카드마다의 이펙트·시간·짧은 설명, 이펙트 12종의 입자 배치 |
+| `src/lib/components/battle/fx/particles.ts` | 입자 엔진. 미리 그린 불꽃, 연기, 물, 번개 그림을 WebGL로 그린다 |
+| `src/lib/assets/fx/`, `tools/fx/` | 이펙트 그림 묶음(약 0.67MB)과 그것을 만드는 프로그램. `tools/fx/build.sh`로 다시 만든다 |
 | `src/lib/components/battle/turn-clock.svelte.ts` | 시간제한 계산. 언제 흐를지는 `TacticalArenaController`가 정한다 |
 | `src/lib/components/battle/fx/draw-flight.ts` | 덱에서 손패로 날아오는 움직임과 등급 빛 |
 | `src/lib/components/battle/ChoiceBar.svelte`, `RescueCount.svelte` | 판에서 고르는 동안의 안내, 전멸 카운트다운 |
@@ -44,6 +47,9 @@
 
 - **규칙과 화면을 나눴습니다.** 규칙은 `domain`에만 있고, 휴대폰과 PC가 같은 규칙을 씁니다. 나중에 서버로 옮길 때도 이 부분을 가져갑니다.
 - **할 수 없는 행동은 이유를 돌려줍니다.** 규칙 함수가 한국어 문장을 돌려주고 화면이 그대로 보여줍니다.
+- **서포트 이펙트는 미리 그린 그림을 씁니다.** 셰이더로만 그리면 불꽃과 연기가 단순해 보였습니다. 그림은 직접 만든 프로그램으로 그려서 남의 소재가 들어 있지 않습니다.
+- **서포트는 카드가 열린 뒤에 규칙을 실행합니다.** 먼저 실행하면 카드가 열리는 동안 체력과 손패가 이미 바뀌어 보입니다. AI도 같은 순서를 따릅니다.
+- **공격 뒤에도 함정은 놓을 수 있습니다.** 함정은 상대 차례에만 쓰이므로 이미 한 공격에 영향을 주지 않습니다.
 - **약점은 곱하지 않고 20을 더합니다.** 약점이 여러 개인 카드에서 피해가 너무 커지지 않습니다.
 - **후퇴하면 대기 자리로 갑니다.** 피해, 상태이상, 에너지를 그대로 유지합니다. 처음에는 손패로 되돌렸지만 2026-12-25에 바꿨습니다.
 - **빈 출전 존으로 차례를 넘길 수 없습니다.** 빈 출전 존은 공격할 수 없어서, 대기 자리에 숨어 공격을 계속 피할 수 있기 때문입니다. 후퇴로 비우는 것은 막고, 그 밖의 이유로 비면 자동으로 출전시킵니다.

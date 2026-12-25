@@ -1,6 +1,7 @@
 import type { TacticalExtraHit } from '#lib/domain/tactical-attack-effects';
 import type { PlayerId } from '#lib/domain/battle-engine';
-import { TRAINER_FX_MS } from './fx/trainer-presets';
+import type { TacticalCard } from '#lib/domain/tactical-catalog';
+import type { TacticalSpot } from '#lib/domain/tactical-choices';
 import type { TacticalTrapActivation, TacticalTrainerPlay } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
 
@@ -219,13 +220,11 @@ export type CardPlayVfxKind =
 	| 'basic-summon'
 	| 'evolution'
 	| 'energy-attach'
-	| 'trainer-play'
 	| 'trap-set'
 	| 'field-deploy';
 
 export function getCardVfxDurationMs(kind: CardPlayVfxKind): number {
 	if (kind === 'field-deploy') return 1780;
-	if (kind === 'trainer-play') return TRAINER_FX_MS;
 	return 1350;
 }
 
@@ -243,6 +242,14 @@ export interface TrapStage {
 	phase: 'open' | 'effect';
 }
 
+/** 지금 보여 주는 서포트나 아이템. open 동안에는 아직 효과가 일어나지 않는다 */
+export interface TrainerStage {
+	id: string;
+	card: TacticalCard;
+	phase: 'open' | 'effect';
+	play: TacticalTrainerPlay;
+}
+
 export interface CardPlayVfxEvent {
 	id: string;
 	kind: CardPlayVfxKind;
@@ -256,8 +263,8 @@ export interface CardPlayVfxEvent {
 	durationMs?: number;
 	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
 	quiet?: boolean;
-	/** 서포트나 아이템의 효과를 받은 자리 */
-	trainer?: TacticalTrainerPlay;
+	/** 포켓몬을 놓은 자리 */
+	spot?: TacticalSpot;
 }
 
 /** 판 위에 번호와 사슬로 보여 주는 체인 한 고리. from과 to는 data-slot 값이다 */

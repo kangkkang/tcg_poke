@@ -33,6 +33,7 @@ export class DrawFlights {
 	#inDeck = new Set<string>();
 	#running = new Set<Animation>();
 	#shiny: HTMLElement[] = [];
+	#waiting = new Map<HTMLElement, () => void>();
 	#order = { me: 0, opp: 0 };
 	#paused = false;
 
@@ -49,33 +50,58 @@ export class DrawFlights {
 		}
 	}
 
+	/** 이펙트를 넘겨서 더 기다릴 것이 없으면 바로 날아온다 */
+	release() {
+		for (const start of [...this.#waiting.values()]) start();
+	}
+
 	finish() {
+		this.release();
 		for (const anim of [...this.#running]) anim.finish();
 	}
 
 	fly(card: HTMLElement, id: string, options: FlightOptions) {
 		if (!this.#inDeck.delete(id)) return;
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const { side, angle, back, glow, waitMs } = options;
-		const deck = card.closest('.tac-table')?.querySelector(`[data-deck="${side}"]`);
-		if (!deck) return;
-		const from = deck.getBoundingClientRect();
-		const to = card.getBoundingClientRect();
-		if (!to.width) return;
-
+		const { side, waitMs } = options;
 		// 같은 순간에 생긴 카드는 한 장씩 차례로 날아온다
 		const order = this.#order[side]++;
 		if (order === 0) {
 			queueMicrotask(() => {
 				// 뒤에 오는 카드가 가리지 않게 마지막 카드가 꽂힌 다음에 빛난다
-				const landed = waitMs + (this.#order[side] - 1) * FLIGHT[side].stagger + FLIGHT[side].duration;
+				const landed = (this.#order[side] - 1) * FLIGHT[side].stagger + FLIGHT[side].duration;
 				this.#shiny.splice(0).forEach((shiny) => this.#glow(shiny, landed));
 				this.#order[side] = 0;
 			});
 		}
-		const { stagger, duration, flipFrom, flipMs, rise } = FLIGHT[side];
-		const delay = waitMs + order * stagger;
+		if (waitMs === 0) return this.#launch(card, options, order);
+		// 이펙트가 카드를 보여 주는 동안 손패에는 자리만 비워 둔다
+		card.style.visibility = 'hidden';
+		const start = () => {
+			clearTimeout(timer);
+			this.#waiting.delete(card);
+			card.style.visibility = '';
+			if (!card.isConnected) return;
+			this.#launch(card, options, order);
+			this.#shiny.splice(0).forEach((shiny) => this.#glow(shiny, order * FLIGHT[side].stagger + FLIGHT[side].duration));
+		};
+		const timer = setTimeout(start, waitMs);
+		this.#waiting.set(card, start);
+	}
 
+	#launch(card: HTMLElement, { side, angle, back: cover, glow }: FlightOptions, order: number) {
+		const table = card.closest('.tac-table');
+		// 가운데에서 먼저 앞면을 보여 준 카드는 그 자리에서 그대로 날아온다
+		const shown = table?.querySelector(`[data-draw-from="${side}-${order}"]`);
+		const deck = shown ?? table?.querySelector(`[data-deck="${side}"]`);
+		if (!deck) return;
+		const back = shown ? null : cover;
+		const from = deck.getBoundingClientRect();
+		const to = card.getBoundingClientRect();
+		if (!to.width) return;
+
+		const { stagger, duration, flipFrom, flipMs, rise } = FLIGHT[side];
+		const delay = order * stagger;
 		const dx = from.left + from.width / 2 - to.left - to.width / 2;
 		const dy = from.top + from.height / 2 - to.top - to.height / 2;
 		const startScale = from.width / card.offsetWidth;
@@ -93,24 +119,24 @@ export class DrawFlights {
 			const width = Math.max(0.02, Math.abs(Math.cos(Math.PI * flip)));
 			return {
 				transform: `translate(${x * cos + y * sin}px, ${y * cos - x * sin}px) rotate(${-angle * left}deg) scale(${scale * width}, ${scale})`,
-				opacity: i === 0 ? 0 : 1
+				opacity: i === 0 && !shown ? 0 : 1
 			};
 		});
 		this.#run(card.animate(frames, { duration, delay, fill: 'backwards' }));
 
 		if (back) {
-			const cover = document.createElement('img');
-			cover.className = 'draw-back';
-			cover.src = back;
-			cover.alt = '';
-			card.append(cover);
+			const image = document.createElement('img');
+			image.className = 'draw-back';
+			image.src = back;
+			image.alt = '';
+			card.append(image);
 			const hideAt = (flipFrom + flipMs / 2) / duration;
 			this.#run(
-				cover.animate(
+				image.animate(
 					[{ opacity: 1 }, { opacity: 1, offset: hideAt }, { opacity: 0, offset: hideAt }, { opacity: 0 }],
 					{ duration, delay, fill: 'both' }
 				),
-				() => cover.remove()
+				() => image.remove()
 			);
 		}
 		if (glow) this.#shiny.push(card);

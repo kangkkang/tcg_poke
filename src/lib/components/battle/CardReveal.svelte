@@ -1,52 +1,46 @@
 <script lang="ts">
 	import HoloCard from '../HoloCard.svelte';
 	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
-	import { getTrapTierLabel, type TacticalTrapActivation } from '#lib/domain/tactical-types';
-	import type { TrapStage } from './battle-vfx';
-	import { TRAP_FX, TRAP_OPEN_MS } from './fx/trap-presets';
+	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 
 	interface Props {
-		stage: TrapStage;
-		mine: boolean;
-		/** 효과를 받는 쪽이 화면 아래(나)면 이름표를 위로 올린다 */
-		targetsViewer: boolean;
+		card: TacticalCard;
+		/** 누구의 어떤 카드인지 */
+		kicker: string;
+		name: string;
+		summary: string;
+		/** 카드 둘레와 이름표의 빛 */
+		tone: string;
+		/** 카드가 열리는 중. 끝나면 이름표만 남는다 */
+		open: boolean;
+		openMs: number;
+		/** 이펙트를 가리지 않게 이름표를 위로 올린다 */
+		lifted: boolean;
 	}
 
-	let { stage, mine, targetsViewer }: Props = $props();
-
-	const activation = $derived<TacticalTrapActivation>(stage.activation);
-	const tactical = $derived(activation.card.tactical);
-	const summary = $derived(tactical.trapId ? TRAP_FX[tactical.trapId].summary : '');
-	const name = $derived(activation.card.name.replace(/^👑\s*/, ''));
+	let { card, kicker, name, summary, tone, open, openMs, lifted }: Props = $props();
 </script>
 
-<div class="trap-reveal tier-{tactical.trapTier ?? 'normal'}" style="--open:{TRAP_OPEN_MS}ms">
-	{#if stage.phase === 'open'}
+<!-- 함정과 서포트, 아이템을 쓰면 카드가 가운데에서 열린 뒤 효과가 일어난다 -->
+<div class="card-reveal" style="--open:{openMs}ms; --tone:{tone}">
+	{#if open}
 		<div class="veil"></div>
 		<div class="flip">
 			<img class="back" src={OFFICIAL_CARD_BACK_URL} alt="" />
-			<div class="front"><HoloCard card={activation.card} lod="hand" eagerImage={true} /></div>
+			<div class="front"><HoloCard {card} lod="hand" eagerImage={true} /></div>
 		</div>
 	{/if}
-	<!-- 이름표는 효과가 끝날 때까지 남는다 -->
-	<div class="plate" class:lifted={stage.phase === 'effect' && targetsViewer}>
-		<small>{mine ? '내' : '상대'} {getTrapTierLabel(tactical.trapTier)} 함정</small>
+	<div class="plate" class:lifted={lifted && !open} role="status">
+		<small>{kicker}</small>
 		<strong>{name}</strong>
 		<span>{summary}</span>
 	</div>
 </div>
 
 <style>
-	.trap-reveal {
-		--tier: #e879f9;
+	.card-reveal {
 		position: absolute;
 		inset: 0;
-	}
-	.tier-rare {
-		--tier: #38bdf8;
-	}
-	.tier-ultra {
-		--tier: #facc15;
 	}
 	.veil {
 		position: absolute;
@@ -58,17 +52,14 @@
 		position: absolute;
 		left: 50%;
 		top: 42%;
-		width: 132px;
-		margin-left: -66px;
-		transform-style: preserve-3d;
+		width: 150px;
+		margin-left: -75px;
 		animation: flipOpen var(--open) cubic-bezier(0.3, 0.7, 0.3, 1) both;
 	}
 	.back,
 	.front {
-		-webkit-backface-visibility: hidden;
-		backface-visibility: hidden;
 		border-radius: 9px;
-		box-shadow: 0 0 28px 3px var(--tier);
+		box-shadow: 0 0 34px 5px var(--tone);
 	}
 	.back {
 		position: absolute;
@@ -80,7 +71,6 @@
 		animation: hideHalfway var(--open) step-end both;
 	}
 	.front {
-		transform: rotateY(180deg);
 		animation: showHalfway var(--open) step-end both;
 	}
 	.plate {
@@ -95,7 +85,7 @@
 		max-width: 88%;
 		padding: 0.5rem 1.1rem 0.55rem;
 		border-radius: 14px;
-		border: 1.5px solid var(--tier);
+		border: 1.5px solid var(--tone);
 		background: rgba(9, 13, 26, 0.92);
 		color: #f8fafc;
 		text-align: center;
@@ -108,7 +98,7 @@
 	.plate small {
 		font-size: 0.75rem;
 		font-weight: 700;
-		color: var(--tier);
+		color: var(--tone);
 	}
 	.plate strong {
 		font-size: 1.2rem;
@@ -118,6 +108,7 @@
 	.plate span {
 		font-size: 0.85rem;
 		font-weight: 600;
+		word-break: keep-all;
 	}
 	@keyframes veilFade {
 		0% {
@@ -131,7 +122,7 @@
 			opacity: 0;
 		}
 	}
-	/* 카드 앞면은 자체 입체 효과가 있어 뒷면 숨김이 듣지 않으므로 반 바퀴에서 바꾼다 */
+	/* 카드 앞면에는 자체 입체 효과가 있어 3D로 겹치면 기기에 따라 사라진다. 폭을 좁혔다 펴며 바꾼다 */
 	@keyframes hideHalfway {
 		0% {
 			opacity: 1;
@@ -152,20 +143,23 @@
 	}
 	@keyframes flipOpen {
 		0% {
-			transform: translateY(-40%) perspective(700px) scale(0.5) rotateY(0deg);
+			transform: translateY(-34%) scale(0.5);
 			opacity: 0;
 		}
-		18% {
-			transform: translateY(-50%) perspective(700px) scale(1) rotateY(0deg);
+		16% {
+			transform: translateY(-50%) scale(1);
 			opacity: 1;
 		}
-		56%,
-		84% {
-			transform: translateY(-50%) perspective(700px) scale(1.08) rotateY(180deg);
+		34% {
+			transform: translateY(-50%) scale(0.03, 1.06);
+		}
+		52%,
+		86% {
+			transform: translateY(-50%) scale(1.08);
 			opacity: 1;
 		}
 		100% {
-			transform: translateY(-50%) perspective(700px) scale(1.35) rotateY(180deg);
+			transform: translateY(-50%) scale(1.32);
 			opacity: 0;
 		}
 	}
@@ -184,7 +178,7 @@
 		}
 		.flip {
 			animation: none;
-			transform: translateY(-50%) rotateY(180deg);
+			transform: translateY(-50%);
 		}
 		.veil,
 		.plate {

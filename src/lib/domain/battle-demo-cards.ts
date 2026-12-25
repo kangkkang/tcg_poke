@@ -1,4 +1,6 @@
 /** 아레나 위쪽 "연출 즉시 시연" 버튼이 쓰는 카드 */
+import { loadEmbeddedSetCards } from './embedded-sets';
+import { CARD_POKE_BALL, CARD_POTION, CARD_PROF_RESEARCH } from './leveling-system';
 import { resolveNaturalWeaknesses } from './ability-effects';
 import { buildHoloProfile } from './holo-mapper';
 import type { TcgCard } from './types';
@@ -122,19 +124,13 @@ const MOLTRES_EX = makeKoCard({
 	]
 });
 
-const GIOVANNI = makeKoCard({
-	id: 'A1-223',
-	setId: 'A1',
-	num: '223',
-	name: '비주기',
-	supertype: 'Trainer',
-	subtypes: ['서포트'],
-	rarity: '♦2',
-	trainerEffect: '이 차례에 내 포켓몬이 상대 배틀 포켓몬에게 주는 기술 데미지를 +20 한다.'
-});
-
 export const BATTLE_DEMO_CARDS = {
 	basic: MOLTRES_EX,
-	evolution: CHARIZARD_EX,
-	supporter: GIOVANNI
+	evolution: CHARIZARD_EX
 };
+
+/** 시연에서 보여 줄 서포트와 아이템 */
+export async function loadDemoTrainer(name: string): Promise<TcgCard | undefined> {
+	const shared = [CARD_PROF_RESEARCH, CARD_POKE_BALL, CARD_POTION].find((c) => c.name === name);
+	return shared ?? (await loadEmbeddedSetCards('A1'))?.find((c) => c.name === name);
+}

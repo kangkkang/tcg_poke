@@ -130,6 +130,10 @@ export interface TacticalTrainerPlay {
 	sources: TacticalSpot[];
 	/** 대상 위에 띄울 숫자 */
 	amount?: number;
+	/** 이 카드로 덱에서 손패에 들어온 카드 */
+	drawn: TacticalCard[];
+	/** 이 카드 때문에 자리를 떠난 포켓몬 */
+	leaving?: TacticalCard;
 }
 
 export interface TacticalMatchState {

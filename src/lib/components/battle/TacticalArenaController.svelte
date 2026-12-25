@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import {
 		activateFreeChainTrap,
@@ -13,6 +13,7 @@
 		discardFossil,
 		placeOnBench,
 		manualFlipMonster,
+		getTrainerBlockReason,
 		playTacticalFieldOrSupporter,
 		retreatTacticalMonster,
 		setTacticalTrap,
@@ -74,6 +75,8 @@
 		PLACEMENT_FX_MS
 	} from './fx/fx-presets';
 	import { TurnClock } from './turn-clock.svelte';
+	import { TRAINER_OPEN_MS, getTrainerFx } from './fx/trainer-presets';
+	import { loadAtlas } from './fx/particles';
 	import { TRAP_OPEN_MS, getTrapStepMs } from './fx/trap-presets';
 	import BattleResult from './BattleResult.svelte';
 	import RetreatSheet, { type RetreatOption } from './RetreatSheet.svelte';
@@ -92,12 +95,13 @@
 		type CardPlayVfxKind,
 		type ChainLink,
 		type StadiumThemeId,
+		type TrainerStage,
 		type TrapStage
 	} from './battle-vfx';
 
 	const AI_THINK_MS = 760;
 	/** 가운데 연출이 있는 행동 뒤에 다음 행동까지 기다리는 시간 */
-	const AI_CUT_IN_MS = 1250;
+	const AI_CUT_IN_MS = 950;
 	const AI_PLACEMENT_MS = 620;
 	/** 상대 카드가 놓인 것을 본 뒤에 함정 창이 열리게 한다 */
 	const CHAIN_AFTER_PLACEMENT_MS = 900;
@@ -208,6 +212,8 @@
 	/** 맞은 여운이나 함정 효과가 끝날 때까지 기절 이펙트를 미룬다 */
 	let knockoutsHeld = $state(false);
 	let trapStage = $state.raw<TrapStage | null>(null);
+	/** 지금 보여 주는 서포트나 아이템 */
+	let trainerStage = $state.raw<TrainerStage | null>(null);
 	/** 함정과 기절 이펙트를 하나씩 보여 주는 중 */
 	let sequenceBusy = $state(false);
 	let sequenceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -256,6 +262,7 @@
 		timers.forEach(clearTimeout);
 		timers.clear();
 	}
+	onMount(() => void loadAtlas().catch(() => {}));
 	onDestroy(() => {
 		clearTimers();
 		clearTimeout(sequenceTimer);
@@ -310,6 +317,7 @@
 		afterSequence = [];
 		pendingShield = false;
 		trapStage = null;
+		trainerStage = null;
 		sequenceBusy = false;
 		knockoutsHeld = false;
 		knockoutFx = [];
@@ -634,38 +642,35 @@
 		);
 	}
 
-	export function demoTrainer(cardName: string, card: TcgCard) {
+	/** 시연: 경기 상태는 바꾸지 않는다 */
+	export function demoTrainer(shown: TcgCard) {
 		if (sequenceBusy) return;
+		const cardName = shown.name;
 		const oppId: PlayerId = viewerId === 'p1' ? 'p2' : 'p1';
 		const front = (owner: PlayerId, slotIndex: number) => ({ owner, zone: 'front' as const, slotIndex });
 		const bench = (owner: PlayerId, slotIndex: number) => ({ owner, zone: 'bench' as const, slotIndex });
-		const mine = front(viewerId, selectedAttackerSlot);
+		const row = [0, 1, 2].map((i) => front(viewerId, i));
+		const deck = startingDecks[viewerId];
+		const basics = deck.filter((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
 		const plays: Record<string, Partial<TacticalTrainerPlay>> = {
+			몬스터볼: { targets: [], drawn: basics.slice(0, 1) },
+			'박사의 연구': { targets: [], drawn: deck.slice(0, 2) },
 			상처약: { amount: 20 },
 			민화: { amount: 50 },
-			강연: { amount: 30, targets: [0, 1, 2].map((i) => front(viewerId, i)) },
-			비주기: { amount: 20, targets: [0, 1, 2].map((i) => front(viewerId, i)) },
+			강연: { amount: 30, targets: row },
+			비주기: { amount: 20, targets: row },
 			마티스: { sources: [bench(viewerId, 0), bench(viewerId, 2)] },
 			초련: { targets: [front(oppId, selectedTargetSlot)], sources: [bench(oppId, 0)] }
 		};
-		demoSeq += 1;
-		const id = `demo-trainer-${demoSeq}`;
-		const durationMs = getCardVfxDurationMs('trainer-play');
-		localCardVfx = {
-			id,
-			kind: 'trainer-play',
-			actor: viewerId,
-			card,
-			element: 'Colorless',
-			headline: '',
-			subline: '',
-			durationMs,
-			quiet: true,
-			trainer: { cardName, owner: viewerId, targets: [mine], sources: [], ...plays[cardName] }
-		};
-		later(durationMs, () => {
-			if (localCardVfx?.id === id) localCardVfx = null;
-		});
+		const card: TacticalCard = { ...shown, tactical: { kind: 'standard', cpCost: 0 } };
+		showTrainer(card, viewerId, () => ({
+			cardName,
+			owner: viewerId,
+			targets: [front(viewerId, selectedAttackerSlot)],
+			sources: [],
+			drawn: [],
+			...plays[cardName]
+		}));
 	}
 
 	export function demoResult(won: boolean) {
@@ -766,6 +771,38 @@
 		}, 2100);
 	}
 
+	function findSpot(instanceId: string): TacticalSpot | undefined {
+		for (const { id: owner, frontRow, bench } of [match.p1, match.p2]) {
+			for (const [zone, slots] of [['front', frontRow], ['bench', bench]] as const) {
+				const slotIndex = slots.findIndex((m) => m?.instanceId === instanceId);
+				if (slotIndex >= 0) return { owner, zone, slotIndex };
+			}
+		}
+	}
+
+	/** 서포트나 아이템: 카드가 가운데에서 열린 다음에 apply로 효과를 일으키고 이펙트를 보여 준다 */
+	function showTrainer(card: TacticalCard, owner: PlayerId, apply: () => TacticalTrainerPlay | null) {
+		vfxSeq += 1;
+		const id = `trainer-${vfxSeq}`;
+		sequenceBusy = true;
+		trainerStage = {
+			id,
+			card,
+			phase: 'open',
+			play: { cardName: card.name, owner, targets: [], sources: [], drawn: [] }
+		};
+		const finish = () => {
+			trainerStage = null;
+			advanceSequence();
+		};
+		scheduleStep(TRAINER_OPEN_MS, () => {
+			const play = apply();
+			if (!play) return finish();
+			trainerStage = { id, card, phase: 'effect', play };
+			scheduleStep(getTrainerFx(card.name).ms, finish);
+		});
+	}
+
 	function emitCardVfx(
 		kind: CardPlayVfxKind,
 		card: TacticalCard,
@@ -790,8 +827,8 @@
 			targetInstanceId,
 			stadiumTheme: card.tactical.stadiumTheme,
 			durationMs,
-			quiet: PLACEMENT_VFX_KINDS.has(kind) || kind === 'trainer-play',
-			trainer: kind === 'trainer-play' ? (match.trainerPlay ?? undefined) : undefined
+			quiet: PLACEMENT_VFX_KINDS.has(kind),
+			spot: targetInstanceId ? findSpot(targetInstanceId) : undefined
 		};
 		later(durationMs, () => {
 			if (localCardVfx?.id === id) localCardVfx = null;
@@ -965,6 +1002,16 @@
 		const step = aiActions.next();
 		if (!step.done) {
 			const action = step.value;
+			if (action?.kind === 'trainer-play') {
+				const actions = aiActions;
+				showTrainer(action.card, 'p2', () => {
+					match.trainerPlay = null;
+					actions.next();
+					return match.trainerPlay;
+				});
+				aiDelay = AI_THINK_MS;
+				return;
+			}
 			if (action) {
 				const { kind, card, headline, subline, targetInstanceId, hidden } = action;
 				emitCardVfx(kind, card, 'p2', headline, subline, targetInstanceId, hidden);
@@ -1168,15 +1215,19 @@
 		card: TacticalCard,
 		picked?: Parameters<typeof playTacticalFieldOrSupporter>[2]
 	) {
+		if (card.supertype === 'Trainer' && card.tactical.kind === 'standard') {
+			const blocked = getTrainerBlockReason(match, card);
+			if (blocked) return showError(blocked);
+			selectedHandCardId = null;
+			return showTrainer(card, match.activePlayer, () => {
+				const err = playTacticalFieldOrSupporter(match, card.id, picked);
+				showError(err);
+				return err ? null : match.trainerPlay;
+			});
+		}
 		const err = playTacticalFieldOrSupporter(match, card.id, picked);
 		if (err) return showError(err);
-		emitCardVfx(
-			card.tactical.kind === 'field' ? 'field-deploy' : 'trainer-play',
-			card,
-			viewerId,
-			card.tactical.kind === 'field' ? `🏟️ 공유 필드 [${card.name}] 전개!` : `✨ 서포트 [${card.name}]!`,
-			card.tactical.fieldEffect ?? card.trainerEffect ?? '즉시 효과 발동'
-		);
+		emitCardVfx('field-deploy', card, viewerId, `🏟️ 공유 필드 [${card.name}] 전개!`, card.tactical.fieldEffect ?? '');
 		selectedHandCardId = null;
 	}
 
@@ -1256,7 +1307,7 @@
 	function startAim(attackerSlot: number, first?: TacticalSpot) {
 		if (!canAct || resolvingAttack) return;
 		if (getTacticalPlayer(match, viewerId).attackedThisTurn) {
-			return showError('이번 턴 공격을 마쳤습니다. 턴 종료를 눌러 주세요.');
+			return showError('이번 턴 공격을 마쳤습니다. 함정을 놓거나 턴을 끝내세요.');
 		}
 		selectedAttackerSlot = attackerSlot;
 		selectedHandCardId = null;
@@ -1714,6 +1765,7 @@
 	knockouts={knockoutFx}
 	{knockoutsHeld}
 	{trapStage}
+	{trainerStage}
 	choice={boardChoice}
 	opening={opening
 		? {
@@ -1830,8 +1882,8 @@
 	</div>
 {/if}
 
-{#if trapStage || resolvingAttack}
-	<!-- 함정이 진행되는 동안 다른 조작을 막고, 누르면 지금 단계를 넘긴다 -->
+{#if trapStage || trainerStage || resolvingAttack}
+	<!-- 함정이나 서포트가 진행되는 동안 다른 조작을 막고, 누르면 지금 단계를 넘긴다 -->
 	<button type="button" class="sequence-skip" aria-label="다음 단계로" onclick={skipStep}></button>
 {/if}
 

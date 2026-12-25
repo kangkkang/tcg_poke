@@ -36,6 +36,7 @@
 		type CardPlayVfxEvent,
 		type ChainLink,
 		type StadiumThemeId,
+		type TrainerStage,
 		type TrapStage
 	} from './battle-vfx';
 	import './battle-motions.css';
@@ -67,6 +68,7 @@
 		knockouts: TacticalKnockout[];
 		knockoutsHeld: boolean;
 		trapStage: TrapStage | null;
+		trainerStage: TrainerStage | null;
 		/** 판에서 자리를 고르는 중 */
 		choice: BoardChoice | null;
 		/** 먼저 할 쪽을 정하는 동전 던지기. 끝났으면 null */
@@ -133,6 +135,7 @@
 		knockouts,
 		knockoutsHeld,
 		trapStage,
+		trainerStage,
 		choice,
 		aim,
 		clock,
@@ -197,6 +200,8 @@
 	/** 2인 대전은 한 화면을 같이 보므로 시작 손패를 뒷면으로 받는다 */
 	const dealsHidden = $derived(opening !== null && match.mode === 'local-pvp');
 
+	/** 가운데에서 열리는 중이라 손패에서 비워 둘 카드 */
+	const openingCardId = $derived(trainerStage?.phase === 'open' ? trainerStage.card.id : null);
 	const isShiny = (card: TacticalCard) => ['gold', 'prism'].includes(getHoloGrade(card));
 	function deal(side: HandSide): number {
 		dealt = { match, sides: dealt.match === match ? [...dealt.sides, side] : [side] };
@@ -212,6 +217,13 @@
 		queueMicrotask(() => flights.remember(ids));
 	});
 	$effect(() => flights.setPaused(calm));
+	$effect(() => {
+		if (!trainerStage) flights.release();
+	});
+	/** 독수로 되돌아오는 카드는 빛이 손패에 닿을 때 보인다 */
+	const returningId = $derived(
+		trainerStage?.play.cardName === '독수' ? trainerStage.play.leaving?.id : undefined
+	);
 	function drawIn(side: HandSide, card: TacticalCard, index: number) {
 		return (el: HTMLElement) =>
 			untrack(() => {
@@ -222,11 +234,11 @@
 					angle: mine ? angle : -angle,
 					back: mine && !dealsHidden ? OFFICIAL_CARD_BACK_URL : null,
 					glow: mine && !dealsHidden && isShiny(card),
-					waitMs: cardVfx?.trainer ? (getTrainerFx(cardVfx.trainer.cardName).drawDelayMs ?? 0) : 0
+					waitMs: trainerStage ? (getTrainerFx(trainerStage.play.cardName).drawMs ?? 0) : 0
 				});
 			});
 	}
-	/** 공격한 뒤에는 턴 종료만 남는다 */
+	/** 공격한 뒤에는 함정 놓기와 턴 종료만 남는다 */
 	const canPlay = $derived(isMyTurn && !me.attackedThisTurn);
 	const picked = $derived(me.hand.find((c) => c.id === selectedHandCardId) ?? null);
 	const attacker = $derived(me.frontRow[selectedAttackerSlot]);
@@ -330,19 +342,6 @@
 		!mon || mon.faceDown
 			? 0
 			: side.turnDamageBoost + (mon.card.types?.includes('Fire') ? side.fireDamageBoost : 0);
-	/** 두 덱에 있는 서포트와 아이템의 이름 */
-	const trainerNames = $derived(
-		[
-			...new Set(
-				[match.p1, match.p2]
-					.flatMap((p) => [...p.deck, ...p.hand, ...p.prizes, ...p.discard])
-					.filter((c) => c.supertype === 'Trainer' && c.tactical.kind === 'standard')
-					.map((c) => c.name)
-			)
-		]
-			.sort()
-			.join(',')
-	);
 	const minutes = (seconds: number) =>
 		`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
@@ -486,7 +485,7 @@
 		{trapStage}
 		{holoProjection}
 		viewingPlayerId={viewerId}
-		{trainerNames}
+		{trainerStage}
 	/>
 
 	{#if aim && aim.targets.length > 0}
@@ -524,7 +523,8 @@
 		{#each oppHand as card, i (card.id)}
 			<div
 				class="opp-card"
-				class:arriving={arrivingCardIds.includes(card.id)}
+				class:arriving={arrivingCardIds.includes(card.id) || openingCardId === card.id}
+				class:returning={returningId === card.id}
 				style={fanStyle(i, oppHand.length)}
 			>
 				<img src={OFFICIAL_CARD_BACK_URL} alt="" draggable="false" {@attach drawIn('opp', card, i)} />
@@ -585,15 +585,7 @@
 				{/if}
 			</button>
 		{/if}
-		{#if cardVfx?.trainer}
-			{@const play = cardVfx.trainer}
-			{#key cardVfx.id}
-				<div class="trainer-plate" class:opp={play.owner !== viewerId} role="status">
-					<strong>{play.owner === viewerId ? '' : '상대 '}{play.cardName}</strong>
-					{getTrainerFx(play.cardName).summary}
-				</div>
-			{/key}
-		{:else if notice}
+		{#if notice}
 			{#key notice.id}
 				<div class="notice" role="status">{notice.text}</div>
 			{/key}
@@ -616,7 +608,7 @@
 				compact={!wide}
 				turnNumber={match.turnNumber}
 				{trap}
-				dropHint={canPlay && picked?.tactical.kind === 'trap' && trap === null}
+				dropHint={isMyTurn && picked?.tactical.kind === 'trap' && trap === null}
 				onSlotClick={() => clickSlot(me.id, 'trap', i, () => onClickMyTrapSlot(i))}
 				onFireTrap={() => onFireFreeTrap(i)}
 				{onInspect}
@@ -650,7 +642,8 @@
 			<div
 				class="hand-card"
 				class:picked={isPicked}
-				class:arriving={arrivingCardIds.includes(card.id)}
+				class:arriving={arrivingCardIds.includes(card.id) || openingCardId === card.id}
+				class:returning={returningId === card.id}
 				style={fanStyle(i, myHand.length)}
 			>
 				<div class="hand-visual" {@attach drawIn('me', card, i)}>
