@@ -4856,7 +4856,7 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	{#if attackVfx && atkElem}
 		{#key attackVfx.id}
 			<div
-				class="attack-fx style-{atkElem.attackStyle} phase-{attackVfx.phase}"
+				class="attack-fx"
 				class:from-viewer={attackerIsViewer}
 				class:from-opponent={!attackerIsViewer}
 				style="--atk-pri:{atkElem.primary}; --atk-sec:{atkElem.secondary}; --atk-glow:{atkElem.glow};"
@@ -4896,78 +4896,12 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 				{#key attackVfx.phase}
 				<div
 					class="target-zone"
-					class:anchored={gpuReady && hitPoint !== null}
-					style={gpuReady && hitPoint ? `left:${hitPoint.x}px; top:${hitPoint.y}px` : undefined}
+					class:anchored={hitPoint !== null}
+					style={hitPoint ? `left:${hitPoint.x}px; top:${hitPoint.y}px` : undefined}
 				>
-					{#if gpuReady}
-						<!-- 공격 이펙트는 BattleFxCanvas가 그린다 -->
-					{:else if atkElem.attackStyle === 'fire-eruption'}
-						<div class="fire-stream"></div>
-						<div class="burst-ring r1"></div>
-						<div class="burst-ring r2"></div>
-						{#each SPARK_DIRS as deg (deg)}
-							<span class="radial-spark" style="--sdeg:{deg}deg">🔥</span>
-						{/each}
-					{:else if atkElem.attackStyle === 'thunder-strike'}
-						<svg viewBox="0 0 220 280" class="lightning-svg">
-							<polyline
-								points="115,0 78,92 128,98 66,190 120,194 85,275"
-								fill="none"
-								stroke="#fef08a"
-								stroke-width="8"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/>
-							<polyline
-								points="145,15 112,88 152,112 98,225"
-								fill="none"
-								stroke="#38bdf8"
-								stroke-width="4"
-							/>
-						</svg>
-						<div class="burst-ring electric"></div>
-						{#each SPARK_DIRS as deg (deg)}
-							<span class="radial-spark" style="--sdeg:{deg}deg">⚡</span>
-						{/each}
-					{:else if atkElem.attackStyle === 'psychic-nova'}
-						<div class="psy-blackhole"></div>
-						<div class="psy-orbit o1"></div>
-						<div class="psy-orbit o2"></div>
-						{#each SPARK_DIRS as deg (deg)}
-							<span class="radial-spark" style="--sdeg:{deg}deg">🔮</span>
-						{/each}
-					{:else if atkElem.attackStyle === 'hydro-vortex'}
-						<div class="hydro-beam"></div>
-						<div class="burst-ring aqua"></div>
-						{#each SPARK_DIRS as deg (deg)}
-							<span class="radial-spark" style="--sdeg:{deg}deg">💧</span>
-						{/each}
-					{:else if atkElem.attackStyle === 'leaf-tempest'}
-						<svg viewBox="0 0 220 220" class="slash-svg">
-							<path d="M24,190 Q110,95 196,28" stroke="#4ade80" stroke-width="9" fill="none" stroke-linecap="round" />
-							<path d="M28,34 Q110,115 194,192" stroke="#a7f3d0" stroke-width="7" fill="none" stroke-linecap="round" />
-						</svg>
-						{#each SPARK_DIRS as deg (deg)}
-							<span class="radial-spark" style="--sdeg:{deg}deg">🍃</span>
-						{/each}
-					{:else if atkElem.attackStyle === 'meteor-impact'}
-						<div class="fist-crater">🥊</div>
-						<div class="burst-ring heavy"></div>
-						{#each SPARK_DIRS as deg (deg)}
-							<span class="radial-spark" style="--sdeg:{deg}deg">💥</span>
-						{/each}
-					{:else if atkElem.attackStyle === 'shadow-claw'}
-						<svg viewBox="0 0 220 220" class="slash-svg">
-							<line x1="35" y1="30" x2="185" y2="180" stroke="#818cf8" stroke-width="8" stroke-linecap="round" />
-							<line x1="65" y1="20" x2="205" y2="160" stroke="#c084fc" stroke-width="7" stroke-linecap="round" />
-							<line x1="15" y1="55" x2="160" y2="200" stroke="#6366f1" stroke-width="8" stroke-linecap="round" />
-						</svg>
-					{:else}
-						<svg viewBox="0 0 220 220" class="slash-svg">
-							<line x1="20" y1="110" x2="200" y2="110" stroke="#f8fafc" stroke-width="8" stroke-linecap="round" />
-							<line x1="110" y1="20" x2="110" y2="200" stroke="#94a3b8" stroke-width="6" stroke-linecap="round" />
-						</svg>
-						<div class="burst-ring"></div>
+					{#if !gpuReady && attackVfx.phase === 'impact'}
+						<!-- GPU 이펙트를 못 쓰는 동안에만 나오는 타입 색 충격 -->
+						<div class="soft-hit"></div>
 					{/if}
 
 					<!-- Giant 3D Floating Damage Number on Impact -->
@@ -5194,80 +5128,32 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		transform: translate(-50%, -50%);
 	}
 
-	.fire-stream {
-		width: 96px;
-		height: 230px;
-		border-radius: 999px;
-		background: radial-gradient(circle, #fef08a 10%, #f97316 52%, rgba(239, 68, 68, 0) 76%);
-		filter: blur(4px);
-		animation: streamBlast 0.55s ease-out forwards;
-	}
-	.hydro-beam {
-		width: 82px;
-		height: 230px;
-		border-radius: 999px;
-		background: radial-gradient(circle, #e0f2fe 14%, #38bdf8 52%, rgba(37, 99, 235, 0) 76%);
-		animation: streamBlast 0.55s ease-out forwards;
-	}
-	.lightning-svg {
-		width: 210px;
-		height: 250px;
-		filter: drop-shadow(0 0 18px #facc15) drop-shadow(0 0 32px #38bdf8);
-		animation: boltFlicker 0.45s steps(2, end) infinite;
-	}
-	.slash-svg {
-		width: 210px;
-		height: 210px;
-		filter: drop-shadow(0 0 16px var(--atk-pri));
-		animation: slashCut 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-	}
-	.psy-blackhole {
-		width: 110px;
-		height: 110px;
-		border-radius: 50%;
-		background: radial-gradient(circle, #090314 34%, #a855f7 68%, transparent 76%);
-		box-shadow: 0 0 38px #c084fc;
-		animation: corePulse 0.6s ease-in-out infinite alternate;
-	}
-	.psy-orbit {
+	.soft-hit,
+	.soft-hit::after {
 		position: absolute;
-		width: 185px;
-		height: 82px;
+		width: 190px;
+		height: 190px;
 		border-radius: 50%;
-		border: 3px solid #ec4899;
-		transform: rotate(28deg);
-		animation: spinCwFast 0.9s linear infinite;
 	}
-	.psy-orbit.o2 {
-		border-color: #38bdf8;
-		transform: rotate(-34deg);
+	.soft-hit {
+		background: radial-gradient(circle, #fff 0%, var(--atk-sec) 22%, var(--atk-pri) 44%, transparent 68%);
+		animation: softHit 0.5s ease-out both;
 	}
-	.fist-crater {
-		font-size: 4.2rem;
-		filter: drop-shadow(0 0 24px #fb923c);
-		animation: cardZoomIn 0.32s cubic-bezier(0.18, 1.4, 0.4, 1);
+	.soft-hit::after {
+		content: '';
+		inset: 0;
+		border: 3px solid var(--atk-sec);
+		animation: ringExpand 0.55s ease-out both;
 	}
-
-	.burst-ring {
-		position: absolute;
-		width: 180px;
-		height: 180px;
-		border-radius: 50%;
-		border: 4px solid var(--atk-pri);
-		box-shadow: 0 0 30px var(--atk-glow);
-		animation: ringExpand 0.62s ease-out forwards;
-	}
-	.burst-ring.r2 {
-		width: 120px;
-		height: 120px;
-		border-color: #fef08a;
-		animation-delay: 0.08s;
-	}
-
-	.radial-spark {
-		position: absolute;
-		font-size: 1.25rem;
-		animation: sparkFly 0.62s ease-out forwards;
+	@keyframes softHit {
+		from {
+			transform: scale(0.35);
+			opacity: 1;
+		}
+		to {
+			transform: scale(1.15);
+			opacity: 0;
+		}
 	}
 
 	.damage-pop {
@@ -5470,14 +5356,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 			opacity: 0;
 		}
 	}
-	@keyframes corePulse {
-		from {
-			transform: scale(0.75);
-		}
-		to {
-			transform: scale(1.2);
-		}
-	}
 	@keyframes slashIn {
 		from {
 			transform: skewX(-8deg) translateX(-90px);
@@ -5486,20 +5364,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		to {
 			transform: skewX(-8deg) translateX(0);
 			opacity: 1;
-		}
-	}
-	@keyframes streamBlast {
-		0% {
-			transform: scaleY(0.2) scaleX(0.5);
-			opacity: 0.95;
-		}
-		60% {
-			transform: scaleY(1.15) scaleX(1.2);
-			opacity: 1;
-		}
-		100% {
-			transform: scaleY(1.3) scaleX(0.4);
-			opacity: 0;
 		}
 	}
 	@keyframes boltFlicker {
@@ -5513,25 +5377,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 		}
 		100% {
 			opacity: 1;
-		}
-	}
-	@keyframes slashCut {
-		0% {
-			transform: scale(0.4) rotate(-18deg);
-			opacity: 0;
-		}
-		45% {
-			transform: scale(1.12) rotate(0deg);
-			opacity: 1;
-		}
-		100% {
-			transform: scale(1.25);
-			opacity: 0.15;
-		}
-	}
-	@keyframes spinCwFast {
-		to {
-			transform: rotate(388deg);
 		}
 	}
 	@keyframes sparkFly {
@@ -6174,17 +6019,6 @@ export function resolveStadiumTheme(
 	}
 }
 
-export type AttackVfxStyle =
-	| 'fire-eruption'
-	| 'thunder-strike'
-	| 'psychic-nova'
-	| 'hydro-vortex'
-	| 'leaf-tempest'
-	| 'meteor-impact'
-	| 'shadow-claw'
-	| 'steel-laser'
-	| 'star-slash';
-
 export interface ElementVfxSpec {
 	element: string;
 	koName: string;
@@ -6192,7 +6026,6 @@ export interface ElementVfxSpec {
 	primary: string;
 	secondary: string;
 	glow: string;
-	attackStyle: AttackVfxStyle;
 	motionType: 'flame-charge' | 'volt-dash' | 'psy-warp' | 'aqua-surge' | 'blade-spin' | 'heavy-slam';
 }
 
@@ -6204,7 +6037,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#f97316',
 		secondary: '#ef4444',
 		glow: 'rgba(249, 115, 22, 0.78)',
-		attackStyle: 'fire-eruption',
 		motionType: 'flame-charge'
 	},
 	Lightning: {
@@ -6214,7 +6046,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#facc15',
 		secondary: '#38bdf8',
 		glow: 'rgba(250, 204, 21, 0.82)',
-		attackStyle: 'thunder-strike',
 		motionType: 'volt-dash'
 	},
 	Psychic: {
@@ -6224,7 +6055,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#c084fc',
 		secondary: '#ec4899',
 		glow: 'rgba(192, 132, 252, 0.8)',
-		attackStyle: 'psychic-nova',
 		motionType: 'psy-warp'
 	},
 	Water: {
@@ -6234,7 +6064,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#38bdf8',
 		secondary: '#2563eb',
 		glow: 'rgba(56, 189, 248, 0.8)',
-		attackStyle: 'hydro-vortex',
 		motionType: 'aqua-surge'
 	},
 	Grass: {
@@ -6244,7 +6073,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#4ade80',
 		secondary: '#10b981',
 		glow: 'rgba(74, 222, 128, 0.78)',
-		attackStyle: 'leaf-tempest',
 		motionType: 'blade-spin'
 	},
 	Fighting: {
@@ -6254,7 +6082,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#fb923c',
 		secondary: '#b45309',
 		glow: 'rgba(251, 146, 60, 0.8)',
-		attackStyle: 'meteor-impact',
 		motionType: 'heavy-slam'
 	},
 	Darkness: {
@@ -6264,7 +6091,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#818cf8',
 		secondary: '#312e81',
 		glow: 'rgba(99, 102, 241, 0.78)',
-		attackStyle: 'shadow-claw',
 		motionType: 'blade-spin'
 	},
 	Metal: {
@@ -6274,7 +6100,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#e2e8f0',
 		secondary: '#64748b',
 		glow: 'rgba(226, 232, 240, 0.8)',
-		attackStyle: 'steel-laser',
 		motionType: 'heavy-slam'
 	},
 	Colorless: {
@@ -6284,7 +6109,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#f8fafc',
 		secondary: '#94a3b8',
 		glow: 'rgba(248, 250, 252, 0.75)',
-		attackStyle: 'star-slash',
 		motionType: 'volt-dash'
 	}
 };
@@ -6376,6 +6200,7 @@ export interface AttackMotionVfxEvent {
 #### C-4. 3D 스타디움 배경 컴포넌트 원문 (`src/lib/components/battle/BattleStadiumBackdrop.svelte`)
 ```svelte
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		getElementVfx,
 		resolveStadiumTheme,
@@ -6389,11 +6214,38 @@ export interface AttackMotionVfxEvent {
 		compact?: boolean;
 	}
 
-	let { themeId, myElement = 'Fire', oppElement = 'Lightning', compact = false }: Props = $props();
+	let { themeId, myElement, oppElement, compact = false }: Props = $props();
 
-	const stadium = $derived(resolveStadiumTheme(themeId, myElement));
-	const mySpec = $derived(getElementVfx(myElement));
-	const oppSpec = $derived(getElementVfx(oppElement));
+	// 포켓몬이 기절해 자리가 비어도 배경색은 다음 포켓몬이 정해질 때까지 그대로 둔다
+	let lastMine = 'Fire';
+	let lastOpp = 'Lightning';
+	const mine = $derived((lastMine = myElement ?? lastMine));
+	const theirs = $derived((lastOpp = oppElement ?? lastOpp));
+
+	const stadium = $derived(resolveStadiumTheme(themeId, mine));
+	const sceneStyle = $derived(
+		[
+			`--sky-top:${stadium.skyTop}`,
+			`--sky-mid:${stadium.skyMid}`,
+			`--floor-glow:${stadium.floorGlow}`,
+			`--grid-color:${stadium.gridColor}`,
+			`--my-aura:${getElementVfx(mine).glow}`,
+			`--opp-aura:${getElementVfx(theirs).glow}`
+		].join(';')
+	);
+
+	/** 새 배경이 다 그려질 때까지 앞 배경을 밑에 남겨 두는 시간 */
+	const SCENE_SWAP_MS = 900;
+	let scenes = $state.raw([{ id: 0, style: untrack(() => sceneStyle) }]);
+	$effect(() => {
+		const style = sceneStyle;
+		untrack(() => {
+			const top = scenes[scenes.length - 1];
+			if (top.style !== style) scenes = [...scenes.slice(-1), { id: top.id + 1, style }];
+		});
+		const timer = setTimeout(() => (scenes = scenes.slice(-1)), SCENE_SWAP_MS);
+		return () => clearTimeout(timer);
+	});
 
 	const PARTICLES = Array.from({ length: 14 }, (_, idx) => ({
 		id: idx,
@@ -6407,26 +6259,20 @@ export interface AttackMotionVfxEvent {
 <div
 	class="stadium-backdrop"
 	class:compact
-	style="
-		--sky-top: {stadium.skyTop};
-		--sky-mid: {stadium.skyMid};
-		--floor-glow: {stadium.floorGlow};
-		--grid-color: {stadium.gridColor};
-		--rune-color: {stadium.runeColor};
-		--my-aura: {mySpec.glow};
-		--opp-aura: {oppSpec.glow};
-	"
+	style="--rune-color:{stadium.runeColor}"
 	aria-hidden="true"
 >
-	<!-- 1. Deep Cosmic & Elemental Clash Aurora -->
-	<div class="sky-nebula"></div>
-	<div class="clash-beam opp-beam"></div>
-	<div class="clash-beam my-beam"></div>
-
-	<!-- 2. 3D Perspective Holo Arena Court Grid -->
-	<div class="arena-floor-wrap">
-		<div class="arena-grid"></div>
-	</div>
+	<!-- 1. 하늘과 바닥. 색이 바뀌면 새 장면을 위에 겹쳐 서서히 드러낸다 -->
+	{#each scenes as scene (scene.id)}
+		<div class="scene" class:incoming={scene.id > 0} style={scene.style}>
+			<div class="sky-nebula"></div>
+			<div class="clash-beam opp-beam"></div>
+			<div class="clash-beam my-beam"></div>
+			<div class="arena-floor-wrap">
+				<div class="arena-grid"></div>
+			</div>
+		</div>
+	{/each}
 
 	<!-- 3. Rotating Center Poké-Rune Battle Circle -->
 	<div class="center-sigil">
@@ -6484,7 +6330,20 @@ export interface AttackMotionVfxEvent {
 		border-radius: inherit;
 		pointer-events: none;
 		z-index: 0;
+	}
+	.scene {
+		position: absolute;
+		inset: 0;
 		background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 52%, #050814 100%);
+		will-change: opacity;
+	}
+	.scene.incoming {
+		animation: sceneIn 0.5s ease-out both;
+	}
+	@keyframes sceneIn {
+		from {
+			opacity: 0;
+		}
 	}
 
 	.sky-nebula {
@@ -6493,17 +6352,14 @@ export interface AttackMotionVfxEvent {
 		background:
 			radial-gradient(circle at 50% 48%, var(--floor-glow), transparent 56%),
 			radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.06), transparent 45%);
-		filter: blur(8px);
 	}
 
 	.clash-beam {
 		position: absolute;
-		left: 8%;
-		right: 8%;
-		height: 44%;
-		filter: blur(34px);
+		left: 0;
+		right: 0;
+		height: 52%;
 		opacity: 0.42;
-		transition: background 0.5s ease;
 	}
 	.opp-beam {
 		top: -8%;

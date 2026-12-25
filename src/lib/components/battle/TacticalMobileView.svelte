@@ -100,10 +100,10 @@
 			: null
 	);
 	let atkSpec = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
-	let myDomElem = $derived(activeAttacker?.card.types?.[0] ?? 'Psychic');
+	let myDomElem = $derived(activeAttacker?.card.types?.[0]);
 	let oppDomElem = $derived(
 		// 뒷면 카드의 속성이 배경색으로 드러나지 않게 함
-		(activeTarget && !activeTarget.faceDown ? activeTarget.card.types?.[0] : undefined) ?? 'Fire'
+		activeTarget && !activeTarget.faceDown ? activeTarget.card.types?.[0] : undefined
 	);
 	let chainDefender = $derived(
 		match.pendingChain ? getTacticalPlayer(match, match.pendingChain.defender) : null
