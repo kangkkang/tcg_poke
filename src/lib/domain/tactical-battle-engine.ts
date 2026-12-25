@@ -114,6 +114,7 @@ function setupSide(
 		deck: pool,
 		prizes,
 		discard: [],
+		rescue: null,
 		trashedEnergy: 0,
 		summonedThisTurn: false,
 		energyAttachedThisTurn: false,
@@ -275,6 +276,7 @@ export function summonTacticalMonster(
 	me.hand.splice(cardIdx, 1);
 	me.frontRow[slotIndex] = createMonsterSlot(card, slotIndex, faceDown, match.turnNumber);
 	me.summonedThisTurn = true;
+	me.rescue = null;
 
 	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
 	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
@@ -584,6 +586,7 @@ export function placeOnBench(
 	me.hand.splice(cardIdx, 1);
 	me.bench[benchIndex] = createMonsterSlot(card, benchIndex, false, match.turnNumber);
 	me.summonedThisTurn = true;
+	me.rescue = null;
 	pushTacticalLog(match, me.id, `대기 ${benchIndex + 1}에 '${card.name}' 배치!`, 'rule');
 	return null;
 }

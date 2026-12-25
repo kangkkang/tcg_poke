@@ -661,7 +661,7 @@
 		const lost = match.winner !== null && match.winner !== mineId;
 		if (match.endedBy === 'deck-out') return lost ? '내 덱이 바닥났어요' : '상대 덱이 바닥났어요';
 		if (match.endedBy === 'wipe-out') {
-			return lost ? '내 포켓몬이 모두 쓰러졌어요' : '상대 포켓몬이 모두 쓰러졌어요';
+			return lost ? '포켓몬을 다시 내보내지 못했어요' : '상대가 포켓몬을 내보내지 못했어요';
 		}
 		const taken = (p: typeof mine) => p.targetKnockouts - p.prizes.length;
 		return `프라이즈 ${taken(mine)} : ${taken(other)}`;
@@ -1523,12 +1523,16 @@
 		if (resolvingAttack || opening || choosing) return;
 		const blocked = getEndTurnBlockReason(match);
 		if (blocked) return showError(blocked);
-		const canAttack = getTacticalPlayer(match, viewerId).frontRow.some(
-			(mon) => getReadiness(match, mon)?.ready
-		);
-		if (canAttack && warnedTurn !== match.turnNumber) {
+		const { frontRow, rescue } = getTacticalPlayer(match, viewerId);
+		const warning =
+			rescue?.turnsLeft === 1
+				? '지금 끝내면 집니다. 끝내려면 한 번 더 누르세요.'
+				: frontRow.some((mon) => getReadiness(match, mon)?.ready)
+					? '공격할 수 있습니다. 끝내려면 한 번 더 누르세요.'
+					: null;
+		if (warning && warnedTurn !== match.turnNumber) {
 			warnedTurn = match.turnNumber;
-			return showError('공격할 수 있습니다. 끝내려면 한 번 더 누르세요.');
+			return showError(warning);
 		}
 		aiming = null;
 		runTurnChange(() => endTacticalTurn(match), 0);

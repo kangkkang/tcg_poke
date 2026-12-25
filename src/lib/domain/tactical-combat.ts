@@ -33,6 +33,7 @@ import {
 	getTacticalOpponent,
 	getTacticalPlayer,
 	pushTacticalLog,
+	countDownRescue,
 	resolveTacticalVictoryCheck,
 	sweepKnockouts,
 	triggerMonsterFlip
@@ -912,6 +913,8 @@ export function endTacticalTurn(match: TacticalMatchState) {
 	sweepKnockouts(match);
 	if (match.winner) return;
 	fillEmptyFront(match, ending);
+	countDownRescue(match, ending);
+	if (match.winner) return;
 
 	const nextId = match.activePlayer === 'p1' ? 'p2' : 'p1';
 	match.activePlayer = nextId;
@@ -1102,6 +1105,13 @@ export function* tacticalAiActions(match: TacticalMatchState): Generator<Tactica
 				subline: supCard.trainerEffect ?? '공격력 +20 & 1드로우'
 			};
 		}
+	}
+
+	// 카드를 써서 기본 포켓몬을 새로 얻었으면 빈 출전 존에 내보낸다
+	const drewBasic = ai.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+	if (!ai.frontRow.some(Boolean) && !ai.summonedThisTurn && drewBasic) {
+		yield* tacticalAiActions(match);
+		return;
 	}
 
 	while (ai.trapRow.some((s) => s === null)) {

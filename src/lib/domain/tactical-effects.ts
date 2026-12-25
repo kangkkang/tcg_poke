@@ -1,9 +1,10 @@
 import { getActiveAbilitySpecs, type SpecialCondition } from './ability-effects';
 import type { PlayerId } from './battle-engine';
-import type {
-	TacticalMatchState,
-	TacticalMonsterSlot,
-	TacticalPlayerState
+import {
+	RESCUE_TURNS,
+	type TacticalMatchState,
+	type TacticalMonsterSlot,
+	type TacticalPlayerState
 } from './tactical-types';
 
 let logSeq = 1;
@@ -102,23 +103,33 @@ export function applyEnterOrEvolveAbilities(
 	}
 }
 
-/** 포켓몬이 하나도 남지 않았고 손패에도 내보낼 포켓몬이 없으면 진다 */
-function resolveWipeOut(match: TacticalMatchState) {
-	const wiped = [match.p1, match.p2].filter((side) => {
-		if ([...side.frontRow, ...side.bench].some(Boolean)) return false;
-		if (side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom)) return false;
+/** 전멸했고 손패에도 내보낼 포켓몬이 없는 쪽의 카운트다운을 시작한다 */
+function updateRescue(match: TacticalMatchState) {
+	for (const side of [match.p1, match.p2]) {
+		if ([...side.frontRow, ...side.bench].some(Boolean)) {
+			side.rescue = null;
+			continue;
+		}
 		// 첫 차례를 마치기 전의 빈 판은 전멸이 아니다
 		const firstTurn = side.id === match.firstPlayer ? 1 : 2;
-		return match.turnNumber > firstTurn || match.knockouts.some((k) => k.owner === side.id);
-	});
-	if (wiped.length === 0) return;
-	const winner =
-		wiped.length === 2
-			? getTacticalPlayer(match, match.activePlayer)
-			: getTacticalOpponent(match, wiped[0].id);
+		const played =
+			match.turnNumber > firstTurn || match.knockouts.some((k) => k.owner === side.id);
+		const canSummon = side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+		if (side.rescue || !played || canSummon) continue;
+		side.rescue = { turnsLeft: RESCUE_TURNS, startedTurn: match.turnNumber };
+		pushTacticalLog(match, side.id, `포켓몬이 모두 쓰러졌습니다. ${RESCUE_TURNS}턴 안에 내보내야 합니다.`, 'rule');
+	}
+}
+
+/** 전멸한 채로 자기 턴을 끝내면 남은 턴을 줄이고, 다 쓰면 진다 */
+export function countDownRescue(match: TacticalMatchState, side: TacticalPlayerState) {
+	if (!side.rescue || side.rescue.startedTurn === match.turnNumber) return;
+	side.rescue.turnsLeft -= 1;
+	if (side.rescue.turnsLeft > 0) return;
+	const winner = getTacticalOpponent(match, side.id);
 	match.winner = winner.id;
 	match.endedBy = 'wipe-out';
-	match.winReason = `상대 포켓몬이 모두 쓰러져 ${winner.name} 승리!`;
+	match.winReason = `${side.name}이(가) 포켓몬을 내보내지 못해 ${winner.name} 승리!`;
 	pushTacticalLog(match, 'system', `🏆 ${match.winReason}`, 'ko');
 }
 
@@ -128,7 +139,7 @@ export function resolveTacticalVictoryCheck(match: TacticalMatchState) {
 		match.p1.knockoutsScored >= match.p1.targetKnockouts || match.p1.prizes.length === 0;
 	const p2Goal =
 		match.p2.knockoutsScored >= match.p2.targetKnockouts || match.p2.prizes.length === 0;
-	if (!p1Goal && !p2Goal) return resolveWipeOut(match);
+	if (!p1Goal && !p2Goal) return updateRescue(match);
 
 	let winnerSide: TacticalPlayerState;
 	if (p1Goal && !p2Goal) {
