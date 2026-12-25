@@ -435,21 +435,20 @@ export function commitTacticalAttack(
 	const defSide = getTacticalOpponent(match, match.activePlayer);
 
 	if (trapOutcome?.negateAttack) {
-		atkSide.attackedThisTurn = true;
-		endTacticalTurn(match);
+		finishAttack(match);
 		return {};
 	}
 
 	const attacker = atkSide.frontRow[attackerSlotIndex];
 	if (!attacker) {
-		endTacticalTurn(match);
+		finishAttack(match);
 		return {};
 	}
 
 	const targetIdx = trapOutcome?.redirectedTargetSlot ?? initialTargetSlot;
 	const defender = defSide.frontRow[targetIdx];
 	if (!defender) {
-		endTacticalTurn(match);
+		finishAttack(match);
 		return {};
 	}
 
@@ -469,7 +468,7 @@ export function commitTacticalAttack(
 	const liveAttacker = atkSide.frontRow[attackerSlotIndex];
 	const liveDefender = defSide.frontRow[targetIdx];
 	if (!liveAttacker || !liveDefender) {
-		endTacticalTurn(match);
+		finishAttack(match);
 		return { flippedCard };
 	}
 
@@ -818,7 +817,7 @@ export function commitTacticalAttack(
 			applyAttackMoves(effects);
 			resolveTacticalVictoryCheck(match);
 		}
-		endTacticalTurn(match);
+		finishAttack(match);
 	}
 	return {
 		flippedCard,
@@ -854,6 +853,12 @@ function fillEmptyFront(match: TacticalMatchState, side: TacticalPlayerState) {
 
 function setNotice(match: TacticalMatchState, text: string) {
 	match.notice = { id: `${match.roomId}-${match.turnNumber}-${Math.random().toString(36).slice(2, 8)}`, text };
+}
+
+/** 공격을 마친다. 사람은 턴 종료를 직접 누르고, AI의 차례는 바로 끝난다 */
+function finishAttack(match: TacticalMatchState) {
+	getTacticalPlayer(match, match.activePlayer).attackedThisTurn = true;
+	if (match.mode === 'online-sim' && match.activePlayer === 'p2') endTacticalTurn(match);
 }
 
 export function endTacticalTurn(match: TacticalMatchState) {

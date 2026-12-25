@@ -30,6 +30,7 @@ export function getAttackBlockReason(
 	attackIndex: number
 ): string | undefined {
 	const cost = mon.card.attacks?.[attackIndex]?.cost ?? [];
+	if (getTacticalPlayer(match, match.activePlayer).attackedThisTurn) return '공격은 한 턴에 1번만 할 수 있습니다.';
 	if (isFirstTurn(match)) return '먼저 시작한 첫 턴에는 공격할 수 없습니다.';
 	const locked = getAttackLockReason(mon, match.turnNumber);
 	if (locked) return locked;
@@ -58,6 +59,8 @@ export function getReadiness(
 ): { ready: boolean; label: string } | null {
 	const attacks = mon?.card.attacks ?? [];
 	if (!mon || mon.faceDown || attacks.length === 0) return null;
+	// 공격을 마친 뒤에는 턴 종료 버튼만 남기고 표시를 지운다
+	if (getTacticalPlayer(match, match.activePlayer).attackedThisTurn) return null;
 	if (isFirstTurn(match)) return { ready: false, label: '첫 턴 공격 불가' };
 	if (attacks.some((_, i) => !getAttackBlockReason(match, mon, i))) {
 		const hasTarget = getTacticalOpponent(match, match.activePlayer).frontRow.some(Boolean);

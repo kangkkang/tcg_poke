@@ -1212,6 +1212,9 @@
 
 	function startAim(attackerSlot: number, first?: TacticalSpot) {
 		if (!canAct || resolvingAttack) return;
+		if (getTacticalPlayer(match, viewerId).attackedThisTurn) {
+			return showError('이번 턴 공격을 마쳤습니다. 턴 종료를 눌러 주세요.');
+		}
 		selectedAttackerSlot = attackerSlot;
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
@@ -1519,7 +1522,7 @@
 	}
 
 	function handleEndTurn() {
-		if (resolvingAttack || opening || choosing) return;
+		if (!canAct || resolvingAttack) return;
 		const blocked = getEndTurnBlockReason(match);
 		if (blocked) return showError(blocked);
 		const { frontRow, rescue } = getTacticalPlayer(match, viewerId);

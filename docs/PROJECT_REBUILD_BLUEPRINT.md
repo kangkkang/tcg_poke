@@ -10394,13 +10394,22 @@ function resolveFrontEntry(match: TacticalMatchState, slotIndex: number) {
 	}
 }
 
+/** 지금 차례인 쪽이 카드를 쓰거나 포켓몬을 옮길 수 없으면 이유를 돌려준다 */
+function getActionBlockReason(match: TacticalMatchState): string | null {
+	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	return getTacticalPlayer(match, match.activePlayer).attackedThisTurn
+		? '이번 턴 공격을 마쳤습니다. 턴 종료를 눌러 주세요.'
+		: null;
+}
+
 export function summonTacticalMonster(
 	match: TacticalMatchState,
 	handCardId: string,
 	slotIndex: number,
 	faceDown: boolean
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 체인 처리 대기 중입니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 
 	if (me.summonedThisTurn) return '출전 존 소환은 한 턴에 1마리만 가능합니다.';
@@ -10427,7 +10436,8 @@ export function summonTacticalMonster(
 }
 
 export function manualFlipMonster(match: TacticalMatchState, slotIndex: number): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const slot = me.frontRow[slotIndex];
 	if (!slot || !slot.faceDown) return '뒷면 상태인 포켓몬만 반전할 수 있습니다.';
@@ -10444,7 +10454,8 @@ export function attachTacticalEnergy(
 	slotIndex: number,
 	zone: MonsterZone = 'front'
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	if (me.energyAttachedThisTurn) return '에너지는 한 턴에 1개만 부착할 수 있습니다.';
 	const target = getZone(me, zone)[slotIndex];
@@ -10471,7 +10482,8 @@ export function setTacticalTrap(
 	handCardId: string,
 	preferredSlot?: number
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const cardIdx = me.hand.findIndex((c) => c.id === handCardId);
 	if (cardIdx < 0 || me.hand[cardIdx].tactical.kind !== 'trap') return '함정 카드가 아닙니다.';
@@ -10524,7 +10536,8 @@ export function playTacticalFieldOrSupporter(
 	/** 고른 자리. 없으면 알아서 고른다 */
 	picked: { target?: TacticalSpot; exitId?: string } = {}
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const idx = me.hand.findIndex((c) => c.id === handCardId);
 	if (idx < 0) return '손패에서 카드를 찾을 수 없습니다.';
@@ -10661,7 +10674,8 @@ export function discardFossil(
 	zone: MonsterZone,
 	slotIndex: number
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const mon = getZone(me, zone)[slotIndex];
 	if (!mon?.card.tactical.fossil) return '화석만 버릴 수 있습니다.';
@@ -10679,7 +10693,8 @@ export function evolveTacticalMonster(
 	slotIndex: number,
 	zone: MonsterZone = 'front'
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const slot = getZone(me, zone)[slotIndex];
 	if (!slot || slot.faceDown) return '앞면 상태의 진화 전 포켓몬 슬롯을 선택해주세요.';
@@ -10712,7 +10727,8 @@ export function placeOnBench(
 	handCardId: string,
 	benchIndex: number
 ): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	if (me.summonedThisTurn) return '소환은 출전 존과 대기 자리를 합쳐 한 턴에 1마리입니다.';
 	if (benchIndex < 0 || benchIndex > 2 || me.bench[benchIndex] !== null) {
@@ -10733,7 +10749,8 @@ export function placeOnBench(
 }
 
 export function getDeployBlockReason(match: TacticalMatchState, benchIndex: number): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const slot = me.bench[benchIndex];
 	if (!slot) return '대기 중인 포켓몬이 없습니다.';
@@ -10766,13 +10783,13 @@ export function deployFromBench(
 
 /** 후퇴할 수 없으면 이유를, 할 수 있으면 null을 돌려준다 */
 export function getRetreatBlockReason(match: TacticalMatchState, slotIndex: number): string | null {
-	if (match.winner || match.pendingChain) return '현재 행동할 수 없습니다.';
+	const busy = getActionBlockReason(match);
+	if (busy) return busy;
 	const me = getTacticalPlayer(match, match.activePlayer);
 	const slot = me.frontRow[slotIndex];
 	if (!slot) return '후퇴할 포켓몬이 없습니다.';
 	if (slot.card.tactical.fossil) return '화석은 후퇴할 수 없습니다.';
 	if (me.retreatedThisTurn) return '후퇴는 한 턴에 1번만 가능합니다.';
-	if (me.attackedThisTurn) return '공격한 뒤에는 후퇴할 수 없습니다.';
 	if (slot.faceDown) return '뒷면 포켓몬은 후퇴할 수 없습니다.';
 	if (slot.status === 'asleep') return '잠듦 상태라 후퇴할 수 없습니다.';
 	if (slot.status === 'paralyzed') return '마비 상태라 후퇴할 수 없습니다.';
@@ -11270,21 +11287,20 @@ export function commitTacticalAttack(
 	const defSide = getTacticalOpponent(match, match.activePlayer);
 
 	if (trapOutcome?.negateAttack) {
-		atkSide.attackedThisTurn = true;
-		endTacticalTurn(match);
+		finishAttack(match);
 		return {};
 	}
 
 	const attacker = atkSide.frontRow[attackerSlotIndex];
 	if (!attacker) {
-		endTacticalTurn(match);
+		finishAttack(match);
 		return {};
 	}
 
 	const targetIdx = trapOutcome?.redirectedTargetSlot ?? initialTargetSlot;
 	const defender = defSide.frontRow[targetIdx];
 	if (!defender) {
-		endTacticalTurn(match);
+		finishAttack(match);
 		return {};
 	}
 
@@ -11304,7 +11320,7 @@ export function commitTacticalAttack(
 	const liveAttacker = atkSide.frontRow[attackerSlotIndex];
 	const liveDefender = defSide.frontRow[targetIdx];
 	if (!liveAttacker || !liveDefender) {
-		endTacticalTurn(match);
+		finishAttack(match);
 		return { flippedCard };
 	}
 
@@ -11653,7 +11669,7 @@ export function commitTacticalAttack(
 			applyAttackMoves(effects);
 			resolveTacticalVictoryCheck(match);
 		}
-		endTacticalTurn(match);
+		finishAttack(match);
 	}
 	return {
 		flippedCard,
@@ -11689,6 +11705,12 @@ function fillEmptyFront(match: TacticalMatchState, side: TacticalPlayerState) {
 
 function setNotice(match: TacticalMatchState, text: string) {
 	match.notice = { id: `${match.roomId}-${match.turnNumber}-${Math.random().toString(36).slice(2, 8)}`, text };
+}
+
+/** 공격을 마친다. 사람은 턴 종료를 직접 누르고, AI의 차례는 바로 끝난다 */
+function finishAttack(match: TacticalMatchState) {
+	getTacticalPlayer(match, match.activePlayer).attackedThisTurn = true;
+	if (match.mode === 'online-sim' && match.activePlayer === 'p2') endTacticalTurn(match);
 }
 
 export function endTacticalTurn(match: TacticalMatchState) {

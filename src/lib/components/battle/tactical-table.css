@@ -683,6 +683,23 @@ button.deck-zone::after {
 	border-color: #fde047;
 	box-shadow: 0 0 20px rgba(253, 224, 71, 0.8);
 }
+/* 공격을 마쳐 턴 종료만 남았을 때 버튼이 천천히 빛난다 */
+.end-btn.only-end:enabled {
+	animation: endPulse 1.4s ease-in-out infinite alternate;
+}
+@keyframes endPulse {
+	to {
+		box-shadow:
+			0 0 0 3px rgba(253, 224, 71, 0.45),
+			0 0 22px rgba(253, 224, 71, 0.85);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.end-btn.only-end:enabled {
+		animation: none;
+		outline: 3px solid rgba(253, 224, 71, 0.6);
+	}
+}
 .end-btn.warned {
 	background: linear-gradient(#f87171, #dc2626);
 	color: #fff;
