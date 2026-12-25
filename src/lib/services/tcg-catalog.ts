@@ -1,66 +1,12 @@
-import {
-	normalizeApiCard,
-	type PokeHoloCuratedMeta,
-	type RawTcgApiCard
-} from '#lib/domain/holo-mapper';
-import type {
-	TcgCard,
-	TcgSet
-} from '#lib/domain/types';
+import type { TcgCard, TcgSet } from '#lib/domain/types';
 import { EMBEDDED_SETS, loadEmbeddedSetCards } from '#lib/domain/embedded-sets';
-
-const TCG_DATA_CDN = 'https://cdn.jsdelivr.net/gh/PokemonTCG/pokemon-tcg-data@master';
 
 /** 팩 화면 위쪽 바로가기에 보이는 확장팩 */
 export const FEATURED_KO_SET_IDS = EMBEDDED_SETS.map((s) => s.id);
 
-/** 글로벌 확장팩 추천 ID (전용 Poké-Holo 텍스처 수록) */
-export const FEATURED_GLOBAL_SET_IDS = [
-	'swsh12pt5', // 왕관의 제니스 (Crown Zenith)
-	'sv3pt5', // 포켓몬 카드 151
-	'swsh9', // 스타버스 (Brilliant Stars)
-	'pgo', // Pokémon GO
-	'swsh7', // 창공스트림/마천퍼펙트 (Evolving Skies)
-	'base1' // 오리지널 기본팩 (1999 Base Set)
-];
-
-const GLOBAL_SET_KO_NAMES: Record<string, string> = {
-	swsh12pt5: '왕관의 제니스 (Crown Zenith)',
-	sv3pt5: '포켓몬 카드 151 (SV 151)',
-	swsh9: '스타버스 (Brilliant Stars)',
-	swsh10: '타임게이저·스페이스저글러 (Astral Radiance)',
-	swsh11: '로스트어비스 (Lost Origin)',
-	swsh12: '패러다임트리거 (Silver Tempest)',
-	pgo: '포켓몬 GO (Pokémon GO)',
-	swsh7: '이브이즈 히어로즈·창공 (Evolving Skies)',
-	swsh8: '퓨전아츠 (Fusion Strike)',
-	swsh45: '샤이니스타V (Shining Fates)',
-	cel25: '25주년 애니버서리 (Celebrations)',
-	sv1: '스칼렛·바이올렛 ex',
-	sv2: '클레이버스트·스노해저드 (Paldea Evolved)',
-	sv3: '흑염의 지배자 (Obsidian Flames)',
-	sv4: '고대의 포효·미래의 일섬 (Paradox Rift)',
-	sv4pt5: '샤이니트레저 ex (Paldean Fates)',
-	base1: '1999 오리지널 제1탄 확장팩 (Base Set)',
-	base2: '정글 (Jungle)',
-	base3: '화석의 비밀 (Fossil)'
-};
-
-const COMPANION_GALLERY_SETS: Record<string, string> = {
-	swsh9: 'swsh9tg',
-	swsh10: 'swsh10tg',
-	swsh11: 'swsh11tg',
-	swsh12: 'swsh12tg',
-	swsh12pt5: 'swsh12pt5gg',
-	swsh45: 'swsh45sv'
-};
-
 let cachedKoSets: TcgSet[] | null = null;
-let cachedGlobalSets: TcgSet[] | null = null;
 const cachedSetCards = new Map<string, TcgCard[]>();
 const cachedCardDetail = new Map<string, TcgCard>();
-let cachedPokeHoloShowcase: TcgCard[] | null = null;
-let cachedCuratedMap: Map<string, PokeHoloCuratedMeta> | null = null;
 
 export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	if (cachedKoSets) return cachedKoSets;
@@ -77,115 +23,19 @@ export async function fetchKoreanExpansions(): Promise<TcgSet[]> {
 	return cachedKoSets;
 }
 
-export async function fetchGlobalExpansions(): Promise<TcgSet[]> {
-	if (cachedGlobalSets) return cachedGlobalSets;
-	const res = await fetch(`${TCG_DATA_CDN}/sets/en.json`);
-	if (!res.ok) {
-		throw new Error(`글로벌 확장팩 목록을 불러오지 못했습니다 (${res.status})`);
-	}
-	const rawSets: TcgSet[] = await res.json();
-	const filtered = rawSets
-		.filter((s) => !s.id.endsWith('tg') && !s.id.endsWith('gg'))
-		.map((s) => ({
-			...s,
-			englishName: s.name,
-			name: GLOBAL_SET_KO_NAMES[s.id] ?? s.name,
-			source: 'global-tcg' as const
-		}))
-		.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
-
-	cachedGlobalSets = filtered;
-	return filtered;
-}
-
-export async function fetchAllExpansions(options?: { includeGlobal?: boolean }): Promise<TcgSet[]> {
-	if (!options?.includeGlobal) {
-		return fetchKoreanExpansions().catch(() => [] as TcgSet[]);
-	}
-	const [koSets, globalSets] = await Promise.all([
-		fetchKoreanExpansions().catch(() => [] as TcgSet[]),
-		fetchGlobalExpansions().catch(() => [] as TcgSet[])
-	]);
-	return [...koSets, ...globalSets];
-}
-
-export async function fetchCuratedMap(): Promise<Map<string, PokeHoloCuratedMeta>> {
-	if (cachedCuratedMap) return cachedCuratedMap;
-	const map = new Map<string, PokeHoloCuratedMeta>();
-	try {
-		const res = await fetch('/api/poke-holo-showcase');
-		if (res.ok) {
-			const data: { rawMeta: PokeHoloCuratedMeta[]; cards: TcgCard[] } = await res.json();
-			for (const m of data.rawMeta) {
-				map.set(m.id, m);
-			}
-			cachedPokeHoloShowcase = data.cards;
-		}
-	} catch {
-		// Safe fallback if offline
-	}
-	cachedCuratedMap = map;
-	return map;
-}
-
-export async function fetchPokeHoloShowcaseCards(): Promise<TcgCard[]> {
-	if (cachedPokeHoloShowcase) return cachedPokeHoloShowcase;
-	await fetchCuratedMap();
-	return cachedPokeHoloShowcase ?? [];
-}
-
 export async function fetchSetCards(set: TcgSet): Promise<TcgCard[]> {
-	const cacheKey = `${set.source ?? 'ko'}:${set.id}`;
-	const existing = cachedSetCards.get(cacheKey);
+	const existing = cachedSetCards.get(set.id);
 	if (existing) return existing;
 
-	const embedded = await loadEmbeddedSetCards(set.id);
-	if (embedded) {
-		cachedSetCards.set(cacheKey, embedded);
-		return embedded;
-	}
-
-	if (set.source === 'ko-pocket') {
+	let cards = await loadEmbeddedSetCards(set.id);
+	if (!cards) {
 		const res = await fetch(`/api/ko/sets/${encodeURIComponent(set.id)}`);
-		if (!res.ok) {
-			throw new Error(`'${set.name}' 한글 카드 목록을 불러오지 못했습니다.`);
-		}
+		if (!res.ok) throw new Error(`'${set.name}' 한글 카드 목록을 불러오지 못했습니다.`);
 		const json: { data: TcgCard[] } = await res.json();
-		const cards = json.data ?? [];
-		cachedSetCards.set(cacheKey, cards);
-		return cards;
+		cards = json.data ?? [];
 	}
-
-	const curatedMap = await fetchCuratedMap();
-
-	const mainPromise = fetch(`${TCG_DATA_CDN}/cards/en/${set.id}.json`).then((r) =>
-		r.ok ? (r.json() as Promise<RawTcgApiCard[]>) : []
-	);
-
-	const companionId = COMPANION_GALLERY_SETS[set.id];
-	const companionPromise = companionId
-		? fetch(`${TCG_DATA_CDN}/cards/en/${companionId}.json`).then((r) =>
-				r.ok ? (r.json() as Promise<RawTcgApiCard[]>) : []
-			)
-		: Promise.resolve([]);
-
-	const [mainRaw, companionRaw] = await Promise.all([mainPromise, companionPromise]);
-
-	const normalizedMain = mainRaw.map((raw) =>
-		normalizeApiCard(raw, set.id, set.name, {
-			curatedOverride: curatedMap.get(raw.id)
-		})
-	);
-
-	const normalizedCompanion = companionRaw.map((raw) =>
-		normalizeApiCard(raw, companionId, `${set.name} 갤러리`, {
-			curatedOverride: curatedMap.get(raw.id)
-		})
-	);
-
-	const combined = [...normalizedMain, ...normalizedCompanion];
-	cachedSetCards.set(cacheKey, combined);
-	return combined;
+	cachedSetCards.set(set.id, cards);
+	return cards;
 }
 
 export async function fetchKoreanCardDetail(cardId: string): Promise<TcgCard | null> {

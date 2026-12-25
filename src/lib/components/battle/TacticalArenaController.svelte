@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { canPayAttackCost, type PlayerId } from '#lib/domain/battle-engine';
 	import {
 		activateFreeChainTrap,
@@ -26,7 +26,7 @@
 		parseTacticalDamage,
 		prepareTacticalAttack,
 		previewTacticalDamage,
-		runTacticalAiMainStep,
+		tacticalAiActions,
 		type PreparedTacticalAttack
 	} from '#lib/domain/tactical-combat';
 	import { getTacticalPlayer, pushTacticalLog } from '#lib/domain/tactical-effects';
@@ -35,7 +35,8 @@
 		TacticalArchetypeId,
 		TacticalKnockout,
 		TacticalMatchState,
-		TacticalTrapActivation
+		TacticalTrapActivation,
+		TacticalTrapTarget
 	} from '#lib/domain/tactical-types';
 	import type { BattleLeagueId, TcgCard } from '#lib/domain/types';
 	import { LEAGUE_CONFIGS } from '#lib/domain/leveling-system';
@@ -46,7 +47,7 @@
 		KNOCKOUT_FX_MS,
 		PLACEMENT_FX_MS
 	} from './fx/fx-presets';
-	import { TRAP_OPEN_MS, getTrapEffectMs } from './fx/trap-presets';
+	import { TRAP_OPEN_MS, getTrapStepMs } from './fx/trap-presets';
 	import BattleResult from './BattleResult.svelte';
 	import RetreatSheet, { type RetreatOption } from './RetreatSheet.svelte';
 	import AttackPicker from './AttackPicker.svelte';
@@ -66,6 +67,13 @@
 		type TrapStage
 	} from './battle-vfx';
 
+	const AI_THINK_MS = 760;
+	/** 가운데 연출이 있는 행동 뒤에 다음 행동까지 기다리는 시간 */
+	const AI_CUT_IN_MS = 950;
+	const AI_PLACEMENT_MS = 620;
+	/** 상대 카드가 놓인 것을 본 뒤에 함정 창이 열리게 한다 */
+	const CHAIN_AFTER_PLACEMENT_MS = 900;
+
 	let {
 		leagueId,
 		mode,
@@ -75,6 +83,7 @@
 		previewFieldCard = null,
 		showcaseCardVfx = null,
 		showcaseAttackVfx = null,
+		covered = false,
 		onExit,
 		onOpenMenu,
 		onInspectCard,
@@ -88,6 +97,8 @@
 		previewFieldCard?: TacticalCard | null;
 		showcaseCardVfx?: CardPlayVfxEvent | null;
 		showcaseAttackVfx?: AttackMotionVfxEvent | null;
+		/** 설정이나 카드 상세 창이 판을 가리고 있는지 */
+		covered?: boolean;
 		onExit?: () => void;
 		onOpenMenu: () => void;
 		onInspectCard: (card: TcgCard) => void;
@@ -140,13 +151,16 @@
 	let passShield = $state(false);
 	let rewardedRoomId = $state<string | null>(null);
 	let noticeToast = $state<{ id: number; text: string } | null>(null);
-	let toastTimer: ReturnType<typeof setTimeout> | null = null;
+	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 	let toastSeq = 0;
 
 	let localCardVfx = $state<CardPlayVfxEvent | null>(null);
 	let localAttackVfx = $state<AttackMotionVfxEvent | null>(null);
 	let vfxSeq = 1;
-	let aiRunning = false;
+	/** 상대가 이번 차례에 하고 있는 행동들. 하나씩 꺼내 보여 준다 */
+	let aiActions: ReturnType<typeof tacticalAiActions> | null = null;
+	let aiDelay = AI_THINK_MS;
+	let aiTick = $state(0);
 	// 함정 연출 대기 중 재공격·턴 종료로 상대 턴에 공격이 실행되는 것을 막음
 	let resolvingAttack = $state(false);
 
@@ -170,6 +184,30 @@
 	let lastAttackers: Partial<Record<PlayerId, TacticalCard>> = {};
 	let result = $state.raw<{ won: boolean; hero: TacticalCard | null; demo: boolean } | null>(null);
 	let demoSeq = 0;
+	/** 아직 이펙트가 나오지 않은 함정 피해. 숫자가 뜰 때까지 체력 막대에서 빼 둔다 */
+	let heldDamage = $state.raw<(TacticalTrapTarget & { activationId: string })[]>([]);
+	/** 화면에 열 준비가 된 함정 응답 창 */
+	let shownChainId = $state<string | null>(null);
+
+	// 경기를 새로 시작하거나 아레나를 나가면 예약해 둔 진행이 다음 경기에 끼어들지 않게 모두 지운다
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	function later(ms: number, run: () => void) {
+		const timer = setTimeout(() => {
+			timers.delete(timer);
+			run();
+		}, ms);
+		timers.add(timer);
+		return timer;
+	}
+	function clearTimers() {
+		timers.forEach(clearTimeout);
+		timers.clear();
+	}
+	onDestroy(() => {
+		clearTimers();
+		clearTimeout(sequenceTimer);
+		clearTimeout(toastTimer);
+	});
 
 	let viewerId = $derived<PlayerId>(
 		// 2인 대전은 공격 연출이 끝난 뒤에 화면을 돌린다
@@ -211,6 +249,7 @@
 			return;
 		}
 		archetypeId = nextArch;
+		clearTimers();
 		clearTimeout(sequenceTimer);
 		sequenceNext = null;
 		trapQueue = [];
@@ -239,7 +278,10 @@
 		selectedBenchSlot = null;
 		localCardVfx = null;
 		localAttackVfx = null;
-		aiRunning = false;
+		heldDamage = [];
+		shownChainId = null;
+		aiActions = null;
+		aiDelay = AI_THINK_MS;
 		resolvingAttack = false;
 	}
 
@@ -287,7 +329,8 @@
 			trapStage = { activation, phase: 'open' };
 			scheduleStep(TRAP_OPEN_MS, () => {
 				trapStage = { activation, phase: 'effect' };
-				scheduleStep(getTrapEffectMs(activation.card.tactical.trapTier), advanceSequence);
+				heldDamage = heldDamage.filter((h) => h.activationId !== activation.id);
+				scheduleStep(getTrapStepMs(activation), advanceSequence);
 			});
 			return;
 		}
@@ -320,6 +363,12 @@
 		seenKnockouts = knockouts.length;
 		seenTraps = trapActivations.length;
 		untrack(() => {
+			heldDamage = [
+				...heldDamage,
+				...freshTraps.flatMap((a) =>
+					a.targets.flatMap((t) => (t.damage ? { ...t, activationId: a.id } : []))
+				)
+			];
 			const lead = localAttackVfx
 				? KNOCKOUT_AFTER_HIT_MS
 				: localCardVfx?.quiet
@@ -334,7 +383,6 @@
 		const before = match.knockouts.length + match.trapActivations.length;
 		const prevActive = match.activePlayer;
 		if (match.mode !== 'local-pvp') return act();
-		const roomId = match.roomId;
 		heldViewer = viewerId;
 		act();
 		const hasSequence =
@@ -348,12 +396,11 @@
 			return;
 		}
 		const cover = () => {
-			if (match.roomId !== roomId) return;
 			passShield = true;
 			heldViewer = null;
 		};
 		if (shieldDelayMs === 0) cover();
-		else setTimeout(cover, shieldDelayMs);
+		else later(shieldDelayMs, cover);
 	}
 
 	/** 시연 버튼: 경기 상태는 바꾸지 않고 이펙트만 보여 준다 */
@@ -387,14 +434,17 @@
 		const theirs = front(oppId, selectedTargetSlot);
 		const targets: Partial<Record<typeof trapId, TacticalTrapActivation['targets']>> = {
 			'smoke-swap': [mine, front(viewerId, (selectedAttackerSlot + 1) % 3)],
-			'spike-snare': [theirs],
-			'mirror-coat-prism': [mine, theirs],
+			'spike-snare': [{ ...theirs, damage: 25 }],
+			'mirror-coat-prism': [mine, { ...theirs, damage: 50 }],
 			'gravity-chain': [theirs],
 			'trap-jammer': [{ owner: oppId, zone: 'trap', slotIndex: 0 }],
 			'ultra-mirror-force': [mine, theirs],
-			'ultra-feather-storm': [{ owner: oppId, zone: 'trap', slotIndex: 1 }],
+			'ultra-feather-storm': [
+				{ owner: oppId, zone: 'trap', slotIndex: 1 },
+				{ ...theirs, damage: 30 }
+			],
 			'ultra-judgment-bolt': [theirs],
-			'ultra-torrential-cataclysm': [0, 1, 2].map((i) => front(oppId, i))
+			'ultra-torrential-cataclysm': [0, 1, 2].map((i) => ({ ...front(oppId, i), damage: 70 }))
 		};
 		demoSeq += 1;
 		playSequence(
@@ -446,23 +496,16 @@
 		return `경험치 +${result.won ? cfg.winExp : cfg.lossExp}`;
 	});
 
-	let prevKey = $state('');
+	// 대전 방식이나 고른 덱이 바뀌면 새 경기를 시작한다. 첫 경기는 위에서 이미 만들었다
+	const deckReady = $derived(collectionStore.getPlayableCardsForLeague('rookie20').ready);
+	const matchKey = $derived(`${mode}:${leagueId}:${collectionStore.activeDeckId}:${deckReady}`);
+	let startedKey = untrack(() => matchKey);
 	$effect(() => {
-		const deckId = collectionStore.activeDeckId;
-		const ready = collectionStore.getPlayableCardsForLeague('rookie20').ready;
-		const key = `${mode}:${leagueId}:${deckId}:${ready}`;
-		if (prevKey !== key) {
-			const hadPrev = prevKey !== '';
-			prevKey = key;
-			const targetArch: TacticalArchetypeId = ready
-				? hadPrev
-					? 'my-deck'
-					: archetypeId
-				: archetypeId === 'my-deck'
-					? 'psychic-flip'
-					: archetypeId;
-			restartMatch(targetArch);
-		}
+		if (matchKey === startedKey) return;
+		startedKey = matchKey;
+		untrack(() => {
+			restartMatch(deckReady ? 'my-deck' : archetypeId === 'my-deck' ? 'psychic-flip' : archetypeId);
+		});
 	});
 
 	// 상단 스타디움 배경 스킨(stadiumId)은 시각 배경 전용이며, 실제 전투 지형 공명은 sharedField 카드로만 발동됨
@@ -497,7 +540,7 @@
 
 	function showError(msg: string | null) {
 		if (!msg) return;
-		if (toastTimer) clearTimeout(toastTimer);
+		clearTimeout(toastTimer);
 		toastSeq += 1;
 		const id = toastSeq;
 		noticeToast = { id, text: msg };
@@ -512,7 +555,8 @@
 		actor: PlayerId,
 		headline: string,
 		subline: string,
-		targetInstanceId?: string
+		targetInstanceId?: string,
+		hidden = false
 	) {
 		vfxSeq += 1;
 		const id = `tac-cvfx-${vfxSeq}`;
@@ -522,7 +566,8 @@
 			kind,
 			actor,
 			card,
-			element: card.tactical.fieldElement ?? resolveCardElement(card),
+			// 상대의 뒷면 카드는 빛의 색으로 속성이 드러나지 않게 한다
+			element: hidden ? 'Colorless' : (card.tactical.fieldElement ?? resolveCardElement(card)),
 			headline,
 			subline,
 			targetInstanceId,
@@ -530,9 +575,9 @@
 			durationMs,
 			quiet: PLACEMENT_VFX_KINDS.has(kind)
 		};
-		setTimeout(() => {
+		later(durationMs, () => {
 			if (localCardVfx?.id === id) localCardVfx = null;
-		}, durationMs);
+		});
 	}
 
 	function playAttackSequence(plan: PreparedTacticalAttack, trapOutcome?: TrapResolutionOutcome) {
@@ -574,7 +619,7 @@
 			defenderInstanceId: liveDef.instanceId
 		};
 
-		setTimeout(() => {
+		later(ATTACK_HIT_MS, () => {
 			let res: ReturnType<typeof commitTacticalAttack> = {};
 			runTurnChange(() => {
 				res = commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome);
@@ -600,14 +645,15 @@
 				};
 			}
 			const lingerMs = res.coinResults?.length ? 1100 : 860;
-			setTimeout(() => {
+			later(lingerMs, () => {
 				if (localAttackVfx?.id === motionId) localAttackVfx = null;
-			}, lingerMs);
-		}, ATTACK_HIT_MS);
+			});
+		});
 	}
 
-	// 상대 AI 비동기 턴 연출 (메인 카드 VFX → 공격 돌진/체인)
+	// 상대 차례: 행동을 하나씩 보여 주고, 앞 행동의 연출이 끝나면 다음으로 넘어간다
 	$effect(() => {
+		void aiTick;
 		if (
 			match.mode !== 'online-sim' ||
 			match.activePlayer !== 'p2' ||
@@ -615,61 +661,53 @@
 			match.pendingChain ||
 			localAttackVfx ||
 			sequenceBusy ||
-			aiRunning
+			resolvingAttack
 		) {
 			return;
 		}
+		const timer = setTimeout(playAiStep, aiDelay);
+		return () => clearTimeout(timer);
+	});
 
-		aiRunning = true;
-		const timer = setTimeout(() => {
-			if (match.activePlayer !== 'p2' || match.winner || match.pendingChain) {
-				aiRunning = false;
-				return;
+	function playAiStep() {
+		aiActions ??= tacticalAiActions(match);
+		const step = aiActions.next();
+		if (!step.done) {
+			const action = step.value;
+			if (action) {
+				const { kind, card, headline, subline, targetInstanceId, hidden } = action;
+				emitCardVfx(kind, card, 'p2', headline, subline, targetInstanceId, hidden);
 			}
-			const step = runTacticalAiMainStep(match);
-			if (step.vfx) {
-				emitCardVfx(
-					step.vfx.kind,
-					step.vfx.card,
-					'p2',
-					step.vfx.headline,
-					step.vfx.subline,
-					step.vfx.targetInstanceId
-				);
-			}
-			if (step.pausedForChain || match.winner) {
-				aiRunning = false;
-				return;
-			}
+			// 함정 응답을 기다리게 되면 응답 뒤에 처음부터 다시 살펴 남은 행동을 이어 간다
+			if (match.pendingChain) aiActions = null;
+			aiDelay = !action || PLACEMENT_VFX_KINDS.has(action.kind) ? AI_PLACEMENT_MS : AI_CUT_IN_MS;
+			aiTick += 1;
+			return;
+		}
+		aiActions = null;
+		aiDelay = AI_THINK_MS;
+		if (match.winner) return;
+		const choice = chooseTacticalAiAttack(match);
+		const firstTurnLock = match.turnNumber === 1 && match.activePlayer === match.firstPlayer;
+		if (!choice || firstTurnLock) return endTacticalTurn(match);
+		const prep = prepareTacticalAttack(
+			match,
+			choice.attackerSlotIndex,
+			choice.attackIndex,
+			choice.targetSlotIndex
+		);
+		if (prep.openedChain) return;
+		if (prep.ready) playAttackSequence(prep);
+		else endTacticalTurn(match);
+	}
 
-			setTimeout(() => {
-				aiRunning = false;
-				if (match.activePlayer !== 'p2' || match.winner || match.pendingChain || sequenceBusy) return;
-				const choice = chooseTacticalAiAttack(match);
-				const firstTurnLock = match.turnNumber === 1 && match.activePlayer === match.firstPlayer;
-				if (!choice || firstTurnLock) {
-					endTacticalTurn(match);
-					return;
-				}
-				const prep = prepareTacticalAttack(
-					match,
-					choice.attackerSlotIndex,
-					choice.attackIndex,
-					choice.targetSlotIndex
-				);
-				if (prep.openedChain) return;
-				if (prep.ready) {
-					playAttackSequence(prep);
-				} else {
-					endTacticalTurn(match);
-				}
-			}, step.vfx ? 680 : 320);
-		}, 760);
-
-		return () => {
-			clearTimeout(timer);
-			aiRunning = false;
-		};
+	// 함정 응답 창은 상대 카드가 놓이는 장면과 앞선 이펙트가 끝난 뒤에 연다
+	$effect(() => {
+		const chainId = match.pendingChain?.id;
+		if (!chainId || sequenceBusy) return;
+		const wait = untrack(() => (localCardVfx ? CHAIN_AFTER_PLACEMENT_MS : 0));
+		const timer = setTimeout(() => (shownChainId = chainId), wait);
+		return () => clearTimeout(timer);
 	});
 
 	function handlePickHandCard(card: TacticalCard) {
@@ -1021,10 +1059,8 @@
 		targetSlot: number,
 		outcome?: TrapResolutionOutcome
 	) {
-		const roomId = match.roomId;
 		resolvingAttack = true;
 		const go = () => {
-			if (match.roomId !== roomId) return;
 			resolvingAttack = false;
 			if (match.winner) return;
 			const followUp = prepareTacticalAttack(
@@ -1046,7 +1082,7 @@
 			);
 		};
 		if (outcome?.activated) afterSequence.push(go);
-		else setTimeout(go, 80);
+		else later(80, go);
 	}
 
 	function handleEndTurn() {
@@ -1065,6 +1101,7 @@
 		me.lastEmote = emote;
 		pushTacticalLog(match, viewerId, `💬 "${emote}"`);
 	}
+
 	function handleClickMyTrapSlot(slotIdx: number) {
 		if (selectedHandCardId) {
 			handleSetTrap(slotIdx);
@@ -1087,6 +1124,7 @@
 	{match}
 	{viewerId}
 	wide={!isMobileLayout}
+	calm={covered || result !== null || showDeck || showCatalog || passShield}
 	notice={noticeToast}
 	{stadiumId}
 	{holoProjection}
@@ -1097,6 +1135,8 @@
 	{knockoutsHeld}
 	{trapStage}
 	picking={attackPickerOpen && canOpenAttackPicker}
+	{heldDamage}
+	chainOpen={match.pendingChain?.id === shownChainId}
 	{arrivingCardIds}
 	{selectedHandCardId}
 	{summonFaceDown}

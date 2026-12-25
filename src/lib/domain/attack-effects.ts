@@ -269,23 +269,6 @@ export function resolveResonanceEffect(
 	}
 }
 
-const DEFAULT_WEAKNESS_BY_TYPE: Record<string, string> = {
-	Fire: 'Water',
-	Water: 'Grass',
-	Grass: 'Fire',
-	Lightning: 'Fighting',
-	Psychic: 'Darkness',
-	Fighting: 'Psychic',
-	Darkness: 'Grass',
-	Metal: 'Fire',
-	Colorless: 'Fighting'
-};
-
-export function inferDefaultWeaknessType(primaryType?: string): string | null {
-	if (!primaryType) return null;
-	return DEFAULT_WEAKNESS_BY_TYPE[primaryType] ?? null;
-}
-
 const KO_STATUS_MAP: Record<string, Exclude<SpecialCondition, 'normal'>> = {
 	독: 'poisoned',
 	화상: 'burned',
@@ -293,7 +276,20 @@ const KO_STATUS_MAP: Record<string, Exclude<SpecialCondition, 'normal'>> = {
 	잠듦: 'asleep'
 };
 
-export function parseAttackBonusSpec(text?: string, rawDamage?: string): AttackBonusSpec {
+// 피해 미리보기가 화면을 그릴 때마다 부르므로 한 번 해석한 기술은 기억해 둔다
+const attackSpecs = new Map<string, Readonly<AttackBonusSpec>>();
+
+export function parseAttackBonusSpec(text?: string, rawDamage?: string): Readonly<AttackBonusSpec> {
+	const key = `${rawDamage ?? ''}|${text ?? ''}`;
+	let spec = attackSpecs.get(key);
+	if (!spec) {
+		spec = readAttackText(text, rawDamage);
+		attackSpecs.set(key, spec);
+	}
+	return spec;
+}
+
+function readAttackText(text?: string, rawDamage?: string): AttackBonusSpec {
 	const spec: AttackBonusSpec = {
 		selfHeal: 0,
 		selfShield: 0,

@@ -11,7 +11,7 @@
 	import { preloadImages } from '#lib/services/image-cache';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
-	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'expansion' | 'showcase';
+	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'expansion';
 
 	let activeTab = $state<TabId>('pack');
 	let tabBeforeBattle = $state<TabId>('pack');

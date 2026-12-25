@@ -2,11 +2,11 @@
 	import HoloCard from './HoloCard.svelte';
 	import { isSetLocked } from '#lib/domain/booster-pack-catalog';
 	import type { TcgCard, TcgSet } from '#lib/domain/types';
-	import { fetchPokeHoloShowcaseCards, fetchSetCards } from '#lib/services/tcg-catalog';
+	import { fetchSetCards } from '#lib/services/tcg-catalog';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
 	interface Props {
-		mode: 'showcase' | 'expansion' | 'binder';
+		mode: 'expansion' | 'binder';
 		selectedSet: TcgSet | null;
 		sets: TcgSet[];
 		onSelectSet: (s: TcgSet) => void;
@@ -20,30 +20,30 @@
 	let tierFilter = $state<number>(0);
 	let typeFilter = $state<string>('ALL');
 	let categoryFilter = $state<'ALL' | 'Pokémon' | 'Trainer'>('ALL');
+	let loadError = $state('');
 	let toastMsg = $state('');
 
 	$effect(() => {
-		if (mode === 'showcase') {
-			loading = true;
-			fetchPokeHoloShowcaseCards()
-				.then((res) => {
-					cards = res;
-				})
-				.finally(() => {
-					loading = false;
-				});
-		} else if (mode === 'expansion') {
-			const targetSet = selectedSet;
-			if (!targetSet) return;
-			loading = true;
-			fetchSetCards(targetSet)
-				.then((res) => {
-					cards = res;
-				})
-				.finally(() => {
-					loading = false;
-				});
-		}
+		const targetSet = selectedSet;
+		if (mode !== 'expansion' || !targetSet) return;
+		// 팩을 빠르게 바꾸면 늦게 온 앞 팩의 카드가 덮어쓰지 않게 한다
+		let current = true;
+		loading = true;
+		loadError = '';
+		cards = [];
+		fetchSetCards(targetSet)
+			.then((res) => {
+				if (current) cards = res;
+			})
+			.catch((e) => {
+				if (current) loadError = e instanceof Error ? e.message : '카드 목록을 불러오지 못했습니다.';
+			})
+			.finally(() => {
+				if (current) loading = false;
+			});
+		return () => {
+			current = false;
+		};
 	});
 
 	const sourceCards = $derived.by(() => {
@@ -145,11 +145,7 @@
 	<div class="binder-fullwidth">
 		<div>
 			<div class="result-meta">
-				{#if mode === 'showcase'}
-					<span>
-						<strong>Poké-Holo 오리지널 쇼케이스 전체 리스트</strong> ({filteredCards.length}장 · 전용 Foil/Mask & 배틀 스탯 통합)
-					</span>
-				{:else if mode === 'expansion'}
+				{#if mode === 'expansion'}
 					<span>
 						<strong>{selectedSet?.name}</strong> 수록 카드 ({filteredCards.length}장 · 보유 {filteredCards.filter((c) => (collectionStore.owned[c.id]?.count ?? 0) > 0).length}종)
 					</span>
@@ -162,6 +158,8 @@
 
 			{#if loading}
 				<div class="loading-box">카드 데이터와 홀로그램 프로필을 불러오는 중입니다...</div>
+			{:else if loadError}
+				<div class="empty-box">{loadError}</div>
 			{:else if filteredCards.length === 0}
 				<div class="empty-box">조건에 맞는 카드가 없습니다. 부스터 팩을 개봉하거나 필터를 변경해보세요!</div>
 			{:else}

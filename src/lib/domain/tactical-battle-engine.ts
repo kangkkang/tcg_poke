@@ -1,18 +1,16 @@
-import { canPayAttackCost, type PlayerId } from './battle-engine';
+import type { PlayerId } from './battle-engine';
 import { LEAGUE_CONFIGS } from './leveling-system';
 import type { TacticalCard } from './tactical-catalog';
 import { buildCustomTacticalDeck, buildTacticalArchetypeDeck } from './tactical-decks';
 import {
 	applyEnterOrEvolveAbilities,
-	destroyMonsterDirectly,
 	drawCards,
 	getTacticalOpponent,
 	getTacticalPlayer,
 	pushTacticalLog,
-	sweepKnockouts,
 	triggerMonsterFlip
 } from './tactical-effects';
-import { resolveTrapSlot, type TrapResolutionOutcome } from './tactical-trap-effects';
+import { resolveTrapSlot } from './tactical-trap-effects';
 import {
 	canActivateTrapNow,
 	TACTICAL_CP_CAPS,
@@ -60,7 +58,6 @@ function createMonsterSlot(
 		attachedEnergies: [],
 		summonedTurn: turnNumber,
 		evolvedThisTurn: false,
-		flippedOnce: false,
 		overheatUntilTurn: 0,
 		tempAttackPenalty: 0,
 		tempShield: 0,
@@ -72,7 +69,6 @@ function createMonsterSlot(
 function setupSide(
 	id: PlayerId,
 	name: string,
-	rankLabel: string,
 	avatarEmoji: string,
 	archetype: TacticalArchetypeId,
 	leagueId: BattleLeagueId,
@@ -108,7 +104,6 @@ function setupSide(
 	return {
 		id,
 		name,
-		rankLabel,
 		avatarEmoji,
 		archetype,
 		deckCp: built.totalCp,
@@ -160,7 +155,6 @@ export function createTacticalMatch(
 	const p1 = setupSide(
 		'p1',
 		'나 (트레이너)',
-		useCustom ? customDeck.deckName : `${cfg.badge} 전술가`,
 		'🧢',
 		p1Archetype,
 		leagueId,
@@ -169,7 +163,6 @@ export function createTacticalMatch(
 	const p2 = setupSide(
 		'p2',
 		mode === 'online-sim' ? rival.name : '상대 트레이너 (2P)',
-		'TACTICAL PRO',
 		rival.emoji,
 		oppArchetype,
 		leagueId
@@ -192,9 +185,7 @@ export function createTacticalMatch(
 		pendingChain: null,
 		winner: null,
 		winReason: null,
-		lastBanner: `택티컬 실력전 개막! (${p1.deckCp}/${cpCap} CP · 목표 제압 ${targetKos})`,
 		notice: null,
-		rewardGranted: false,
 		p1,
 		p2,
 		logs: [],
@@ -287,7 +278,6 @@ export function summonTacticalMonster(
 	me.summonedThisTurn = true;
 
 	const label = faceDown ? '🎴 뒷면 매복 세트' : `⚔️ '${card.name}' 앞면 출격`;
-	match.lastBanner = `${me.name}: ${slotIndex + 1}번 존 ${label}!`;
 	pushTacticalLog(match, me.id, `${slotIndex + 1}번 출전 존에 ${label}!`, 'rule');
 
 	resolveFrontEntry(match, slotIndex);
@@ -359,7 +349,6 @@ export function setTacticalTrap(
 		revealed: false,
 		sealedTurn: 0
 	};
-	match.lastBanner = `🪤 후열 ${slotIdx + 1}번 함정 존 세트 완료! (다음 턴부터 발동 가능)`;
 	pushTacticalLog(
 		match,
 		me.id,
@@ -410,11 +399,9 @@ export function playTacticalFieldOrSupporter(
 		match.sharedField = {
 			card,
 			owner: me.id,
-			playedTurn: match.turnNumber,
 			stadiumTheme: card.tactical.stadiumTheme ?? 'astral-shrine'
 		};
 		me.fieldPlayedThisTurn = true;
-		match.lastBanner = `🏟️ 공유 필드 전개: ${card.name}!`;
 		pushTacticalLog(match, me.id, `🏟️ 중앙 필드 존에 '${card.name}' 발동! (환경 변경)`, 'trainer');
 		return null;
 	}
@@ -435,24 +422,19 @@ export function playTacticalFieldOrSupporter(
 			if (basicIdx >= 0) {
 				const [found] = me.deck.splice(basicIdx, 1);
 				me.hand.push(found);
-				match.lastBanner = `🔴 아이템 '몬스터볼' 발동! ('${found.name}' 서치)`;
 				pushTacticalLog(match, me.id, `🔴 아이템 '몬스터볼' 발동: 덱에서 기본 포켓몬 '${found.name}' 서치!`, 'trainer');
 			} else {
 				drawCards(me, 1);
-				match.lastBanner = `🔴 아이템 '몬스터볼' 발동! (덱에서 1장 드로우)`;
 				pushTacticalLog(match, me.id, `🔴 아이템 '몬스터볼' 발동: 덱에서 카드 1장 드로우!`, 'trainer');
 			}
 		} else if (card.name.includes('박사의 연구')) {
 			drawCards(me, 2);
-			match.lastBanner = `✨ '${card.name}' 발동! (덱에서 카드 2장 드로우)`;
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 덱에서 2장 드로우!`, 'trainer');
 		} else if (card.name === '강연') {
 			me.fireDamageBoost += 30;
-			match.lastBanner = `🔥 서포트 '강연' 발동! (이번 턴 불꽃 포켓몬 공격 피해 +30)`;
 			pushTacticalLog(match, me.id, `🔥 서포트 '강연' 발동: 이번 턴 불꽃 포켓몬 기술 피해 +30!`, 'trainer');
 		} else if (card.name === '비주기') {
 			me.turnDamageBoost += 20;
-			match.lastBanner = `🕶️ 서포트 '비주기' 발동! (이번 턴 공격 피해 +20)`;
 			pushTacticalLog(match, me.id, `🕶️ 서포트 '비주기' 발동: 이번 턴 내 포켓몬 기술 피해 +20!`, 'trainer');
 		} else if (card.name === '초련') {
 			const opp = getTacticalOpponent(match, match.activePlayer);
@@ -467,7 +449,6 @@ export function playTacticalFieldOrSupporter(
 				threat.tempAttackPenalty += 15;
 			}
 			drawCards(me, 1);
-			match.lastBanner = `🌀 서포트 '초련' 발동! (상대 보호막 해제·교란 -15 & 1장 드로우)`;
 			pushTacticalLog(
 				match,
 				me.id,
@@ -477,7 +458,6 @@ export function playTacticalFieldOrSupporter(
 		} else if (card.name === '이슬') {
 			const target = me.frontRow.find((s) => s && !s.faceDown && s.card.types?.includes('Water')) ?? me.frontRow.find(Boolean);
 			if (target) target.attachedEnergies.push('Water');
-			match.lastBanner = `💧 서포트 '이슬' 발동! (전열 포켓몬에 물 에너지 +1 가속)`;
 			pushTacticalLog(match, me.id, `💧 서포트 '이슬' 발동: 물 에너지 1개 즉시 가속 부착!`, 'trainer');
 		} else if (card.name === '민화' || card.name === '상처약') {
 			const healAmt = card.name === '민화' ? 50 : 20;
@@ -489,7 +469,6 @@ export function playTacticalFieldOrSupporter(
 				target.damage = Math.max(0, target.damage - healAmt);
 				if (card.name === '민화') target.status = 'normal';
 			}
-			match.lastBanner = `🌿 '${card.name}' 발동! (전열 포켓몬 HP +${healAmt} 회복${card.name === '민화' ? ' · 상태이상 치유' : ''})`;
 			pushTacticalLog(
 				match,
 				me.id,
@@ -499,7 +478,6 @@ export function playTacticalFieldOrSupporter(
 		} else {
 			me.turnDamageBoost += 20;
 			drawCards(me, 1);
-			match.lastBanner = `✨ 서포트 '${card.name}' 발동! (이번 턴 피해 +20 & 1드로우)`;
 			pushTacticalLog(match, me.id, `✨ 서포트 '${card.name}' 발동: 공격력 +20 & 카드 1장 드로우!`, 'trainer');
 		}
 		return null;
@@ -530,7 +508,6 @@ export function evolveTacticalMonster(
 	slot.card = evoCard;
 	slot.status = 'normal';
 	slot.evolvedThisTurn = true;
-	match.lastBanner = `✨ ${evoCard.name}(으)로 진화 완료!`;
 	pushTacticalLog(match, me.id, `✨ ${zone === 'bench' ? '대기' : '출전'} ${slotIndex + 1} '${evoCard.name}' 진화!`, 'trainer');
 	applyEnterOrEvolveAbilities(match, me.id, slotIndex, 'on-evolve', zone);
 	return null;
@@ -561,7 +538,6 @@ export function placeOnBench(
 	me.hand.splice(cardIdx, 1);
 	me.bench[benchIndex] = createMonsterSlot(card, benchIndex, false, match.turnNumber);
 	me.summonedThisTurn = true;
-	match.lastBanner = `${me.name}: '${card.name}' 대기!`;
 	pushTacticalLog(match, me.id, `대기 ${benchIndex + 1}에 '${card.name}' 배치!`, 'rule');
 	return null;
 }
@@ -593,7 +569,6 @@ export function deployFromBench(
 	me.bench[benchIndex] = null;
 	slot.slotIndex = slotIndex;
 	me.frontRow[slotIndex] = slot;
-	match.lastBanner = `${me.name}: '${slot.card.name}' 출전!`;
 	pushTacticalLog(match, me.id, `대기하던 '${slot.card.name}' 출전 ${slotIndex + 1}로 이동!`, 'rule');
 	resolveFrontEntry(match, slotIndex);
 	return null;
@@ -653,7 +628,6 @@ export function retreatTacticalMonster(
 	const text = replacement
 		? `'${slot.card.name}' 후퇴, '${replacement.card.name}' 출전!`
 		: `'${slot.card.name}' 후퇴!`;
-	match.lastBanner = `${me.name}: ${text}`;
 	pushTacticalLog(match, me.id, text, 'rule');
 	if (replacement) {
 		replacement.slotIndex = slotIndex;

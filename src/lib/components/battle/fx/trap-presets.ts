@@ -1,4 +1,5 @@
 import type { TrapEffectId, TrapTier } from '#lib/domain/tactical-catalog';
+import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
 import type { FxShaderId } from './fx-shaders';
 
 interface TrapFx {
@@ -25,7 +26,7 @@ export const TRAP_FX: Record<TrapEffectId, TrapFx> = {
 	'trap-jammer': { shader: 'trap-spin', size: 1.9, summary: '상대 함정 1장 파괴, 1장 뽑기' },
 	'lunar-cloak': { shader: 'trap-moon', size: 1.2, summary: '체력 30 회복, 다시 뒷면으로' },
 	'ultra-mirror-force': { shader: 'trap-shield', size: 1.3, summary: '공격 무효, 공격한 상대 기절', link: true },
-	'ultra-feather-storm': { shader: 'trap-gust', size: 0.62, summary: '상대 함정과 필드 모두 파괴', wide: true },
+	'ultra-feather-storm': { shader: 'trap-gust', size: 0.62, summary: '상대 함정과 필드 파괴, 1마리에게 피해', wide: true },
 	'ultra-judgment-bolt': { shader: 'trap-judgment', size: 1.3, summary: '상대 1마리 기절' },
 	'ultra-torrential-cataclysm': { shader: 'trap-psystrike', size: 1.2, summary: '상대 전원에게 70 피해', each: true }
 };
@@ -36,4 +37,15 @@ const EFFECT_MS: Record<TrapTier, number> = { normal: 640, rare: 820, ultra: 120
 
 export function getTrapEffectMs(tier: TrapTier | undefined): number {
 	return EFFECT_MS[tier ?? 'normal'];
+}
+
+/** 피해 숫자는 이펙트가 닿는 때에 떠서 읽을 만큼 남는다 */
+export const TRAP_DAMAGE_AT = 0.46;
+const TRAP_DAMAGE_READ_MS = 720;
+
+/** 효과 단계의 길이. 피해가 있으면 숫자를 읽을 시간을 더한다 */
+export function getTrapStepMs({ card, targets }: TacticalTrapActivation): number {
+	const effectMs = getTrapEffectMs(card.tactical.trapTier);
+	if (!targets.some((t) => t.damage)) return effectMs;
+	return Math.max(effectMs, Math.round(effectMs * TRAP_DAMAGE_AT) + TRAP_DAMAGE_READ_MS);
 }

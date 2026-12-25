@@ -28,6 +28,8 @@
 		hitPoint: FxPoint | null;
 		/** 함정 효과를 받는 자리들 */
 		trapPoints: FxPoint[];
+		/** 함정이 준 피해와 숫자를 띄울 자리 */
+		trapHits: (FxPoint & { damage: number })[];
 	}
 
 	let {
@@ -37,7 +39,8 @@
 		viewingPlayerId,
 		ready = $bindable(),
 		hitPoint = $bindable(),
-		trapPoints = $bindable()
+		trapPoints = $bindable(),
+		trapHits = $bindable()
 	}: Props = $props();
 
 	/** 셰이더를 만들 때 기준으로 삼은 존 너비 대비 좌표 1의 길이 */
@@ -200,8 +203,11 @@
 			const zones = stage.activation.targets.flatMap((t) => {
 				const side = t.owner === viewingPlayerId ? 'me' : 'opp';
 				const zone = findZone(undefined, `[data-slot="${side}-${t.zone}-${t.slotIndex}"]`);
-				return zone ? [{ ...zone, front: t.zone === 'front' }] : [];
+				return zone ? [{ ...zone, front: t.zone === 'front', damage: t.damage ?? 0 }] : [];
 			});
+			trapHits = zones.flatMap((z) =>
+				z.damage > 0 ? { x: z.x, y: z.top + z.height * 0.6, damage: z.damage } : []
+			);
 			if (zones.length === 0 || !canvas) return;
 			const durationMs = getTrapEffectMs(stage.activation.card.tactical.trapTier);
 			const centers = zones.map((z) => ({ x: z.x, y: z.top + z.height * (z.front ? 0.38 : 0.5) }));

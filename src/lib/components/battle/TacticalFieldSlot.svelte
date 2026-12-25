@@ -14,6 +14,7 @@
 		holoProjection = true,
 		turnNumber,
 		monster = null,
+		heldDamage = 0,
 		trap = null,
 		selected = false,
 		dropHint = false,
@@ -37,6 +38,8 @@
 		holoProjection?: boolean;
 		turnNumber: number;
 		monster?: TacticalMonsterSlot | null;
+		/** 이펙트가 나올 때까지 체력에서 빼지 않을 피해 */
+		heldDamage?: number;
 		trap?: TacticalTrapSlot | null;
 		selected?: boolean;
 		dropHint?: boolean;
@@ -92,7 +95,7 @@
 	>
 		{#if monster}
 			{@const maxHp = monster.card.hp ?? 70}
-			{@const curHp = Math.max(0, maxHp - monster.damage)}
+			{@const curHp = Math.min(maxHp, Math.max(0, maxHp - monster.damage) + heldDamage)}
 			{@const canInspectMonster = Boolean((!monster.faceDown || isOwner) && onInspect)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->

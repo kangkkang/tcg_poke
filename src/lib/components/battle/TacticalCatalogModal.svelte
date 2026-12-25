@@ -4,7 +4,6 @@
 		TACTICAL_FIELD_CARDS,
 		TACTICAL_FLIP_MONSTERS,
 		TACTICAL_TRAP_CARDS,
-		type TacticalCard,
 		type TrapTier
 	} from '#lib/domain/tactical-catalog';
 	import { getTrapTierLabel } from '#lib/domain/tactical-types';

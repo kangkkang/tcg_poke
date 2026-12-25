@@ -157,9 +157,3 @@ export function validateDeckByFormat(
 	};
 }
 
-export function validateStandardDeck60(
-	deck: Deck60,
-	cardLookup: Map<string, TcgCard>
-): DeckValidationResult {
-	return validateDeckByFormat(deck, cardLookup, deck.format ?? 'pocket20');
-}

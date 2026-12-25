@@ -16,7 +16,6 @@ export interface TacticalMonsterSlot {
 	attachedEnergies: string[];
 	summonedTurn: number;
 	evolvedThisTurn: boolean;
-	flippedOnce: boolean;
 	overheatUntilTurn: number; // >= turnNumber 이면 고화력 기술 잠금
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
@@ -36,7 +35,6 @@ export interface TacticalTrapSlot {
 export interface TacticalSharedField {
 	card: TacticalCard;
 	owner: PlayerId;
-	playedTurn: number;
 	stadiumTheme: StadiumThemeId;
 }
 
@@ -57,7 +55,6 @@ export interface TacticalChainPrompt {
 export interface TacticalPlayerState {
 	id: PlayerId;
 	name: string;
-	rankLabel: string;
 	avatarEmoji: string;
 	archetype: TacticalArchetypeId;
 	deckCp: number;
@@ -95,13 +92,21 @@ export interface TacticalKnockout {
 	prizes: TacticalCard[];
 }
 
+export interface TacticalTrapTarget {
+	owner: PlayerId;
+	zone: 'front' | 'trap';
+	slotIndex: number;
+	/** 함정이 준 피해 */
+	damage?: number;
+}
+
 /** 함정 발동 한 번의 기록. 화면이 순서대로 이펙트를 그리는 데 쓴다 */
 export interface TacticalTrapActivation {
 	id: string;
 	card: TacticalCard;
 	owner: PlayerId;
 	/** 효과를 받은 자리. 이펙트의 중심이 앞에 온다 */
-	targets: { owner: PlayerId; zone: 'front' | 'trap'; slotIndex: number }[];
+	targets: TacticalTrapTarget[];
 }
 
 export interface TacticalMatchState {
@@ -119,9 +124,7 @@ export interface TacticalMatchState {
 	pendingChain: TacticalChainPrompt | null;
 	winner: PlayerId | null;
 	winReason: string | null;
-	lastBanner: string | null;
 	notice: { id: string; text: string } | null; // 화면에 짧게 띄울 안내
-	rewardGranted: boolean;
 	p1: TacticalPlayerState;
 	p2: TacticalPlayerState;
 	logs: BattleLogItem[];

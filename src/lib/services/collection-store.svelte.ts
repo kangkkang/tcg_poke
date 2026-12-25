@@ -11,7 +11,6 @@ import { localizeTcgCard } from '#lib/domain/ko-translator';
 import {
 	computeLevelFromTotalExp,
 	getCanonicalRebalancedCard,
-	getHighestUnlockedLeague,
 	getStarterDeckPackages,
 	getTrainerTitle,
 	LEAGUE_CONFIGS
@@ -29,6 +28,7 @@ import type {
 	TrainerProgressionState
 } from '#lib/domain/types';
 
+const KO_ORDER = new Intl.Collator('ko');
 const browser = typeof window !== 'undefined';
 const STORAGE_KEY = 'pocket_holo_tcg_state_v2_ko';
 const LEGACY_STORAGE_KEY = 'pocket_holo_tcg_state_v1';
@@ -152,8 +152,19 @@ class CollectionStore {
 				this.showStarterModal = true;
 			}
 		} catch {
+			// 읽지 못한 저장 내용은 새 저장에 덮이기 전에 따로 남겨 둔다
+			this.keepUnreadableSave();
 			this.seedBasicEnergies();
 			this.showStarterModal = true;
+		}
+	}
+
+	private keepUnreadableSave() {
+		try {
+			const raw = localStorage.getItem(STORAGE_KEY);
+			if (raw) localStorage.setItem(`${STORAGE_KEY}_backup`, raw);
+		} catch {
+			// 저장 공간이 없으면 남길 수 없다
 		}
 	}
 
@@ -229,9 +240,7 @@ class CollectionStore {
 		}
 	}
 
-	get levelProgress() {
-		return computeLevelFromTotalExp(this.progression.exp);
-	}
+	readonly levelProgress = $derived.by(() => computeLevelFromTotalExp(this.progression.exp));
 
 	get trainerLevel(): number {
 		return this.levelProgress.level;
@@ -239,10 +248,6 @@ class CollectionStore {
 
 	get trainerTitle(): string {
 		return getTrainerTitle(this.trainerLevel);
-	}
-
-	get highestUnlockedLeague() {
-		return getHighestUnlockedLeague(this.trainerLevel);
 	}
 
 	dismissLevelBanner() {
@@ -257,7 +262,7 @@ class CollectionStore {
 		this.showStarterModal = false;
 	}
 
-	grantExp(amount: number, reasonLabel = ''): {
+	grantExp(amount: number): {
 		leveledUp: boolean;
 		prevLevel: number;
 		newLevel: number;
@@ -275,8 +280,6 @@ class CollectionStore {
 			this.craftDust += levelsGained * 50;
 			milestoneNotice = `🎉 트레이너 Lv.${newLevel} 달성! 팩 티켓 +${levelsGained}장 · 더스트 +${levelsGained * 50}✦ 획득!`;
 			this.levelUpBanner = milestoneNotice;
-		} else if (reasonLabel) {
-			// Keep silent or lightweight
 		}
 
 		this.persist();
@@ -341,7 +344,7 @@ class CollectionStore {
 
 		if (isFirstTime) {
 			this.packCredits += 3;
-			this.grantExp(40, '오박사 스타터 선택');
+			this.grantExp(40);
 			this.levelUpBanner = `${pkg.emoji} 오박사 선물: '${pkg.deckTitle}'과 정착 보너스 팩 티켓 +3장이 지급되었습니다!`;
 		}
 		this.persist();
@@ -363,7 +366,7 @@ class CollectionStore {
 		const gainedExp = didWin ? cfg.winExp : cfg.lossExp;
 		this.progression.battlesPlayed += 1;
 		if (didWin) this.progression.battlesWon += 1;
-		const res = this.grantExp(gainedExp, didWin ? '배틀 승리' : '배틀 완주');
+		const res = this.grantExp(gainedExp);
 		return {
 			gainedExp,
 			leveledUp: res.leveledUp,
@@ -389,11 +392,7 @@ class CollectionStore {
 			...this.decks.filter((d) => d.id !== this.activeDeck?.id)
 		].filter((d): d is Deck60 => Boolean(d) && d.format === cfg.format);
 
-		const lookup = new Map<string, TcgCard>();
-		for (const entry of Object.values(this.owned)) {
-			lookup.set(entry.card.id, entry.card);
-		}
-
+		const lookup = this.ownedCards;
 		for (const cand of candidates) {
 			const val = validateDeckByFormat(cand, lookup, cfg.format);
 			if (val.valid) {
@@ -419,23 +418,26 @@ class CollectionStore {
 		};
 	}
 
-	get ownedCardList(): OwnedCardEntry[] {
-		return Object.values(this.owned).sort((a, b) => {
-			if (b.card.holo.tier !== a.card.holo.tier) {
-				return b.card.holo.tier - a.card.holo.tier;
-			}
-			return a.card.name.localeCompare(b.card.name, 'ko');
-		});
-	}
+	// 여러 화면이 함께 읽으므로 값이 바뀔 때만 다시 계산한다
+	readonly ownedCardList: OwnedCardEntry[] = $derived.by(() =>
+		Object.values(this.owned).sort(
+			(a, b) =>
+				b.card.holo.tier - a.card.holo.tier || KO_ORDER.compare(a.card.name, b.card.name)
+		)
+	);
+	private readonly ownedCards = $derived.by(
+		() => new Map(Object.values(this.owned).map((e) => [e.card.id, e.card] as const))
+	);
+	private readonly collectedEntries = $derived.by(() =>
+		Object.entries(this.owned).flatMap(([id, e]) => (id.startsWith('basic-energy-') ? [] : e))
+	);
 
 	get uniqueOwnedCount(): number {
-		return Object.keys(this.owned).filter((id) => !id.startsWith('basic-energy-')).length;
+		return this.collectedEntries.length;
 	}
 
 	get totalOwnedCopies(): number {
-		return Object.values(this.owned)
-			.filter((e) => !e.card.id.startsWith('basic-energy-'))
-			.reduce((sum, e) => sum + e.count, 0);
+		return this.collectedEntries.reduce((sum, e) => sum + e.count, 0);
 	}
 
 	get ownedIdSet(): Set<string> {
@@ -450,27 +452,15 @@ class CollectionStore {
 		return this.activeDeck?.format ?? 'pocket20';
 	}
 
-	get activeDeckValidation() {
-		const lookup = new Map<string, TcgCard>();
-		for (const entry of Object.values(this.owned)) {
-			lookup.set(entry.card.id, entry.card);
-		}
-		return validateDeckByFormat(this.activeDeck, lookup, this.activeDeckFormat);
-	}
+	readonly activeDeckValidation = $derived.by(() =>
+		validateDeckByFormat(this.activeDeck, this.ownedCards, this.activeDeckFormat)
+	);
 
 	selectDeck(deckId: string) {
 		if (this.decks.some((d) => d.id === deckId)) {
 			this.activeDeckId = deckId;
 			this.persist();
 		}
-	}
-
-	setActiveDeckFormat(format: DeckFormat) {
-		const deck = this.activeDeck;
-		if (!deck) return;
-		deck.format = format;
-		deck.updatedAt = new Date().toISOString();
-		this.persist();
 	}
 
 	createNewDeck(name: string, format: DeckFormat = 'pocket20'): Deck60 {
@@ -558,8 +548,7 @@ class CollectionStore {
 			}
 		}
 		// 팩 개봉 기본 +35 EXP + 신규 도감 등록당 +8 EXP (최대 +115 EXP/팩)
-		this.grantExp(35 + newDiscoveries * 8, '부스터 팩 개봉');
-		this.persist();
+		this.grantExp(35 + newDiscoveries * 8);
 		return true;
 	}
 

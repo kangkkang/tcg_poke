@@ -213,11 +213,6 @@ export function resolveCardElement(card: TcgCard): string {
 	return 'Colorless';
 }
 
-export function resolveAttackElement(attackerCard: TcgCard, cost: string[]): string {
-	const specific = cost.find((c) => c !== 'Colorless');
-	return specific || attackerCard.types?.[0] || 'Colorless';
-}
-
 export type CardPlayVfxKind =
 	| 'basic-summon'
 	| 'evolution'

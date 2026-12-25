@@ -170,7 +170,6 @@ export function destroyMonsterDirectly(
 		prizes: taken
 	});
 
-	match.lastBanner = `💥 ${monName} 파괴! (${reasonLabel} · 프라이즈 +${prizeTake})`;
 	pushTacticalLog(
 		match,
 		scorer.id,
@@ -265,7 +264,6 @@ export function triggerMonsterFlip(
 	if (!slot || !slot.faceDown) return;
 
 	slot.faceDown = false;
-	slot.flippedOnce = true;
 
 	const flipId = slot.card.tactical.flipId;
 	const monElem = slot.card.types?.[0] ?? 'Colorless';
@@ -416,7 +414,6 @@ export function triggerMonsterFlip(
 		}
 	}
 
-	match.lastBanner = `🔄 ${slot.card.name} [${slot.card.tactical.flipTitle}] 발동!`;
 	pushTacticalLog(match, ownerId, `🔄 [${modeTag}] ${slot.card.name}: ${summary}`, 'trainer');
 	sweepKnockouts(match);
 }
