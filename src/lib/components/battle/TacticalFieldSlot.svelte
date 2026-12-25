@@ -19,6 +19,7 @@
 		trap = null,
 		selected = false,
 		dropHint = false,
+		choosable = false,
 		isActor = false,
 		attackTargetId = undefined,
 		attackElement = 'Colorless',
@@ -46,6 +47,8 @@
 		trap?: TacticalTrapSlot | null;
 		selected?: boolean;
 		dropHint?: boolean;
+		/** 지금 고를 수 있는 자리 */
+		choosable?: boolean;
 		isActor?: boolean;
 		attackTargetId?: string;
 		attackElement?: string;
@@ -93,6 +96,7 @@
 		class:compact
 		class:selected
 		class:drop-hint={dropHint}
+		class:choosable
 		class:opp={!isOwner}
 		class:in-chain={inChain}
 		style="--atk-dir: {atkDir}; --aura-color: {auraColor}"
@@ -225,6 +229,15 @@
 						{#if monster.overheatUntilTurn >= turnNumber}
 							<span class="badge-chip hot">🌡️예열</span>
 						{/if}
+						{#if monster.attackLockTurn >= turnNumber}
+							<span class="badge-chip locked">🚫기술</span>
+						{/if}
+						{#if monster.retreatLockTurn >= turnNumber}
+							<span class="badge-chip locked">⛓️후퇴</span>
+						{/if}
+						{#if monster.evadeTurn >= turnNumber}
+							<span class="badge-chip shield">💨회피</span>
+						{/if}
 					</div>
 				{:else if monster.overheatUntilTurn >= turnNumber}
 					<span class="badge-chip hot">🌡️예열</span>
@@ -242,7 +255,7 @@
 		isOwner && trap && trap.card.tactical.trapTrigger === 'free-chain' && readyCheck.ok}
 	{@const tier = trap?.card.tactical.trapTier ?? 'normal'}
 	{@const isSealed = Boolean(trap && trap.sealedTurn >= turnNumber)}
-	<div data-mon-id={trap?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-trap-{index}" class="tslot trap" class:in-chain={inChain} class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
+	<div data-mon-id={trap?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-trap-{index}" class="tslot trap" class:in-chain={inChain} class:compact class:choosable class:drop-hint={dropHint} class:opp={!isOwner}>
 		{#if trap}
 			{@const canInspectTrap = Boolean((isOwner || trap.revealed) && onInspect)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -545,6 +558,10 @@
 	.badge-chip.shield {
 		background: rgba(14, 165, 233, 0.9);
 		color: #fff;
+	}
+	.badge-chip.locked {
+		background: rgba(76, 29, 149, 0.95);
+		color: #ede9fe;
 	}
 	.badge-chip.thorns {
 		background: rgba(22, 163, 74, 0.92);

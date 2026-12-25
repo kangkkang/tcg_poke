@@ -28,6 +28,20 @@
 		tacticalAiActions,
 		type PreparedTacticalAttack
 	} from '#lib/domain/tactical-combat';
+	import {
+		getEndTurnBlockReason,
+		getForcedSwitchSpots,
+		getMonsterAt,
+		getTrainerSpots,
+		getTrapSpots,
+		nextAttackChoice,
+		type AttackChoices,
+		type MoveRequest,
+		type TacticalSpot
+	} from '#lib/domain/tactical-choices';
+	import { parseAttackBonusSpec } from '#lib/domain/attack-effects';
+	import type { BoardChoice } from './ChoiceBar.svelte';
+	import { getAttackLockReason } from '#lib/domain/tactical-attack-effects';
 	import { getTacticalPlayer, pushTacticalLog } from '#lib/domain/tactical-effects';
 	import {
 		previewGuardedDamage,
@@ -146,6 +160,8 @@
 		untrack(() => ({ p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') }))
 	);
 	let showDeck = $state(false);
+	/** 상대 패를 보는 기술로 펼친 카드. 닫을 때까지 다음 차례로 넘어가지 않는다 */
+	let revealedHand = $state.raw<TacticalCard[] | null>(null);
 	let selectedHandCardId = $state<string | null>(null);
 	let summonFaceDown = $state(false);
 	let selectedAttackerSlot = $state(0);
@@ -196,6 +212,17 @@
 	let chainCause = $state.raw<Omit<ChainLink, 'state'> | null>(null);
 	/** 응답할 함정을 고르는 중이면 고른 함정 존 번호 */
 	let respondingTrap = $state<number | null>(null);
+	/** 판에서 자리를 고르는 중 */
+	let boardChoice = $state.raw<BoardChoice | null>(null);
+	/** 복사할 기술을 고르는 중 */
+	let moveChoice = $state.raw<MoveRequest | null>(null);
+	const choosing = $derived(boardChoice !== null || moveChoice !== null);
+	/** 이번 공격에서 고른 것. 함정 단계가 끝난 뒤 공격할 때 쓴다 */
+	let attackChoices: AttackChoices | undefined;
+	/** 고르는 동안 동전 결과를 이미 보여 줬는지 */
+	let coinsShown = false;
+	/** 동전을 던져 순서를 정하는 동안에는 아무도 행동하지 않는다 */
+	let opening = $state(true);
 
 	// 경기를 새로 시작하거나 아레나를 나가면 예약해 둔 진행이 다음 경기에 끼어들지 않게 모두 지운다
 	const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -219,7 +246,8 @@
 
 	let viewerId = $derived<PlayerId>(
 		// 2인 대전은 공격 연출이 끝난 뒤에 화면을 돌린다
-		mode === 'online-sim' ? 'p1' : (localAttackVfx?.attacker ?? heldViewer ?? match.activePlayer)
+		mode === 'online-sim' || opening
+			? 'p1' : (localAttackVfx?.attacker ?? heldViewer ?? match.activePlayer)
 	);
 	let mergedCardVfx = $derived.by(() => {
 		if (localCardVfx) return localCardVfx;
@@ -276,6 +304,7 @@
 		match = createTacticalMatch(mode, leagueId, nextArch, resolveCustomDeck(nextArch));
 		startingDecks = { p1: listDeck(match, 'p1'), p2: listDeck(match, 'p2') };
 		showDeck = false;
+		revealedHand = null;
 		selectedHandCardId = null;
 		summonFaceDown = false;
 		selectedAttackerSlot = 0;
@@ -289,6 +318,10 @@
 		heldDamage = [];
 		chainCause = null;
 		respondingTrap = null;
+		boardChoice = null;
+		moveChoice = null;
+		attackChoices = undefined;
+		opening = true;
 		aiActions = null;
 		aiDelay = AI_THINK_MS;
 		resolvingAttack = false;
@@ -308,7 +341,7 @@
 		run?.();
 	}
 
-	const slotKey = (owner: PlayerId, zone: 'front' | 'trap', index: number) =>
+	const slotKey = (owner: PlayerId, zone: TacticalSpot['zone'], index: number) =>
 		`${owner === viewerId ? 'me' : 'opp'}-${zone}-${index}`;
 
 	/** 함정 없이 그대로 맞을 때의 피해. 동전이나 뒷면 포켓몬처럼 미리 알 수 없으면 null */
@@ -316,8 +349,8 @@
 		const side = getTacticalPlayer(match, match.activePlayer);
 		const attacker = side.frontRow[attackerSlot];
 		const target = getTacticalPlayer(match, side.id === 'p1' ? 'p2' : 'p1').frontRow[targetSlot];
-		const attack = attacker?.card.attacks?.[attackIndex];
-		if (!attacker || !attack || !target || target.faceDown) return null;
+		const attack = attackChoices?.copied ?? attacker?.card.attacks?.[attackIndex];
+		if (!attacker || !attack || !target || target.faceDown || findSniped()) return null;
 		if (/동전|랜덤/.test(attack.text ?? '')) return null;
 		return previewTacticalDamage(
 			match,
@@ -326,22 +359,33 @@
 			target,
 			attack.damage,
 			attack.text,
-			attack.cost.length
+			attack.cost
 		).total;
+	}
+
+	/** 대기 자리의 포켓몬을 노리는 기술이면 그 포켓몬 */
+	function findSniped(choices = attackChoices) {
+		if (!choices?.snipeId) return undefined;
+		const { bench } = getTacticalPlayer(match, match.activePlayer === 'p1' ? 'p2' : 'p1');
+		const slotIndex = bench.findIndex((m) => m?.instanceId === choices.snipeId);
+		return slotIndex < 0 ? undefined : { slotIndex, mon: bench[slotIndex]! };
 	}
 
 	function declareAttack(attackerSlot: number, attackIndex: number, targetSlot: number) {
 		const side = getTacticalPlayer(match, match.activePlayer);
 		const attacker = side.frontRow[attackerSlot];
-		const attack = attacker?.card.attacks?.[attackIndex];
+		const attack = attackChoices?.copied ?? attacker?.card.attacks?.[attackIndex];
 		if (!attacker || !attack) return;
 		const defender = side.id === 'p1' ? 'p2' : 'p1';
+		const sniped = findSniped();
 		chainCause = {
 			id: `attack-${attacker.instanceId}-${match.turnNumber}`,
 			order: 1,
 			tone: 'action',
 			from: slotKey(side.id, 'front', attackerSlot),
-			to: slotKey(defender, 'front', targetSlot),
+			to: sniped
+				? slotKey(defender, 'bench', sniped.slotIndex)
+				: slotKey(defender, 'front', targetSlot),
 			label: `${attack.name} ${getExpectedDamage(attackerSlot, attackIndex, targetSlot) ?? ''}`.trim()
 		};
 	}
@@ -525,13 +569,15 @@
 		const oppId: PlayerId = viewerId === 'p1' ? 'p2' : 'p1';
 		const target = getTacticalPlayer(match, oppId).frontRow[selectedTargetSlot];
 		const pool = startingDecks[viewerId].filter((c) => c.supertype === 'Pokémon');
-		if (!target || pool.length === 0) return showError('상대 포켓몬이 있을 때 볼 수 있습니다.');
+		// 상대 존이 비어 있으면 상대 덱의 포켓몬으로 보여 준다
+		const fallen = target?.card ?? startingDecks[oppId].find((c) => c.supertype === 'Pokémon');
+		if (!fallen || pool.length === 0) return;
 		demoSeq += 1;
 		playSequence([], [
 			{
 				id: `demo-ko-${demoSeq}`,
-				card: ex ? { ...target.card, subtypes: [...target.card.subtypes, 'ex'] } : target.card,
-				faceDown: target.faceDown,
+				card: ex ? { ...fallen, subtypes: [...fallen.subtypes, 'ex'] } : fallen,
+				faceDown: target?.faceDown ?? false,
 				owner: oppId,
 				zone: 'front',
 				slotIndex: selectedTargetSlot,
@@ -572,7 +618,8 @@
 	export function demoResult(won: boolean) {
 		if (match.winner) return;
 		const mon = getTacticalPlayer(match, viewerId).frontRow.find((m) => m !== null);
-		result = { won, hero: mon?.card ?? null, demo: true };
+		const hero = mon?.card ?? startingDecks[viewerId].find((c) => c.supertype === 'Pokémon') ?? null;
+		result = { won, hero, demo: true };
 	}
 
 	// 마지막 기절과 프라이즈 이펙트가 끝난 뒤에 결과 화면을 연다
@@ -696,16 +743,67 @@
 		});
 	}
 
+	/** 고를 것이 하나뿐이면 묻지 않는다 */
+	function askSpot(request: BoardChoice) {
+		const { choose, cancel } = request;
+		if (request.spots.length === 1) return choose(request.spots[0]);
+		selectedHandCardId = null;
+		selectedBenchSlot = null;
+		boardChoice = {
+			...request,
+			choose: (spot) => {
+				boardChoice = null;
+				choose(spot);
+			},
+			cancel: cancel && (() => {
+				boardChoice = null;
+				cancel();
+			})
+		};
+	}
+
 	function playAttackSequence(plan: PreparedTacticalAttack, trapOutcome?: TrapResolutionOutcome) {
-		chainCause = null;
 		const atkSide = plan.attackerSideId ?? match.activePlayer;
 		const defSide: PlayerId = atkSide === 'p1' ? 'p2' : 'p1';
+		const usedAttack =
+			attackChoices?.copied ??
+			getTacticalPlayer(match, atkSide).frontRow[plan.attackerSlotIndex ?? 0]?.card.attacks?.[
+				plan.attackIndex ?? 0
+			];
+		const exits = getForcedSwitchSpots(match, usedAttack);
+		const humanDefends = match.mode === 'local-pvp' || defSide === 'p1';
+		if (
+			exits.length > 1 &&
+			humanDefends &&
+			!plan.willKo &&
+			!trapOutcome?.negateAttack &&
+			!attackChoices?.enemySwitchId
+		) {
+			return askSpot({
+				title: `${usedAttack?.name}: 대신 나갈 포켓몬을 고르세요`,
+				chooser: match.mode === 'local-pvp' ? getTacticalPlayer(match, defSide).name : undefined,
+				spots: exits,
+				choose: (spot) => {
+					attackChoices = {
+						...attackChoices,
+						enemySwitchId: getMonsterAt(match, spot)?.instanceId
+					};
+					playAttackSequence(plan, trapOutcome);
+				}
+			});
+		}
+		chainCause = null;
+		const choices = attackChoices;
+		attackChoices = undefined;
+		const hideCoins = coinsShown;
+		coinsShown = false;
+		const sniped = findSniped(choices)?.mon;
 		const aSlot = plan.attackerSlotIndex ?? 0;
 		const tSlot = trapOutcome?.redirectedTargetSlot ?? plan.targetSlotIndex ?? 0;
 		const aIdx = plan.attackIndex ?? 0;
 
 		if (trapOutcome?.negateAttack) {
-			runTurnChange(() => commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome), 0);
+			runTurnChange(() => commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome, choices), 0);
 			return;
 		}
 
@@ -714,7 +812,7 @@
 		const liveAtk = atkPlayer.frontRow[aSlot];
 		const liveDef = defPlayer.frontRow[tSlot];
 		if (!liveAtk || !liveDef) {
-			runTurnChange(() => commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome), 0);
+			runTurnChange(() => commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome, choices), 0);
 			return;
 		}
 
@@ -726,20 +824,27 @@
 			phase: 'windup',
 			attacker: atkSide,
 			attackerName: liveAtk.card.name,
-			defenderName: liveDef.faceDown ? `출전 ${tSlot + 1}` : liveDef.card.name,
+			defenderName: sniped
+				? sniped.card.name
+				: liveDef.faceDown
+					? `출전 ${tSlot + 1}`
+					: liveDef.card.name,
 			attackName: plan.attackName ?? liveAtk.card.attacks?.[aIdx]?.name ?? '공격',
 			element: plan.element ?? liveAtk.card.types?.[0] ?? 'Colorless',
 			damage: plan.previewDamage ?? 30,
 			hitWeakness: Boolean(plan.hitWeakness),
 			isKo: Boolean(plan.willKo),
 			attackerInstanceId: liveAtk.instanceId,
-			defenderInstanceId: liveDef.instanceId
+			defenderInstanceId: plan.selfOnly
+				? liveAtk.instanceId
+				: (sniped ?? liveDef).instanceId,
+			selfOnly: plan.selfOnly
 		};
 
 		later(ATTACK_HIT_MS, () => {
 			let res: ReturnType<typeof commitTacticalAttack> = {};
 			runTurnChange(() => {
-				res = commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome);
+				res = commitTacticalAttack(match, aSlot, aIdx, tSlot, trapOutcome, choices);
 			}, 820);
 			if (res.flippedCard) {
 				emitCardVfx(
@@ -757,14 +862,20 @@
 					damage: res.finalDamage ?? localAttackVfx.damage,
 					hitWeakness: res.hitWeakness ?? localAttackVfx.hitWeakness,
 					isKo: res.isKo ?? localAttackVfx.isKo,
-					coinResults: res.coinResults,
+					// 고르기 전에 이미 보여 준 동전은 다시 던지지 않는다
+					coinResults: hideCoins ? undefined : res.coinResults,
 					effectBadges: res.effectBadges,
-					extraHits: res.extraHits
+					extraHits: res.extraHits,
+					missed: res.missed
 				};
 			}
 			const lingerMs = res.coinResults?.length ? 1100 : 860;
 			later(lingerMs, () => {
 				if (localAttackVfx?.id === motionId) localAttackVfx = null;
+				// AI가 내 패를 보는 것은 화면에 보여 줄 것이 없다
+				if (res.revealedHand && (match.mode === 'local-pvp' || atkSide === 'p1')) {
+					revealedHand = res.revealedHand;
+				}
 			});
 		});
 	}
@@ -779,7 +890,10 @@
 			match.pendingChain ||
 			localAttackVfx ||
 			sequenceBusy ||
-			resolvingAttack
+			resolvingAttack ||
+			revealedHand ||
+			opening ||
+			choosing
 		) {
 			return;
 		}
@@ -914,7 +1028,7 @@
 			);
 			selectedHandCardId = null;
 		} else if (card.supertype === 'Trainer' && card.tactical.kind === 'standard') {
-			handlePlayInstant();
+			handlePlayInstant(slotIdx);
 		} else if (card.tactical.kind === 'field') {
 			showError('필드 카드는 중앙 공유 필드 존을 클릭해 세팅하세요.');
 		} else if (card.tactical.kind === 'trap') {
@@ -949,11 +1063,30 @@
 		selectedHandCardId = null;
 	}
 
-	function handlePlayInstant() {
+	/** 대상이 있는 카드는 누른 포켓몬에게 쓰고, 누르지 않았으면 고르게 한다 */
+	function handlePlayInstant(pressedSlot?: number) {
 		const me = getTacticalPlayer(match, viewerId);
 		const card = me.hand.find((c) => c.id === selectedHandCardId);
 		if (!card) return;
-		const err = playTacticalFieldOrSupporter(match, card.id);
+		const spots = getTrainerSpots(match, card);
+		if (!spots || spots.length === 0) return playInstant(card);
+		const pressed = pressedSlot === undefined ? null : me.frontRow[pressedSlot];
+		if (!pressed) {
+			return askSpot({
+				title: `${card.name}: 쓸 포켓몬을 고르세요`,
+				spots,
+				cancel: () => {},
+				choose: (spot) => playInstant(card, spot.slotIndex)
+			});
+		}
+		if (!spots.some((s) => s.slotIndex === pressedSlot)) {
+			return showError(`밝게 표시된 포켓몬에게 '${card.name}' 카드를 쓰세요.`);
+		}
+		playInstant(card, pressedSlot);
+	}
+
+	function playInstant(card: TacticalCard, targetSlot?: number) {
+		const err = playTacticalFieldOrSupporter(match, card.id, targetSlot);
 		if (err) return showError(err);
 		emitCardVfx(
 			card.tactical.kind === 'field' ? 'field-deploy' : 'trainer-cutin',
@@ -985,8 +1118,13 @@
 	}
 
 	function handleFireFreeTrap(slotIdx: number) {
-		const err = activateFreeChainTrap(match, viewerId, slotIdx);
-		if (err) showError(err);
+		if (choosing) return;
+		const owner = viewerId;
+		const trap = getTacticalPlayer(match, owner).trapRow[slotIdx];
+		const fire = (chosen?: number) => showError(activateFreeChainTrap(match, owner, slotIdx, chosen));
+		const aim = trap && getTrapSpots(match, owner, trap.card);
+		if (!aim || aim.spots.length === 0 || match.pendingChain) return fire();
+		askSpot({ ...aim, cancel: () => {}, choose: (spot) => fire(spot.slotIndex) });
 	}
 
 	const cleanMonName = (name: string) => name.replace(/\s*\[FLIP\]$/, '');
@@ -999,7 +1137,9 @@
 			!match.winner &&
 			!match.pendingChain &&
 			!localAttackVfx &&
-			!sequenceBusy
+			!sequenceBusy &&
+			!opening &&
+			!choosing
 	);
 	const attackOptions = $derived.by<AttackOption[]>(() => {
 		const attacker = pickerAttacker;
@@ -1010,30 +1150,30 @@
 			viewerId === 'p1' ? 'p2' : 'p1'
 		).frontRow.filter(Boolean).length;
 		return (attacker.card.attacks ?? []).map((atk, index) => {
-			const calc = previewTacticalDamage(match, me, attacker, pickerTarget, atk.damage, atk.text, atk.cost.length);
+			const calc = previewTacticalDamage(match, me, attacker, pickerTarget, atk.damage, atk.text, atk.cost);
+			const spec = parseAttackBonusSpec(atk.text, atk.damage);
 			return {
 				index,
 				name: atk.name,
 				cost: atk.cost,
 				// 무작위로 나뉘는 피해는 평균으로 보여 준다
-				damage:
-					/랜덤으로 \d+번 선택/.test(atk.text ?? '') && opponentFrontCount > 1
+				damage: spec.copyAttack
+					? '복사'
+					: /랜덤으로 \d+번 선택/.test(atk.text ?? '') && opponentFrontCount > 1
 						? `약 ${calc.total}`
 						: String(calc.total),
+				aimed: spec.snipe !== null,
 				text: atk.text || undefined,
 				hitWeakness: calc.hitWeakness,
 				disabledReason:
 					match.turnNumber === 1 && match.activePlayer === match.firstPlayer
 						? '선공 첫 턴에는 공격할 수 없습니다.'
-						: attacker.status === 'paralyzed'
-							? '마비 상태라 공격할 수 없습니다.'
-							: attacker.status === 'asleep'
-								? '잠듦 상태라 공격할 수 없습니다.'
-								: isAttackLockedByOverheat(attacker, index, match.turnNumber)
+						: (getAttackLockReason(attacker, match.turnNumber) ??
+							(isAttackLockedByOverheat(attacker, index, match.turnNumber)
 									? '이번 턴에는 쓸 수 없는 기술입니다. (예열)'
 									: !canPayAttackCost(attacker.attachedEnergies, atk.cost)
 										? '에너지가 부족합니다.'
-										: undefined
+										: undefined))
 			};
 		});
 	});
@@ -1139,14 +1279,73 @@
 
 	function handleAttack(atkIdx: number) {
 		attackPickerOpen = false;
-		if (resolvingAttack) return;
-		const prep = prepareTacticalAttack(match, selectedAttackerSlot, atkIdx, selectedTargetSlot);
+		if (resolvingAttack || choosing) return;
+		gatherAttackChoices(atkIdx, selectedAttackerSlot, selectedTargetSlot, {});
+	}
+
+	/** 기술이 고르게 하는 것을 하나씩 물은 뒤에 공격한다 */
+	function gatherAttackChoices(
+		atkIdx: number,
+		attackerSlot: number,
+		targetSlot: number,
+		choices: AttackChoices
+	): void {
+		const request = nextAttackChoice(match, attackerSlot, atkIdx, targetSlot, choices);
+		const again = () => gatherAttackChoices(atkIdx, attackerSlot, targetSlot, choices);
+		if (request?.kind === 'move') {
+			const payable = request.moves.filter((m) => m.payable);
+			if (payable.length === 1) {
+				request.choose(payable[0].attack);
+				return again();
+			}
+			moveChoice = {
+				...request,
+				choose: (attack) => {
+					moveChoice = null;
+					request.choose(attack);
+					again();
+				}
+			};
+			return;
+		}
+		if (request) {
+			if (choices.coins && request.spots.length > 1) coinsShown = true;
+			return askSpot({
+				title: request.title,
+				coins: choices.coins,
+				spots: request.spots,
+				cancel: request.cancellable ? () => {} : undefined,
+				choose: (spot) => {
+					request.choose(spot);
+					again();
+				}
+			});
+		}
+		// 출전 포켓몬을 새로 골랐으면 그 포켓몬을 공격한다
+		const { frontRow } = getTacticalPlayer(match, match.activePlayer === 'p1' ? 'p2' : 'p1');
+		const aimed = frontRow.findIndex((m) => m !== null && m.instanceId === choices.snipeId);
+		launchAttack(atkIdx, attackerSlot, aimed >= 0 ? aimed : targetSlot, choices);
+	}
+
+	function launchAttack(
+		atkIdx: number,
+		attackerSlotIndex: number,
+		targetSlotIndex: number,
+		choices: AttackChoices
+	) {
+		attackChoices = choices;
+		const prep = prepareTacticalAttack(
+			match,
+			attackerSlotIndex,
+			atkIdx,
+			targetSlotIndex,
+			false,
+			choices
+		);
 		if (prep.error) return showError(prep.error);
 		if (prep.openedChain) return;
 
 		if (prep.aiTrapSlotToFire !== undefined) {
-			const attackerSlotIndex = selectedAttackerSlot;
-			const targetSlotIndex = selectedTargetSlot;
 			const trapSlot = prep.aiTrapSlotToFire;
 			resolvingAttack = true;
 			declareAttack(attackerSlotIndex, atkIdx, targetSlotIndex);
@@ -1162,9 +1361,22 @@
 		}
 	}
 
-	function handleRespondChain(chosenTrapSlot: number | null) {
+	function handleRespondChain(chosenTrapSlot: number | null, chosenSlot?: number) {
 		const prompt = match.pendingChain;
 		if (!prompt) return;
+		if (chosenTrapSlot !== null && chosenSlot === undefined) {
+			const trap = getTacticalPlayer(match, prompt.defender).trapRow[chosenTrapSlot];
+			const aim = trap && getTrapSpots(match, prompt.defender, trap.card, prompt.targetSlotIndex);
+			if (aim && aim.spots.length > 0) {
+				return askSpot({
+					...aim,
+					chooser:
+						match.mode === 'local-pvp' ? getTacticalPlayer(match, prompt.defender).name : undefined,
+					cancel: () => {},
+					choose: (spot) => handleRespondChain(chosenTrapSlot, spot.slotIndex)
+				});
+			}
+		}
 		match.pendingChain = null;
 		respondingTrap = null;
 
@@ -1173,7 +1385,8 @@
 			outcome = resolveTrapSlot(match, prompt.defender, chosenTrapSlot, {
 				attackerSlotIndex: prompt.attackerSlotIndex,
 				targetSlotIndex: prompt.targetSlotIndex,
-				summonedSlotIndex: prompt.summonedSlotIndex
+				summonedSlotIndex: prompt.summonedSlotIndex,
+				chosenSlot
 			});
 		} else {
 			pushTacticalLog(match, prompt.defender, '체인 발동을 패스했습니다.', 'rule');
@@ -1208,7 +1421,8 @@
 				attackerSlot,
 				attackIndex,
 				outcome?.redirectedTargetSlot ?? targetSlot,
-				true
+				true,
+				attackChoices
 			);
 			playAttackSequence(
 				{
@@ -1226,7 +1440,9 @@
 	}
 
 	function handleEndTurn() {
-		if (resolvingAttack) return;
+		if (resolvingAttack || opening || choosing) return;
+		const blocked = getEndTurnBlockReason(match);
+		if (blocked) return showError(blocked);
 		runTurnChange(() => endTacticalTurn(match), 0);
 		selectedHandCardId = null;
 		selectedBenchSlot = null;
@@ -1240,6 +1456,15 @@
 		const me = getTacticalPlayer(match, viewerId);
 		me.lastEmote = emote;
 		pushTacticalLog(match, viewerId, `💬 "${emote}"`);
+	}
+
+	const turnName = (id: PlayerId) =>
+		mode === 'local-pvp' ? (id === 'p1' ? '1P 턴' : '2P 턴') : id === 'p1' ? '내 턴' : '상대 턴';
+
+	function handleOpened() {
+		opening = false;
+		// 2인 대전에서 2P가 먼저면 기기를 넘기고 시작한다
+		if (mode === 'local-pvp' && match.activePlayer === 'p2') passShield = true;
 	}
 
 	function handleClickMyTrapSlot(slotIdx: number) {
@@ -1269,7 +1494,7 @@
 	{match}
 	{viewerId}
 	wide={!isMobileLayout}
-	calm={covered || result !== null || showDeck || showCatalog || passShield}
+	calm={covered || result !== null || showDeck || revealedHand !== null || showCatalog || passShield}
 	notice={noticeToast}
 	{stadiumId}
 	{holoProjection}
@@ -1279,6 +1504,15 @@
 	knockouts={knockoutFx}
 	{knockoutsHeld}
 	{trapStage}
+	choice={boardChoice}
+	opening={opening
+		? {
+				won: match.firstPlayer === 'p1',
+				caller: mode === 'local-pvp' ? '1P' : undefined,
+				turnLabel: turnName(match.firstPlayer)
+			}
+		: null}
+	onOpened={handleOpened}
 	picking={attackPickerOpen && canOpenAttackPicker}
 	{heldDamage}
 	{chainLinks}
@@ -1326,12 +1560,43 @@
 	/>
 {/if}
 
+{#if moveChoice}
+	{@const moves = moveChoice.moves}
+	<AttackPicker
+		attackerName={cleanMonName(pickerAttacker?.card.name ?? '')}
+		targetName={moveChoice.title}
+		color={getElementVfx(pickerAttacker?.card.types?.[0] ?? 'Colorless').primary}
+		targetHp={null}
+		besideSlot={isMobileLayout ? null : selectedAttackerSlot}
+		options={moves.map(({ owner, attack, payable }, index) => ({
+			index,
+			name: `${attack.name} · ${cleanMonName(owner)}`,
+			cost: attack.cost,
+			damage: attack.damage || '0',
+			text: attack.text || undefined,
+			hitWeakness: false,
+			disabledReason: payable ? undefined : '에너지가 부족합니다.'
+		}))}
+		onpick={(index) => moveChoice?.choose(moves[index].attack)}
+		onclose={() => (moveChoice = null)}
+	/>
+{/if}
+
 {#if retreatOpen && canOpenAttackPicker && pickerAttacker}
 	<RetreatSheet
 		name={cleanMonName(pickerAttacker.card.name)}
 		options={retreatOptions}
 		onpick={handleRetreat}
 		onclose={() => (retreatOpen = false)}
+	/>
+{/if}
+
+{#if revealedHand}
+	<MyDeckSheet
+		title="👀 상대 패"
+		cards={revealedHand}
+		onclose={() => (revealedHand = null)}
+		oninspect={onInspectCard}
 	/>
 {/if}
 
@@ -1351,7 +1616,7 @@
 	/>
 {/if}
 
-{#if passShield && !match.winner}
+{#if passShield && !match.winner && !revealedHand}
 	<div class="tac-modal-mask">
 		<div class="tac-modal-card">
 			<div style="font-size:2.4rem;">🙈</div>

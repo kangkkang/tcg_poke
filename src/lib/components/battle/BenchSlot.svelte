@@ -9,6 +9,7 @@
 		isOwner: boolean;
 		selected?: boolean;
 		dropHint?: boolean;
+		choosable?: boolean;
 		onSlotClick: () => void;
 		onInspect: (card: TacticalMonsterSlot['card']) => void;
 	}
@@ -19,6 +20,7 @@
 		isOwner,
 		selected = false,
 		dropHint = false,
+		choosable = false,
 		onSlotClick,
 		onInspect
 	}: Props = $props();
@@ -33,7 +35,7 @@
 	const curHp = $derived(monster ? Math.max(0, maxHp - monster.damage) : 0);
 </script>
 
-<div data-mon-id={monster?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-bench-{index}" class="bench-slot" class:selected class:drop-hint={dropHint} class:opp={!isOwner}>
+<div data-mon-id={monster?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-bench-{index}" class="bench-slot" class:selected class:drop-hint={dropHint} class:choosable class:opp={!isOwner}>
 	{#if monster}
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -20,6 +20,9 @@ export interface TacticalMonsterSlot {
 	tempAttackPenalty: number; // 이번 턴 공격력 감소치
 	tempShield: number; // 이번 턴 받는 피해 경감치
 	thornsDamage: number; // 피격 시 공격자에게 되돌려줄 가시 반격 피해
+	attackLockTurn: number; // 이 턴에는 기술을 쓸 수 없다
+	retreatLockTurn: number; // 이 턴에는 후퇴할 수 없다
+	evadeTurn: number; // 이 턴에는 기술의 피해와 효과를 받지 않는다
 	enteredFront: boolean; // 출전 존에 나온 적이 있는지. 등장 효과는 처음 한 번만
 }
 
@@ -73,6 +76,7 @@ export interface TacticalPlayerState {
 	attackedThisTurn: boolean;
 	retreatedThisTurn: boolean;
 	retreatedInstanceId: string | null; // 이번 차례에 후퇴해 다시 출전할 수 없는 포켓몬
+	supporterLockTurn: number; // 이 턴에는 서포트를 쓸 수 없다
 	turnDamageBoost: number;
 	fireDamageBoost: number;
 	lastEmote?: string;

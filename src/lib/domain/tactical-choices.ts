@@ -1,0 +1,239 @@
+import { parseAttackBonusSpec, rollCoinFlips } from './attack-effects';
+import { canPayAttackCost, type PlayerId } from './battle-engine';
+import type { TacticalCard } from './tactical-catalog';
+import { benchFirst, listOthers } from './tactical-attack-effects';
+import { getTacticalOpponent, getTacticalPlayer } from './tactical-effects';
+import type { TacticalMatchState, TacticalMonsterSlot, TacticalPlayerState } from './tactical-types';
+
+/** 판 위의 자리 하나 */
+export interface TacticalSpot {
+	owner: PlayerId;
+	zone: 'front' | 'bench' | 'trap';
+	slotIndex: number;
+}
+
+type CardAttack = NonNullable<TacticalCard['attacks']>[number];
+
+/** 공격하는 사람이 고른 것. 비어 있으면 규칙이 알아서 고른다 */
+export interface AttackChoices {
+	/** 복사해서 쓸 기술 */
+	copied?: CardAttack;
+	/** 고르기 전에 던진 동전 */
+	coins?: boolean[];
+	/** 아래는 고른 포켓몬의 instanceId */
+	snipeId?: string;
+	splashId?: string;
+	switchId?: string;
+	chargeIds?: string[];
+	/** 맞는 쪽이 고른, 대신 나갈 포켓몬 */
+	enemySwitchId?: string;
+}
+
+export interface SpotRequest {
+	kind: 'spot';
+	title: string;
+	detail?: string;
+	spots: TacticalSpot[];
+	/** 동전을 이미 던졌으면 무를 수 없다 */
+	cancellable: boolean;
+	choose: (spot: TacticalSpot) => void;
+}
+
+export interface MoveRequest {
+	kind: 'move';
+	title: string;
+	moves: { id: string; owner: string; attack: CardAttack; payable: boolean }[];
+	cancellable: boolean;
+	choose: (attack: CardAttack) => void;
+}
+
+export function getMonsterAt(match: TacticalMatchState, spot: TacticalSpot): TacticalMonsterSlot | null {
+	const side = getTacticalPlayer(match, spot.owner);
+	if (spot.zone === 'trap') return null;
+	return (spot.zone === 'bench' ? side.bench : side.frontRow)[spot.slotIndex];
+}
+
+function spotsOf(side: TacticalPlayerState, zone: 'front' | 'bench'): TacticalSpot[] {
+	return (zone === 'bench' ? side.bench : side.frontRow).flatMap((m, slotIndex) =>
+		m ? [{ owner: side.id, zone, slotIndex }] : []
+	);
+}
+
+/** 이 공격에서 아직 고르지 않은 것. 모두 정해졌으면 null */
+export function nextAttackChoice(
+	match: TacticalMatchState,
+	attackerSlot: number,
+	attackIndex: number,
+	targetSlot: number,
+	choices: AttackChoices
+): SpotRequest | MoveRequest | null {
+	const side = getTacticalPlayer(match, match.activePlayer);
+	const opponent = getTacticalOpponent(match, match.activePlayer);
+	const attacker = side.frontRow[attackerSlot];
+	const attack = choices.copied ?? attacker?.card.attacks?.[attackIndex];
+	const target = opponent.frontRow[targetSlot];
+	if (!attacker || !attack || !target) return null;
+	const bonus = parseAttackBonusSpec(attack.text, attack.damage);
+	const cancellable = choices.coins === undefined;
+	const idAt = (spot: TacticalSpot) => getMonsterAt(match, spot)!.instanceId;
+
+	if (bonus.copyAttack && !choices.copied) {
+		const moves = [...opponent.frontRow, ...opponent.bench].flatMap((mon) =>
+			mon && !mon.faceDown
+				? (mon.card.attacks ?? [])
+						.filter((a) => !parseAttackBonusSpec(a.text, a.damage).copyAttack)
+						.map((a) => ({
+							id: `${mon.instanceId}-${a.name}`,
+							owner: mon.card.name,
+							attack: a,
+							payable: canPayAttackCost(attacker.attachedEnergies, a.cost)
+						}))
+				: []
+		);
+		if (!moves.some((m) => m.payable)) return null;
+		return {
+			kind: 'move',
+			title: '쓸 기술을 고르세요',
+			moves,
+			cancellable,
+			choose: (picked) => (choices.copied = picked)
+		};
+	}
+	if (bonus.snipe && !choices.snipeId) {
+		const benched = spotsOf(opponent, 'bench');
+		// 대기 포켓몬이 없으면 이미 고른 상대가 맞는다
+		if (benched.length > 0) {
+			return {
+				kind: 'spot',
+				title: `${attack.name}: 맞을 포켓몬을 고르세요`,
+				spots: bonus.snipe === 'bench' ? benched : [...spotsOf(opponent, 'front'), ...benched],
+				cancellable,
+				choose: (spot) => (choices.snipeId = idAt(spot))
+			};
+		}
+	}
+	if (bonus.allySplash > 0 && !choices.splashId) {
+		const spots = benchFirst(listOthers(side, attacker)).map(({ zone, slotIndex }) => ({
+			owner: side.id,
+			zone,
+			slotIndex
+		}));
+		if (spots.length > 0) {
+			return {
+				kind: 'spot',
+				title: `피해 ${bonus.allySplash}을 받을 내 포켓몬을 고르세요`,
+				spots,
+				cancellable,
+				choose: (spot) => (choices.splashId = idAt(spot))
+			};
+		}
+	}
+	if (bonus.chargeEnergy?.to === 'ally') {
+		const { element, perHead } = bonus.chargeEnergy;
+		const spots = listChargeTargets(side, attacker, element).map(({ zone, slotIndex }) => ({
+			owner: side.id,
+			zone,
+			slotIndex
+		}));
+		if (perHead) choices.coins ??= rollCoinFlips(bonus.coinFlips?.count ?? 1);
+		const heads = choices.coins?.filter(Boolean).length ?? 0;
+		const amount = perHead ? heads : 1;
+		const picked = choices.chargeIds?.length ?? 0;
+		if (spots.length > 0 && picked < amount) {
+			return {
+				kind: 'spot',
+				title:
+					amount > 1
+						? `에너지를 붙일 포켓몬을 고르세요 (${picked + 1}/${amount})`
+						: '에너지를 붙일 포켓몬을 고르세요',
+				detail: perHead ? `동전 ${choices.coins!.length}번 중 앞면 ${heads}번` : undefined,
+				spots,
+				cancellable: choices.coins === undefined,
+				choose: (spot) => (choices.chargeIds = [...(choices.chargeIds ?? []), idAt(spot)])
+			};
+		}
+	}
+	if (bonus.switchSelf && !choices.switchId) {
+		const spots = spotsOf(side, 'bench');
+		if (spots.length > 0) {
+			return {
+				kind: 'spot',
+				title: '대신 나갈 포켓몬을 고르세요',
+				spots,
+				cancellable,
+				choose: (spot) => (choices.switchId = idAt(spot))
+			};
+		}
+	}
+	return null;
+}
+
+export function listChargeTargets(side: TacticalPlayerState, attacker: TacticalMonsterSlot, element: string) {
+	return benchFirst(
+		listOthers(side, attacker).filter(({ mon }) => !mon.faceDown && mon.card.types?.includes(element))
+	);
+}
+
+/** 상대를 억지로 바꾸는 기술이면 맞는 쪽이 고를 자리 */
+export function getForcedSwitchSpots(match: TacticalMatchState, attack: CardAttack | undefined): TacticalSpot[] {
+	if (!attack || !parseAttackBonusSpec(attack.text, attack.damage).switchEnemy) return [];
+	return spotsOf(getTacticalOpponent(match, match.activePlayer), 'bench');
+}
+
+/** 함정이 노릴 자리. 고를 필요가 없는 함정이면 null */
+export function getTrapSpots(
+	match: TacticalMatchState,
+	ownerId: PlayerId,
+	card: TacticalCard,
+	targetSlotIndex?: number
+): { title: string; spots: TacticalSpot[] } | null {
+	const owner = getTacticalPlayer(match, ownerId);
+	const opponent = getTacticalOpponent(match, ownerId);
+	switch (card.tactical.trapId) {
+		case 'emergency-capsule':
+			return { title: '에너지를 붙일 내 포켓몬을 고르세요', spots: spotsOf(owner, 'front') };
+		case 'lunar-cloak':
+			return {
+				title: '회복하고 뒷면으로 돌아갈 내 포켓몬을 고르세요',
+				spots: spotsOf(owner, 'front').filter((s) => !owner.frontRow[s.slotIndex]!.faceDown)
+			};
+		case 'ultra-judgment-bolt':
+			return { title: '쓰러뜨릴 상대 포켓몬을 고르세요', spots: spotsOf(opponent, 'front') };
+		case 'trap-jammer':
+			return {
+				title: '파괴할 상대 함정을 고르세요',
+				spots: opponent.trapRow.flatMap((t, slotIndex) =>
+					t ? [{ owner: opponent.id, zone: 'trap' as const, slotIndex }] : []
+				)
+			};
+		case 'smoke-swap':
+			return {
+				title: '대신 맞을 내 포켓몬을 고르세요',
+				spots: spotsOf(owner, 'front').filter((s) => s.slotIndex !== targetSlotIndex)
+			};
+		default:
+			return null;
+	}
+}
+
+/** 트레이너 카드를 쓸 내 출전 포켓몬. 대상이 없는 카드면 null */
+export function getTrainerSpots(match: TacticalMatchState, card: TacticalCard): TacticalSpot[] | null {
+	const side = getTacticalPlayer(match, match.activePlayer);
+	const all = spotsOf(side, 'front');
+	const prefer = (test: (mon: TacticalMonsterSlot) => boolean) => {
+		const fit = all.filter((s) => test(side.frontRow[s.slotIndex]!));
+		return fit.length > 0 ? fit : all;
+	};
+	if (card.name === '상처약') return prefer((m) => m.damage > 0);
+	if (card.name === '민화') return prefer((m) => m.damage > 0 || m.status !== 'normal');
+	if (card.name === '이슬') return prefer((m) => !m.faceDown && Boolean(m.card.types?.includes('Water')));
+	return null;
+}
+
+/** 내보낼 수 있는 포켓몬이 있는데 출전 존을 비우고 끝내려 하면 이유를 돌려준다 */
+export function getEndTurnBlockReason(match: TacticalMatchState): string | null {
+	const side = getTacticalPlayer(match, match.activePlayer);
+	if (side.frontRow.some(Boolean) || side.bench.some(Boolean) || side.summonedThisTurn) return null;
+	const canSummon = side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
+	return canSummon ? '출전 존이 비어 있습니다. 포켓몬을 먼저 내보내세요.' : null;
+}

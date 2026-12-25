@@ -34,8 +34,8 @@ export function resolveTrapSlot(
 		attackerSlotIndex?: number;
 		targetSlotIndex?: number;
 		summonedSlotIndex?: number;
-		chosenEnemySlot?: number;
-		chosenAllySlot?: number;
+		/** 사람이 고른 자리 번호 */
+		chosenSlot?: number;
 	}
 ): TrapResolutionOutcome {
 	const owner = getTacticalPlayer(match, ownerId);
@@ -94,7 +94,8 @@ export function resolveTrapSlot(
 		}
 		case 'smoke-swap': {
 			const curIdx = ctx?.targetSlotIndex ?? 0;
-			const altIdx = owner.frontRow.findIndex((m, idx) => m !== null && idx !== curIdx);
+			const altIdx =
+				ctx?.chosenSlot ?? owner.frontRow.findIndex((m, idx) => m !== null && idx !== curIdx);
 			mark(ownerId, curIdx);
 			mark(ownerId, altIdx);
 			if (altIdx >= 0 && owner.frontRow[altIdx]) {
@@ -108,7 +109,7 @@ export function resolveTrapSlot(
 			break;
 		}
 		case 'emergency-capsule': {
-			const allyIdx = ctx?.chosenAllySlot ?? owner.frontRow.findIndex((m) => m !== null);
+			const allyIdx = ctx?.chosenSlot ?? owner.frontRow.findIndex((m) => m !== null);
 			const ally = allyIdx >= 0 ? owner.frontRow[allyIdx] : null;
 			if (ally) {
 				const elem = ally.card.types?.[0] ?? 'Colorless';
@@ -154,7 +155,7 @@ export function resolveTrapSlot(
 			break;
 		}
 		case 'trap-jammer': {
-			const oppTrapIdx = opp.trapRow.findIndex((t) => t !== null);
+			const oppTrapIdx = ctx?.chosenSlot ?? opp.trapRow.findIndex((t) => t !== null);
 			mark(opp.id, Math.max(0, oppTrapIdx), 'trap');
 			if (oppTrapIdx >= 0 && opp.trapRow[oppTrapIdx]) {
 				const broken = opp.trapRow[oppTrapIdx]!;
@@ -170,7 +171,7 @@ export function resolveTrapSlot(
 		}
 		case 'lunar-cloak': {
 			const faceUpIdx =
-				ctx?.chosenAllySlot ?? owner.frontRow.findIndex((m) => m !== null && !m.faceDown);
+				ctx?.chosenSlot ?? owner.frontRow.findIndex((m) => m !== null && !m.faceDown);
 			const ally = faceUpIdx >= 0 ? owner.frontRow[faceUpIdx] : null;
 			if (ally) {
 				mark(ownerId, faceUpIdx);
@@ -222,7 +223,7 @@ export function resolveTrapSlot(
 		}
 		case 'ultra-judgment-bolt': {
 			// 가장 위협적인(HP 높거나 앞면 에이스) 상대 몬스터 또는 지정 슬롯 플립 없이 즉사 파괴
-			let targetIdx = ctx?.chosenEnemySlot ?? -1;
+			let targetIdx = ctx?.chosenSlot ?? -1;
 			if (targetIdx < 0 || !opp.frontRow[targetIdx]) {
 				let bestScore = -1;
 				opp.frontRow.forEach((m, idx) => {

@@ -529,6 +529,35 @@
 	color: #94a3b8;
 }
 
+/* 자리를 고르는 동안에는 고를 수 있는 카드만 밝고 눌린다 */
+.choosing :is(.tslot, .bench-slot):not(.choosable) {
+	opacity: 0.28;
+	pointer-events: none;
+}
+.choosing :is(.t-hand, .t-deck, .t-actions) {
+	pointer-events: none;
+}
+.choosing .field-chip {
+	visibility: hidden;
+}
+.tac-table.choosing .choosable.choosable :is(.mon-card-holder, .bench-card) {
+	border-color: #38bdf8;
+	box-shadow:
+		0 0 0 2px #38bdf8,
+		0 0 20px rgba(56, 189, 248, 0.85);
+}
+.choosable .micro-btn {
+	display: none;
+}
+
+/* 순서가 정해지기 전에는 손패를 보여 주지 않는다 */
+.opening .t-hand {
+	visibility: hidden;
+}
+.opening .t-head {
+	z-index: 45;
+}
+
 /* 가려진 판의 장식이 뒤에서 계속 그려지지 않게 한다. 진행 중인 이펙트는 멈추지 않는다 */
 .calm .stadium-backdrop *,
 .calm :is(.emitter-ring, .beam-scan, .spark, .ghost-layer, .holo-prism-sweep),
