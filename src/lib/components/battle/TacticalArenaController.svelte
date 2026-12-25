@@ -481,7 +481,6 @@
 				arrivingCardIds = [
 					...arrivingCardIds,
 					...knockouts
-						.filter((k) => k.taker === viewerId)
 						.flatMap((k) => k.prizes.map((c) => c.id))
 				];
 			}

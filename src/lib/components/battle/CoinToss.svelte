@@ -4,6 +4,7 @@
 	import tails from '#lib/assets/coin/tails.webp';
 	import spin from '#lib/assets/coin/spin.webp';
 	import CoinSpin from './CoinSpin.svelte';
+	import { dealMs, type HandSide } from './fx/draw-flight';
 
 	interface Props {
 		/** 앞뒤를 고른 사람이 먼저 하게 되는지 */
@@ -12,16 +13,23 @@
 		caller?: string;
 		/** 먼저 하는 쪽을 알리는 글 */
 		turnLabel: string;
+		/** 한쪽이 뽑을 시작 손패 장수 */
+		handSize: number;
+		/** 먼저 하는 쪽부터 차례로 시작 손패를 뽑는다. 다음으로 넘어가기 전에 더 기다릴 시간(ms)을 돌려준다 */
+		ondeal: (side: HandSide) => number;
+		/** 날아오는 카드를 바로 제자리에 놓는다 */
+		onhurry: () => void;
 		ondone: () => void;
 	}
 
-	let { won, caller, turnLabel, ondone }: Props = $props();
+	let { won, caller, turnLabel, handSize, ondeal, onhurry, ondone }: Props = $props();
 
 	const RESULT_MS = 1250;
 	const TURN_MS = 1700;
 
-	let step = $state<'call' | 'spin' | 'result' | 'turn'>('call');
+	let step = $state<'call' | 'spin' | 'result' | 'deal-first' | 'deal-second' | 'turn'>('call');
 	let face = $state<'heads' | 'tails'>('heads');
+	const dealing = $derived(step === 'deal-first' || step === 'deal-second');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => clearTimeout(timer));
 
@@ -37,6 +45,10 @@
 			step = 'result';
 			timer = setTimeout(next, RESULT_MS);
 		} else if (step === 'result') {
+			deal('deal-first', won ? 'me' : 'opp');
+		} else if (step === 'deal-first') {
+			deal('deal-second', won ? 'opp' : 'me');
+		} else if (step === 'deal-second') {
 			step = 'turn';
 			timer = setTimeout(next, TURN_MS);
 		} else if (step === 'turn') {
@@ -44,7 +56,14 @@
 		}
 	}
 
+	function deal(to: 'deal-first' | 'deal-second', side: HandSide) {
+		step = to;
+		timer = setTimeout(next, dealMs(side, handSize) + ondeal(side));
+	}
+
 	function skip() {
+		if (step === 'deal-first') next();
+		if (step === 'deal-second') onhurry();
 		if (step === 'spin') step = 'result';
 		next();
 	}
@@ -55,7 +74,7 @@
 	<link rel="preload" as="image" href={spin} />
 </svelte:head>
 
-<div class="toss" role="dialog" aria-label="순서 정하기">
+<div class="toss" class:dealing role="dialog" aria-label="순서 정하기">
 	{#if step === 'call'}
 		<h2>{caller ? `${caller}, ` : ''}앞면일까요, 뒷면일까요?</h2>
 		<p>맞히면 먼저 시작합니다</p>
@@ -69,7 +88,7 @@
 			<i></i>
 			<span>먼저 하는 쪽은 첫 턴에 공격할 수 없습니다</span>
 		</div>
-	{:else}
+	{:else if !dealing}
 		<CoinSpin {face} onland={() => step === 'spin' && next()} />
 		<h2 class="outcome" role="status">
 			{#if step === 'result'}{face === 'heads' ? '앞면' : '뒷면'}! {won ? '맞혔어요' : '빗나갔어요'}{/if}
@@ -93,6 +112,10 @@
 		background: radial-gradient(ellipse at 50% 50%, rgba(4, 8, 20, 0.32), rgba(4, 8, 20, 0.64));
 		color: #f8fafc;
 		text-align: center;
+	}
+	/* 손패가 오가는 동안에는 판을 가리지 않는다 */
+	.dealing {
+		background: none;
 	}
 	h2 {
 		margin: 0;

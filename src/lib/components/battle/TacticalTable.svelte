@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import HoloCard from '../HoloCard.svelte';
+	import { OFFICIAL_CARD_BACK_URL } from '#lib/domain/booster-pack-catalog';
+	import { getHoloGrade } from '#lib/domain/holo-grade';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
 	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
@@ -21,6 +24,7 @@
 	import MoveBar from './MoveBar.svelte';
 	import type { AttackOption } from './battle-helpers';
 	import CoinToss from './CoinToss.svelte';
+	import { DrawFlights, GLOW_MS, type HandSide } from './fx/draw-flight';
 	import ChainResponse from './ChainResponse.svelte';
 	import RescueCount from './RescueCount.svelte';
 	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
@@ -167,6 +171,52 @@
 	const isMyTurn = $derived(
 		match.activePlayer === viewerId && !match.winner && !match.pendingChain
 	);
+	/** 시작 손패를 받은 쪽. 새 경기를 시작하면 match가 달라져 저절로 비워진다 */
+	let dealt = $state.raw<{ match?: TacticalMatchState; sides: HandSide[] }>({ sides: [] });
+	/** 순서를 정하는 동안에는 먼저 하는 쪽이 첫 차례에 뽑을 1장을 아직 덱에 있는 것으로 보여 준다 */
+	const startingCount = (side: TacticalMatchState['p1']) =>
+		side.hand.length - (match.firstPlayer === side.id ? 1 : 0);
+	const shownHand = (side: TacticalMatchState['p1'], as: HandSide) => {
+		if (!opening) return side.hand;
+		return dealt.match === match && dealt.sides.includes(as)
+			? side.hand.slice(0, startingCount(side))
+			: [];
+	};
+	const myHand = $derived(shownHand(me, 'me'));
+	const oppHand = $derived(shownHand(opp, 'opp'));
+	const myDeckCount = $derived(me.deck.length + me.hand.length - myHand.length);
+	const oppDeckCount = $derived(opp.deck.length + opp.hand.length - oppHand.length);
+	/** 2인 대전은 한 화면을 같이 보므로 시작 손패를 뒷면으로 받는다 */
+	const dealsHidden = $derived(opening !== null && match.mode === 'local-pvp');
+
+	const isShiny = (card: TacticalCard) => ['gold', 'prism'].includes(getHoloGrade(card));
+	function deal(side: HandSide): number {
+		dealt = { match, sides: dealt.match === match ? [...dealt.sides, side] : [side] };
+		return side === 'me' && !dealsHidden && myHand.some(isShiny) ? GLOW_MS : 0;
+	}
+
+	const flights = new DrawFlights();
+	$effect(() => {
+		const ids = [match.p1, match.p2].flatMap((side) =>
+			[...side.deck, ...(opening ? side.hand : [])].map((c) => `${side.id}:${c.id}`)
+		);
+		// 새 카드가 손패에 나타나 날아오기 시작한 다음에 기억을 바꾼다
+		queueMicrotask(() => flights.remember(ids));
+	});
+	$effect(() => flights.setPaused(calm));
+	function drawIn(side: HandSide, card: TacticalCard, index: number) {
+		return (el: HTMLElement) =>
+			untrack(() => {
+				const mine = side === 'me';
+				const angle = fanAngle(index, mine ? myHand.length : oppHand.length);
+				flights.fly(el, `${mine ? me.id : opp.id}:${card.id}`, {
+					side,
+					angle: mine ? angle : -angle,
+					back: mine && !dealsHidden ? OFFICIAL_CARD_BACK_URL : null,
+					glow: mine && !dealsHidden && isShiny(card)
+				});
+			});
+	}
 	const picked = $derived(me.hand.find((c) => c.id === selectedHandCardId) ?? null);
 	const attacker = $derived(me.frontRow[selectedAttackerSlot]);
 	const target = $derived(opp.frontRow[selectedTargetSlot]);
@@ -290,10 +340,11 @@
 	function fanDrop(offset: number, count: number): number {
 		return offset * offset * Math.min(2.6, 16 / (count * count * 0.25 + 1));
 	}
+	const fanAngle = (index: number, count: number) =>
+		(index - (count - 1) / 2) * Math.min(4, 22 / count);
 	function fanStyle(index: number, count: number): string {
-		const offset = index - (count - 1) / 2;
-		const angle = offset * Math.min(4, 22 / count);
-		const drop = fanDrop(offset, count);
+		const angle = fanAngle(index, count);
+		const drop = fanDrop(index - (count - 1) / 2, count);
 		return `--angle:${angle.toFixed(2)}deg; --drop:${drop.toFixed(1)}px`;
 	}
 </script>
@@ -304,6 +355,13 @@
 			<i class:taken={i >= left}></i>
 		{/each}
 	</span>
+{/snippet}
+
+{#snippet deckZone(side: HandSide, count: number)}
+	{#each Array(count > 7 ? 3 : count > 2 ? 2 : Math.min(count, 1)) as _, i (i)}
+		<img src={OFFICIAL_CARD_BACK_URL} alt="" draggable="false" style="--layer:{i}" />
+	{/each}
+	<b>{side === 'me' ? '덱 ' : ''}{count}</b>
 {/snippet}
 
 {#snippet rescue(side: TacticalMatchState['p1'])}
@@ -398,10 +456,10 @@
 		{#if onExit}
 			<button type="button" class="round-btn" aria-label="아레나 나가기" onclick={onExit}>←</button>
 		{/if}
-		<span class="opp-face" data-hand="opp" aria-hidden="true">{opp.avatarEmoji}</span>
+		<span class="opp-face" aria-hidden="true">{opp.avatarEmoji}</span>
 		<div class="opp-info">
 			<strong>{opp.name}</strong>
-			<span>{@render prizeDots(opp.prizes.length, 'opp')} 손패 {opp.hand.length - (opening && match.firstPlayer === opp.id ? 1 : 0)}{wide && !opening ? ` · 덱 ${opp.deck.length}` : ''}</span>
+			<span>{@render prizeDots(opp.prizes.length, 'opp')} 손패 {oppHand.length}</span>
 		</div>
 		{#if opp.lastEmote}<span class="emote">{opp.lastEmote}</span>{/if}
 		<span class="turn-pill" class:mine={isMyTurn && !opening}>
@@ -413,6 +471,27 @@
 		</span>
 		<button type="button" class="round-btn" aria-label="아레나 설정" onclick={onOpenMenu}>⚙</button>
 	</header>
+
+	<div
+		class="opp-hand"
+		data-hand="opp"
+		role="img"
+		aria-label="상대 손패 {oppHand.length}장"
+		style="--gaps:{Math.max(1, oppHand.length - 1)}"
+	>
+		{#each oppHand as card, i (card.id)}
+			<div
+				class="opp-card"
+				class:arriving={arrivingCardIds.includes(card.id)}
+				style={fanStyle(i, oppHand.length)}
+			>
+				<img src={OFFICIAL_CARD_BACK_URL} alt="" draggable="false" {@attach drawIn('opp', card, i)} />
+			</div>
+		{/each}
+	</div>
+	<div class="deck-zone opp-deck" data-deck="opp" role="img" aria-label="상대 덱 {oppDeckCount}장">
+		{@render deckZone('opp', oppDeckCount)}
+	</div>
 
 	<div class="t-row opp-traps">
 		{#each opp.trapRow as trap, i (i)}
@@ -515,19 +594,20 @@
 		data-hand="me"
 		style="--gaps:{Math.max(1, me.hand.length - 1)}; --droop:{fanDrop((me.hand.length - 1) / 2, me.hand.length).toFixed(1)}px"
 	>
-		{#each me.hand as card, i (card.id)}
+		{#each myHand as card, i (card.id)}
 			{@const isPicked = selectedHandCardId === card.id}
 			<div
 				class="hand-card"
 				class:picked={isPicked}
 				class:arriving={arrivingCardIds.includes(card.id)}
-				style={fanStyle(i, me.hand.length)}
+				style={fanStyle(i, myHand.length)}
 			>
-				<div class="hand-visual">
+				<div class="hand-visual" {@attach drawIn('me', card, i)}>
 					<HoloCard
 						{card}
 						lod="hand"
-						faceDown={false}
+						faceDown={dealsHidden}
+						concealBackAura={dealsHidden}
 						onclick={() => onPickHandCard(card)}
 						onlongpress={() => onInspect(card)}
 					/>
@@ -568,9 +648,17 @@
 	{/if}
 
 	<div class="t-deck">
-		<button type="button" class="deck-btn" onclick={onOpenDeck}>내 덱</button>
+		<button
+			type="button"
+			class="deck-zone"
+			data-deck="me"
+			aria-label="내 덱 보기, 남은 카드 {myDeckCount}장"
+			onclick={onOpenDeck}
+		>
+			{@render deckZone('me', myDeckCount)}
+		</button>
 		{@render prizeDots(me.prizes.length, 'me')}
-		{#if wide}<span class="pile">덱 {me.deck.length} · 트래시 {me.discard.length + me.trashedEnergy}</span>{/if}
+		{#if wide}<span class="pile">트래시 {me.discard.length + me.trashedEnergy}</span>{/if}
 		{#if me.lastEmote}<span class="emote">{me.lastEmote}</span>{/if}
 	</div>
 	<div class="t-actions">
@@ -604,7 +692,17 @@
 		>
 	</div>
 
-	{#if opening}<CoinToss {...opening} ondone={onOpened} />{/if}
+	{#if opening}
+		{#key match}
+			<CoinToss
+				{...opening}
+				handSize={startingCount(me)}
+				ondeal={deal}
+				onhurry={() => tick().then(() => flights.finish())}
+				ondone={onOpened}
+			/>
+		{/key}
+	{/if}
 	{#if choice}
 		<ChoiceBar {choice} />
 	{:else if respondingTrap !== null && match.pendingChain && responseTraps.length > 0}
