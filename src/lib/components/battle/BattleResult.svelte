@@ -106,8 +106,8 @@
 		margin: -100vmax 0 0 -100vmax;
 		background: repeating-conic-gradient(
 			rgba(253, 200, 60, 0.42) 0deg 5deg,
-			transparent 11deg 19deg,
-			rgba(253, 200, 60, 0.42) 25deg
+			transparent 11deg 18deg,
+			rgba(253, 200, 60, 0.42) 24deg
 		);
 		-webkit-mask-image: radial-gradient(circle, #000 4%, transparent 38%);
 		mask-image: radial-gradient(circle, #000 4%, transparent 38%);
