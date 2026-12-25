@@ -1,0 +1,405 @@
+<script lang="ts">
+	import HoloCard from '../HoloCard.svelte';
+	import type { PlayerId } from '#lib/domain/battle-engine';
+	import type { TacticalCard } from '#lib/domain/tactical-catalog';
+	import { getRetreatBlockReason, getRetreatCost } from '#lib/domain/tactical-battle-engine';
+	import { getTacticalOpponent, getTacticalPlayer } from '#lib/domain/tactical-effects';
+	import type {
+		TacticalKnockout,
+		TacticalMatchState,
+		TacticalMonsterSlot
+	} from '#lib/domain/tactical-types';
+	import BattleStadiumBackdrop from './BattleStadiumBackdrop.svelte';
+	import BattleVfxStage from './BattleVfxStage.svelte';
+	import BenchSlot from './BenchSlot.svelte';
+	import TacticalChainModal from './TacticalChainModal.svelte';
+	import TacticalFieldSlot from './TacticalFieldSlot.svelte';
+	import {
+		getElementVfx,
+		type AttackMotionVfxEvent,
+		type CardPlayVfxEvent,
+		type StadiumThemeId,
+		type TrapStage
+	} from './battle-vfx';
+	import './battle-motions.css';
+	import './tactical-table.css';
+
+	interface Props {
+		match: TacticalMatchState;
+		viewerId: PlayerId;
+		/** PC 배치. 함정과 대기 자리가 출전 존 양옆에 놓인다 */
+		wide: boolean;
+		/** 할 수 없는 행동의 안내 */
+		notice: { id: number; text: string } | null;
+		stadiumId: StadiumThemeId;
+		holoProjection: boolean;
+		previewFieldCard: TacticalCard | null;
+		cardVfx: CardPlayVfxEvent | null;
+		attackVfx: AttackMotionVfxEvent | null;
+		knockouts: TacticalKnockout[];
+		knockoutsHeld: boolean;
+		trapStage: TrapStage | null;
+		/** 기술을 고르는 중이라 고른 두 포켓몬만 밝게 둔다 */
+		picking: boolean;
+		/** 프라이즈에서 날아오는 중이라 아직 손패에 보이지 않는 카드 */
+		arrivingCardIds: string[];
+		selectedHandCardId: string | null;
+		summonFaceDown: boolean;
+		selectedAttackerSlot: number;
+		selectedTargetSlot: number;
+		selectedBenchSlot: number | null;
+		onExit?: () => void;
+		onOpenMenu: () => void;
+		onOpenDeck: () => void;
+		onOpenRetreat: () => void;
+		onPickHandCard: (card: TacticalCard) => void;
+		onToggleSummonFaceDown: (faceDown: boolean) => void;
+		onPlayInstantCard: () => void;
+		onClickMyFrontSlot: (slot: number) => void;
+		onClickOppFrontSlot: (slot: number) => void;
+		onClickMyBenchSlot: (slot: number) => void;
+		onClickMyTrapSlot: (slot: number) => void;
+		onFireFreeTrap: (slot: number) => void;
+		onEndTurn: () => void;
+		onRespondChain: (slot: number | null) => void;
+		onInspect: (card: TacticalCard) => void;
+	}
+
+	let {
+		match,
+		viewerId,
+		wide,
+		notice,
+		stadiumId,
+		holoProjection,
+		previewFieldCard,
+		cardVfx,
+		attackVfx,
+		knockouts,
+		knockoutsHeld,
+		trapStage,
+		picking,
+		arrivingCardIds,
+		selectedHandCardId,
+		summonFaceDown,
+		selectedAttackerSlot,
+		selectedTargetSlot,
+		selectedBenchSlot,
+		onExit,
+		onOpenMenu,
+		onOpenDeck,
+		onOpenRetreat,
+		onPickHandCard,
+		onToggleSummonFaceDown,
+		onPlayInstantCard,
+		onClickMyFrontSlot,
+		onClickOppFrontSlot,
+		onClickMyBenchSlot,
+		onClickMyTrapSlot,
+		onFireFreeTrap,
+		onEndTurn,
+		onRespondChain,
+		onInspect
+	}: Props = $props();
+
+	const me = $derived(getTacticalPlayer(match, viewerId));
+	const opp = $derived(getTacticalOpponent(match, viewerId));
+	const isMyTurn = $derived(
+		match.activePlayer === viewerId && !match.winner && !match.pendingChain
+	);
+	const picked = $derived(me.hand.find((c) => c.id === selectedHandCardId) ?? null);
+	const attacker = $derived(me.frontRow[selectedAttackerSlot]);
+	const target = $derived(opp.frontRow[selectedTargetSlot]);
+	const fieldCard = $derived(match.sharedField?.card ?? previewFieldCard);
+	const stadium = $derived<StadiumThemeId>(
+		match.sharedField?.stadiumTheme ?? previewFieldCard?.tactical.stadiumTheme ?? stadiumId
+	);
+	const attackSpec = $derived(attackVfx ? getElementVfx(attackVfx.element) : null);
+	const chainDefender = $derived(
+		match.pendingChain ? getTacticalPlayer(match, match.pendingChain.defender) : null
+	);
+	const wantsFieldDrop = $derived(
+		isMyTurn &&
+			picked !== null &&
+			(picked.tactical.kind === 'field' ||
+				(picked.supertype === 'Trainer' && picked.tactical.kind === 'standard'))
+	);
+	const canRetreat = $derived(isMyTurn && attacker !== null && !attacker.faceDown);
+	const targetPrizes = $derived(Math.max(me.targetKnockouts, me.prizes.length, opp.prizes.length));
+
+	const shortName = (card: TacticalCard) => card.name.replace(/\s*\[FLIP\]$/, '');
+
+	function canUseOnFront(mon: TacticalMonsterSlot | null): boolean {
+		if (!isMyTurn) return false;
+		if (selectedBenchSlot !== null && mon === null) return true;
+		if (!picked) return false;
+		if (picked.supertype === 'Energy') return mon !== null;
+		if (picked.supertype === 'Trainer') return picked.tactical.kind === 'standard';
+		return picked.evolvesFrom
+			? mon !== null && !mon.faceDown && mon.card.name === picked.evolvesFrom
+			: mon === null;
+	}
+
+	function canUseOnBench(mon: TacticalMonsterSlot | null): boolean {
+		if (!isMyTurn || !picked) return false;
+		if (picked.supertype === 'Energy') return mon !== null;
+		if (picked.supertype !== 'Pokémon') return false;
+		return picked.evolvesFrom ? mon?.card.name === picked.evolvesFrom : mon === null;
+	}
+
+	/** 손패가 많아질수록 벌어지는 각도와 휘는 정도를 줄인다 */
+	function fanStyle(index: number, count: number): string {
+		const offset = index - (count - 1) / 2;
+		const angle = offset * Math.min(4, 22 / count);
+		const drop = offset * offset * Math.min(2.6, 16 / (count * count * 0.25 + 1));
+		return `--angle:${angle.toFixed(2)}deg; --drop:${drop.toFixed(1)}px`;
+	}
+</script>
+
+{#snippet prizeDots(left: number, side: 'me' | 'opp')}
+	<span class="prizes {side}" data-prizes={side} aria-label="남은 프라이즈 {left}장">
+		{#each Array(targetPrizes) as _, i (i)}
+			<i class:taken={i >= left}></i>
+		{/each}
+	</span>
+{/snippet}
+
+{#snippet front(mon: TacticalMonsterSlot | null, index: number, isOwner: boolean)}
+	{@const side = isOwner ? me : opp}
+	<TacticalFieldSlot
+		kind="front"
+		{index}
+		{isOwner}
+		compact={!wide}
+		{holoProjection}
+		turnNumber={match.turnNumber}
+		monster={mon}
+		selected={mon !== null && index === (isOwner ? selectedAttackerSlot : selectedTargetSlot)}
+		dropHint={isOwner && canUseOnFront(mon)}
+		isActor={mon !== null &&
+			attackVfx?.attacker === side.id &&
+			attackVfx.attackerInstanceId === mon.instanceId}
+		attackTargetId={attackVfx?.defenderInstanceId}
+		attackElement={attackVfx?.element}
+		atkMotionType={attackSpec?.motionType ?? 'heavy-slam'}
+		atkDir={isOwner ? -1 : 1}
+		isVictimImpact={mon !== null &&
+			attackVfx?.phase === 'impact' &&
+			attackVfx.attacker !== side.id &&
+			attackVfx.defenderInstanceId === mon.instanceId}
+		isHighlighted={mon !== null && cardVfx?.targetInstanceId === mon.instanceId}
+		entering={mon !== null &&
+			cardVfx?.kind === 'basic-summon' &&
+			cardVfx.targetInstanceId === mon.instanceId}
+		auraColor={cardVfx ? getElementVfx(cardVfx.element).primary : '#fde047'}
+		onSlotClick={() => (isOwner ? onClickMyFrontSlot(index) : onClickOppFrontSlot(index))}
+		{onInspect}
+	/>
+{/snippet}
+
+<TacticalChainModal
+	pendingChain={match.pendingChain}
+	defenderPlayer={chainDefender}
+	onInspectCard={onInspect}
+	{onRespondChain}
+/>
+
+<div
+	class="tac-table"
+	class:wide
+	class:picking
+	class:arena-impact-shake={attackVfx?.phase === 'impact' ||
+		(trapStage?.phase === 'effect' && trapStage.activation.card.tactical.trapTier === 'ultra')}
+>
+	<BattleStadiumBackdrop
+		themeId={stadium}
+		myElement={attacker?.card.types?.[0]}
+		oppElement={target && !target.faceDown ? target.card.types?.[0] : undefined}
+		compact={!wide}
+	/>
+	<div class="table-plane" aria-hidden="true"><i></i></div>
+	<BattleVfxStage
+		{cardVfx}
+		{attackVfx}
+		{knockouts}
+		{knockoutsHeld}
+		{trapStage}
+		{holoProjection}
+		viewingPlayerId={viewerId}
+	/>
+
+	<header class="t-head">
+		{#if onExit}
+			<button type="button" class="round-btn" aria-label="아레나 나가기" onclick={onExit}>←</button>
+		{/if}
+		<span class="opp-face" data-hand="opp" aria-hidden="true">{opp.avatarEmoji}</span>
+		<div class="opp-info">
+			<strong>{opp.name}</strong>
+			<span>{@render prizeDots(opp.prizes.length, 'opp')} 손패 {opp.hand.length}{wide ? ` · 덱 ${opp.deck.length}` : ''}</span>
+		</div>
+		{#if opp.lastEmote}<span class="emote">{opp.lastEmote}</span>{/if}
+		<span class="turn-pill" class:mine={isMyTurn}>
+			{match.turnNumber}턴 · {match.winner ? '경기 끝' : isMyTurn ? '내 차례' : '상대 차례'}
+		</span>
+		<button type="button" class="round-btn" aria-label="아레나 설정" onclick={onOpenMenu}>⚙</button>
+	</header>
+
+	<div class="t-row opp-traps">
+		{#each opp.trapRow as trap, i (i)}
+			<TacticalFieldSlot
+				kind="trap"
+				index={i}
+				isOwner={false}
+				compact={!wide}
+				turnNumber={match.turnNumber}
+				{trap}
+				onSlotClick={() => {}}
+				{onInspect}
+			/>
+		{/each}
+	</div>
+	<div class="t-row opp-bench">
+		{#each opp.bench as monster, i (i)}
+			<BenchSlot index={i} {monster} isOwner={false} onSlotClick={() => {}} {onInspect} />
+		{/each}
+	</div>
+	<div class="t-row opp-front">
+		{#each opp.frontRow as mon, i (i)}
+			{@render front(mon, i, false)}
+		{/each}
+	</div>
+
+	<div class="t-center">
+		{#if wantsFieldDrop && picked}
+			<button type="button" class="field-chip drop" onclick={onPlayInstantCard}>
+				여기를 눌러 {picked.name} 사용
+			</button>
+		{:else if fieldCard}
+			<button type="button" class="field-chip" onclick={() => onInspect(fieldCard)}>
+				{fieldCard.name}
+				{#if wide}
+					<small>{(fieldCard.tactical.fieldEffect ?? '').replace(/^\[[^\]]+\]\s*/, '')}</small>
+				{/if}
+			</button>
+		{/if}
+		{#if notice}
+			{#key notice.id}
+				<div class="notice" role="status">{notice.text}</div>
+			{/key}
+		{/if}
+	</div>
+
+	<div class="t-row my-front">
+		{#each me.frontRow as mon, i (i)}
+			{@render front(mon, i, true)}
+		{/each}
+	</div>
+	<div class="t-row my-traps">
+		{#each me.trapRow as trap, i (i)}
+			<TacticalFieldSlot
+				kind="trap"
+				index={i}
+				isOwner={true}
+				compact={!wide}
+				turnNumber={match.turnNumber}
+				{trap}
+				dropHint={isMyTurn && picked?.tactical.kind === 'trap' && trap === null}
+				onSlotClick={() => onClickMyTrapSlot(i)}
+				onFireTrap={() => onFireFreeTrap(i)}
+				{onInspect}
+			/>
+		{/each}
+	</div>
+	<div class="t-row my-bench">
+		{#each me.bench as monster, i (i)}
+			<BenchSlot
+				index={i}
+				{monster}
+				isOwner={true}
+				selected={selectedBenchSlot === i}
+				dropHint={canUseOnBench(monster)}
+				onSlotClick={() => onClickMyBenchSlot(i)}
+				{onInspect}
+			/>
+		{/each}
+	</div>
+
+	<div
+		class="t-hand"
+		class:has-picked={picked !== null}
+		data-hand="me"
+		style="--gaps:{Math.max(1, me.hand.length - 1)}"
+	>
+		{#each me.hand as card, i (card.id)}
+			{@const isPicked = selectedHandCardId === card.id}
+			<div
+				class="hand-card"
+				class:picked={isPicked}
+				class:arriving={arrivingCardIds.includes(card.id)}
+				style={fanStyle(i, me.hand.length)}
+			>
+				<div class="hand-visual">
+					<HoloCard
+						{card}
+						lod="hand"
+						faceDown={false}
+						onclick={() => onPickHandCard(card)}
+						onlongpress={() => onInspect(card)}
+					/>
+				</div>
+				{#if isPicked}
+					{#if card.supertype === 'Pokémon' && !card.evolvesFrom}
+						<div class="stance">
+							<button
+								type="button"
+								class:active={!summonFaceDown}
+								onclick={() => onToggleSummonFaceDown(false)}>앞면</button
+							>
+							<button
+								type="button"
+								class="ambush"
+								class:active={summonFaceDown}
+								onclick={() => onToggleSummonFaceDown(true)}>뒷면</button
+							>
+						</div>
+					{/if}
+					{#if wide}
+						<button type="button" class="inspect" onclick={() => onInspect(card)}>자세히</button>
+					{/if}
+				{/if}
+			</div>
+		{/each}
+	</div>
+
+	<div class="t-deck">
+		<button type="button" class="deck-btn" onclick={onOpenDeck}>내 덱</button>
+		{@render prizeDots(me.prizes.length, 'me')}
+		{#if wide}<span class="pile">덱 {me.deck.length} · 트래시 {me.discard.length}</span>{/if}
+		{#if me.lastEmote}<span class="emote">{me.lastEmote}</span>{/if}
+	</div>
+	<div class="t-actions">
+		<div class="t-status">
+			{#if canRetreat && attacker}
+				<button
+					type="button"
+					class="retreat-btn"
+					class:blocked={getRetreatBlockReason(match, selectedAttackerSlot) !== null}
+					disabled={Boolean(attackVfx)}
+					onclick={onOpenRetreat}
+				>
+					↩ {shortName(attacker.card)} 후퇴 ({getRetreatCost(attacker.card)})
+				</button>
+			{/if}
+			<span class="todo">
+				<b class:done={me.summonedThisTurn}>소환</b>
+				<b class:done={me.energyAttachedThisTurn}>에너지</b>
+			</span>
+		</div>
+		<button
+			type="button"
+			class="end-btn"
+			disabled={!isMyTurn || Boolean(attackVfx)}
+			onclick={onEndTurn}>턴 종료</button
+		>
+	</div>
+</div>

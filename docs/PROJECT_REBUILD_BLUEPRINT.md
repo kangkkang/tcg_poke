@@ -10,7 +10,8 @@
 
 > **2026-12-25 기준 바뀐 결정 (아래 1~8장 본문과 다르면 이 목록이 기준입니다)**
 > - 배틀은 **택티컬 하이브리드 하나만** 있습니다. 클래식 룰과 룰 선택은 제거했습니다.
-> - 아레나 모바일 하단은 `내 덱 보기`와 `턴 종료`만 있습니다. 손패는 항상 보이고, 기술은 상대 포켓몬을 눌러 고릅니다. 로그 화면은 없습니다.
+> - 아레나는 스크롤 없는 전체 화면입니다. 휴대폰과 PC가 `TacticalTable.svelte` 하나를 쓰고, 설정과 시연 버튼은 ⚙ 안에 있습니다. 6.4의 `TacticalDesktopView`, `TacticalMobileView` 설명은 예전 것입니다.
+> - 아레나 모바일 하단은 `내 덱`과 `턴 종료`가 있습니다. 손패는 부채꼴로 항상 보이고, 기술은 상대 포켓몬을 눌러 고릅니다. 로그 화면은 없습니다.
 > - 출전 존의 홀로그램은 존 위쪽(15% 이하)과 옆쪽(10% 이하)으로 조금 나갈 수 있습니다. 공격과 놓기 이펙트는 WebGL로 그립니다(`specs/arena`).
 > - 추천 덱(`KoreanMetaDecks`, `/api/ko/decks`)은 제거했습니다. 탭은 5개입니다.
 > - 카드 제작은 없습니다. 카드는 팩으로만 얻고, 더스트 300으로 팩 티켓 1장을 삽니다.
@@ -60,11 +61,11 @@ src/
 │   │   ├── CardInspectorModal.svelte # 정제형 카드 상세 모달 (메타 군더더기 제거)
 │   │   ├── StarterSelectionModal.svelte # 오박사 연구소 20장 노말 스타터 3종 선택 모달
 │   │   ├── KoreanMetaDecks.svelte   # 한국어 대회/추천 덱 열람 및 부족분 무료 지급·원클릭 덱 등록
-│   │   └── battle/                  # TacticalArenaController, TacticalDesktopView, TacticalMobileView,
+│   │   └── battle/                  # TacticalArenaController, TacticalTable,
 │   │                                # BattleDesktopView, BattleMobileView, TacticalFieldSlot,
 │   │                                # TacticalChainModal, TacticalCatalogModal, BattleStadiumBackdrop,
 │   │                                # BattleVfxStage, battle-vfx.ts, battle-helpers.ts,
-│   │                                # MonsterHoloProjection, battle-motions.css, tactical-arena-pc.css, tactical-arena-mobile.css
+│   │                                # MonsterHoloProjection, battle-motions.css, tactical-table.css
 │   ├── domain/                      # types, holo-mapper, ko-translator, booster-pack-catalog,
 │   │                                # pack-engine, deck-validator, leveling-system,
 │   │                                # ability-effects, attack-effects, battle-engine,
@@ -4599,27 +4600,6 @@ export function getPackRevealVisual(card: TcgCard): PackRevealTierVisual {
 	100% {
 		transform: scale(1);
 	}
-}
-
-.tac-retreat-btn {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	min-height: 36px;
-	padding: 0 0.8rem;
-	border-radius: 999px;
-	border: 1px solid rgba(56, 189, 248, 0.6);
-	background: rgba(56, 189, 248, 0.18);
-	color: #e0f2fe;
-	font-size: 0.76rem;
-	font-weight: 800;
-	white-space: nowrap;
-	cursor: pointer;
-}
-.tac-retreat-btn.blocked {
-	border-color: rgba(148, 163, 184, 0.35);
-	background: rgba(148, 163, 184, 0.1);
-	color: #94a3b8;
 }
 
 /* 기술을 고르는 동안 공격할 포켓몬과 상대만 밝게 둔다 */

@@ -11,9 +11,10 @@
 		detail: string;
 		reward?: string;
 		onrestart: () => void;
+		onexit?: () => void;
 	}
 
-	let { won, winnerName, hero, detail, reward, onrestart }: Props = $props();
+	let { won, winnerName, hero, detail, reward, onrestart, onexit }: Props = $props();
 
 	let skipped = $state(false);
 	let button = $state<HTMLButtonElement | null>(null);
@@ -71,6 +72,16 @@
 		>
 			{won ? '다시 대전하기' : '다시 도전하기'}
 		</button>
+		{#if onexit}
+			<button
+				type="button"
+				class="exit"
+				onclick={(e) => {
+					e.stopPropagation();
+					onexit();
+				}}>아레나 나가기</button
+			>
+		{/if}
 	</div>
 </div>
 
@@ -251,6 +262,12 @@
 	.won button {
 		background: #facc15;
 		color: #1c1503;
+	}
+	.result .exit {
+		margin-top: 0.2rem;
+		background: none;
+		color: #dbe3f0;
+		font-weight: 700;
 	}
 	.skipped,
 	.skipped :is(.rays, .glow, .lamp, h3, img, .info) {

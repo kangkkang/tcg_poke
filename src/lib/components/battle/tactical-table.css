@@ -1,0 +1,720 @@
+/* 전체 화면 테이블. 크기는 모두 아레나 화면(.arena-screen)의 폭과 높이에서 정한다 */
+.tac-table {
+	--my: min(31cqw, 16cqh);
+	--opp: calc(var(--my) * 0.71);
+	--my-back: min(13.2cqw, 6.2cqh);
+	--opp-back: calc(var(--my) * 0.28);
+	--hand: min(24cqw, 11.6cqh);
+	--fan: calc(100cqw - 48px);
+	position: absolute;
+	inset: 0;
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	grid-template-areas:
+		'head head head head head head'
+		'ot ot ot ob ob ob'
+		'of of of of of of'
+		'ce ce ce ce ce ce'
+		'mf mf mf mf mf mf'
+		'mt mt mt mb mb mb'
+		'ha ha ha ha ha ha'
+		'dk st st st st en';
+	grid-template-rows: repeat(8, auto);
+	align-content: space-between;
+	padding: max(6px, env(safe-area-inset-top)) 0 max(8px, env(safe-area-inset-bottom));
+	/* hidden이면 화면 아래로 걸친 손패를 누를 때 판이 밀려 올라간다 */
+	overflow: clip;
+	isolation: isolate;
+	color: #f8fafc;
+}
+
+/* 뒤로 누운 테이블 면. 아래쪽 모서리를 축으로 눕혀 먼 쪽이 좁아진다 */
+.table-plane {
+	--line: rgba(255, 255, 255, 0.17);
+	position: absolute;
+	inset: 0 -30% 11%;
+	perspective: 118cqh;
+	perspective-origin: 50% 8%;
+	pointer-events: none;
+}
+.table-plane i {
+	position: absolute;
+	inset: -45% 0 0;
+	border: 2px solid rgba(255, 255, 255, 0.34);
+	border-radius: 26px;
+	background:
+		repeating-linear-gradient(90deg, var(--line) 0 1.5px, transparent 1.5px 12.5%),
+		repeating-linear-gradient(0deg, var(--line) 0 2px, transparent 2px 10%),
+		linear-gradient(180deg, rgba(2, 6, 18, 0.62), rgba(2, 6, 18, 0.2));
+	transform: rotateX(56deg);
+	transform-origin: 50% 100%;
+}
+
+.t-head,
+.t-row,
+.t-center,
+.t-hand,
+.t-deck,
+.t-actions {
+	position: relative;
+	z-index: 3;
+}
+/* 돌진하는 홀로그램이 상대 진영 위로 지나가게 한다 */
+.t-row:has(.lunging) {
+	z-index: 8;
+}
+
+.t-head {
+	grid-area: head;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 0 10px;
+}
+.round-btn {
+	flex-shrink: 0;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	background: rgba(9, 14, 28, 0.78);
+	color: #f8fafc;
+	font-size: 1.15rem;
+	line-height: 1;
+	cursor: pointer;
+}
+.opp-face {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	border: 2px solid #f87171;
+	background: rgba(9, 14, 28, 0.78);
+	font-size: 1rem;
+}
+.opp-info {
+	min-width: 0;
+	flex: 1;
+	font-size: 0.74rem;
+	line-height: 1.3;
+	color: #dbe3f0;
+}
+.opp-info strong {
+	display: block;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: 0.86rem;
+	color: #fff;
+}
+.turn-pill {
+	flex-shrink: 0;
+	padding: 0.32rem 0.6rem;
+	border-radius: 99px;
+	background: rgba(9, 14, 28, 0.78);
+	font-size: 0.76rem;
+	font-weight: 800;
+	color: #cbd5e1;
+}
+.turn-pill.mine {
+	background: #facc15;
+	color: #1c1503;
+}
+.prizes {
+	display: inline-flex;
+	gap: 3px;
+	margin-right: 3px;
+}
+.prizes i {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: #fbbf24;
+}
+.prizes.me i {
+	background: #38bdf8;
+}
+.prizes i.taken {
+	background: none;
+	box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45);
+}
+.emote {
+	flex-shrink: 0;
+	padding: 0.25rem 0.6rem;
+	border-radius: 12px;
+	background: #f8fafc;
+	color: #0f172a;
+	font-size: 0.78rem;
+	font-weight: 700;
+}
+
+.t-row {
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+}
+.opp-traps {
+	grid-area: ot;
+}
+.opp-bench {
+	grid-area: ob;
+}
+.my-traps {
+	grid-area: mt;
+}
+.my-bench {
+	grid-area: mb;
+}
+.opp-traps,
+.opp-bench {
+	--w: var(--opp-back);
+	gap: 5px;
+}
+.my-traps,
+.my-bench {
+	--w: var(--my-back);
+	gap: 5px;
+}
+.opp-traps,
+.my-traps {
+	justify-content: flex-end;
+	padding-right: 9px;
+}
+.opp-bench,
+.my-bench {
+	justify-content: flex-start;
+	padding-left: 9px;
+}
+.opp-front {
+	grid-area: of;
+	--w: var(--opp);
+	gap: 9px;
+	/* 카드 위로 떠오른 홀로그램이 윗줄을 가리지 않게 비워 둔다 */
+	padding-top: 8px;
+}
+.my-front {
+	grid-area: mf;
+	--w: var(--my);
+	gap: 2.4cqw;
+	padding-top: 8px;
+}
+.t-row > .tslot,
+.t-row > .bench-slot {
+	width: var(--w);
+	flex-shrink: 0;
+}
+
+/* 작은 칸에서는 체력과 발동 표시를 카드 위에 얹어 줄 높이를 고정한다 */
+.tac-table .bench-card {
+	position: relative;
+	overflow: hidden;
+}
+.tac-table .bench-hp {
+	position: absolute;
+	inset: auto 0 0;
+	z-index: 7;
+	background: rgba(4, 8, 20, 0.84);
+	white-space: nowrap;
+	letter-spacing: -0.03em;
+}
+.tac-table .bench-energy {
+	bottom: 16px;
+}
+.tac-table .slot-micro-bar {
+	position: absolute;
+	inset: 3px 0 auto;
+	z-index: 8;
+	justify-content: center;
+	margin: 0;
+	min-height: 0;
+}
+.tac-table .micro-btn.fire-now {
+	width: calc(100% - 6px);
+	max-width: 74px;
+	min-height: 24px;
+	margin: 0;
+	padding: 0;
+	font-size: 0.7rem;
+	white-space: nowrap;
+}
+.tac-table .owner-peek-chip.trap-peek {
+	inset: auto 1px 1px;
+	padding: 1px;
+	font-size: 0.6rem;
+	line-height: 1.12;
+	letter-spacing: -0.05em;
+	white-space: normal;
+	word-break: break-all;
+}
+.tac-table .opp .pad-idx,
+.tac-table .opp .bench-empty {
+	font-size: 0;
+}
+.opp-traps .empty-pad,
+.opp-bench .bench-empty {
+	border-radius: 6px;
+}
+
+.t-center {
+	grid-area: ce;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 28px;
+}
+.t-center::before {
+	content: '';
+	position: absolute;
+	inset: 50% 6% auto;
+	height: 1.5px;
+	background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+}
+.field-chip {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 88%;
+	min-height: 28px;
+	padding: 2px 14px;
+	border-radius: 99px;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	background: rgba(9, 14, 28, 0.92);
+	color: #f8fafc;
+	font-size: 0.78rem;
+	font-weight: 800;
+	cursor: pointer;
+}
+.field-chip small {
+	font-size: 0.78rem;
+	font-weight: 600;
+	color: #cbd5e1;
+}
+.field-chip.drop {
+	padding: 4px 16px;
+	border: 1.5px solid #34d399;
+	background: #065f46;
+	box-shadow: 0 0 18px rgba(52, 211, 153, 0.6);
+}
+
+.t-center:has(.notice) {
+	z-index: 26;
+}
+.notice {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: max-content;
+	max-width: 88%;
+	padding: 0.5rem 1rem;
+	border-radius: 99px;
+	background: #facc15;
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+	color: #1c1503;
+	font-size: 0.86rem;
+	font-weight: 800;
+	line-height: 1.3;
+	text-align: center;
+	word-break: keep-all;
+	pointer-events: none;
+	animation: noticeInOut 2.1s ease-out both;
+}
+@keyframes noticeInOut {
+	0%,
+	100% {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.94);
+	}
+	8%,
+	90% {
+		opacity: 1;
+		transform: translate(-50%, -50%);
+	}
+}
+
+/* 부채꼴 손패: 장수가 늘면 겹치는 폭이 늘어 항상 화면 안에 들어온다 */
+.t-hand {
+	grid-area: ha;
+	z-index: 5;
+	display: flex;
+	justify-content: center;
+	align-items: flex-end;
+	min-height: calc(var(--hand) * 1.4);
+	padding-top: 12px;
+}
+.hand-card {
+	--step: min(calc(var(--hand) * 0.8), calc((var(--fan) - var(--hand)) / var(--gaps)));
+	position: relative;
+	width: var(--hand);
+	flex-shrink: 0;
+	margin-left: calc(var(--step) - var(--hand));
+	transform: translateY(var(--drop)) rotate(var(--angle));
+	transform-origin: 50% 120%;
+	transition:
+		transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.2s;
+	cursor: pointer;
+}
+.hand-card:first-child {
+	margin-left: 0;
+}
+.hand-visual {
+	position: relative;
+	border-radius: 7px;
+	isolation: isolate;
+	box-shadow: -3px 2px 9px rgba(0, 0, 0, 0.55);
+}
+.has-picked .hand-card:not(.picked) {
+	opacity: 0.72;
+}
+.hand-card.picked {
+	z-index: 12;
+	transform: translateY(-14px) scale(1.14);
+}
+.hand-card.picked .hand-visual {
+	outline: 2.5px solid #fde047;
+	outline-offset: 1px;
+	box-shadow: 0 10px 22px rgba(0, 0, 0, 0.8);
+}
+/* 프라이즈가 날아와 닿기 전에는 자리만 비워 둔다 */
+.hand-card.arriving {
+	visibility: hidden;
+}
+.stance {
+	position: absolute;
+	inset: auto -8px 6px;
+	z-index: 3;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	padding: 2px;
+	border-radius: 10px;
+	border: 1.5px solid #fde047;
+	background: #0b1222;
+}
+.stance button {
+	min-height: 32px;
+	border: none;
+	border-radius: 7px;
+	background: none;
+	color: #cbd5e1;
+	font-size: 0.74rem;
+	font-weight: 800;
+	cursor: pointer;
+}
+.stance button.active {
+	background: #2563eb;
+	color: #fff;
+}
+.stance button.ambush.active {
+	background: #7c3aed;
+}
+.hand-card .inspect {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	z-index: 3;
+	padding: 4px 9px;
+	border: none;
+	border-radius: 99px;
+	background: rgba(9, 14, 28, 0.9);
+	color: #fff;
+	font-size: 0.74rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.t-deck {
+	grid-area: dk;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding-left: 10px;
+}
+.t-deck .prizes {
+	margin: 0;
+}
+.deck-btn {
+	min-width: 56px;
+	min-height: 34px;
+	border-radius: 11px;
+	border: 1px solid rgba(255, 255, 255, 0.24);
+	background: rgba(9, 14, 28, 0.9);
+	color: #f8fafc;
+	font-size: 0.82rem;
+	font-weight: 800;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.t-actions {
+	display: contents;
+}
+.t-status {
+	grid-area: st;
+	position: relative;
+	z-index: 6;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	min-width: 0;
+}
+.retreat-btn {
+	max-width: 100%;
+	min-height: 32px;
+	padding: 0 14px;
+	border-radius: 99px;
+	border: 1px solid rgba(255, 255, 255, 0.3);
+	background: rgba(9, 14, 28, 0.9);
+	color: #f8fafc;
+	font-size: 0.78rem;
+	font-weight: 700;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+.retreat-btn.blocked {
+	color: #94a3b8;
+}
+.todo {
+	display: flex;
+	gap: 9px;
+	font-size: 0.74rem;
+}
+.todo b::before {
+	content: '●';
+	margin-right: 3px;
+	color: #4ade80;
+}
+.todo b.done {
+	color: #94a3b8;
+}
+.todo b.done::before {
+	content: '✓';
+	color: inherit;
+}
+.end-btn {
+	grid-area: en;
+	position: relative;
+	z-index: 6;
+	justify-self: end;
+	margin-right: 10px;
+	min-width: 84px;
+	min-height: 52px;
+	border: none;
+	border-radius: 16px;
+	background: linear-gradient(#fde047, #f59e0b);
+	box-shadow: 0 5px 14px rgba(0, 0, 0, 0.6);
+	color: #241300;
+	font-size: 1rem;
+	font-weight: 900;
+	cursor: pointer;
+}
+.end-btn:disabled {
+	background: #334155;
+	box-shadow: none;
+	color: #94a3b8;
+}
+
+/* ---------- PC ---------- */
+/* 상대 출전 존이 화면 맨 위라 기술 이름은 두 진영 사이에 띄운다 */
+.wide .skill-callout {
+	top: 32%;
+}
+.tac-table.wide {
+	--my: min(12.5cqw, 19.5cqh);
+	--opp: calc(var(--my) * 0.8);
+	--my-back: calc(var(--my) * 0.5);
+	--opp-back: calc(var(--opp) * 0.44);
+	--hand: min(9.6cqw, 17cqh);
+	--fan: 54cqw;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	grid-template-areas:
+		'ot of ob'
+		'ce ce ce'
+		'mt mf mb'
+		'dk ha ac';
+	grid-template-rows: repeat(4, auto);
+	padding: 14px 0 0;
+}
+.wide .table-plane {
+	inset: 0 -20% 10%;
+}
+.wide .t-head {
+	position: absolute;
+	inset: 14px 18px auto;
+	padding: 0;
+	pointer-events: none;
+}
+.wide .t-head > * {
+	pointer-events: auto;
+}
+.wide .round-btn {
+	width: 46px;
+	height: 46px;
+}
+.wide .opp-face {
+	width: 46px;
+	height: 46px;
+	font-size: 1.4rem;
+}
+.wide .opp-info {
+	font-size: 0.86rem;
+}
+.wide .opp-info strong {
+	font-size: 1.05rem;
+}
+.wide .turn-pill {
+	font-size: 0.92rem;
+	padding: 0.45rem 0.9rem;
+}
+.wide .opp-traps,
+.wide .opp-bench,
+.wide .my-traps,
+.wide .my-bench {
+	align-self: end;
+	gap: 9px;
+}
+.wide .opp-traps,
+.wide .my-traps {
+	padding-right: 26px;
+}
+.wide .opp-bench,
+.wide .my-bench {
+	padding-left: 26px;
+}
+.wide .opp-front,
+.wide .my-front {
+	gap: 16px;
+}
+.wide .t-center {
+	min-height: 36px;
+}
+.wide .field-chip {
+	font-size: 0.92rem;
+	min-height: 34px;
+}
+.wide .t-hand {
+	/* 카드 아래쪽은 화면 밖으로 조금 넘겨 판에 자리를 준다 */
+	margin-bottom: calc(var(--hand) * -0.22);
+	padding-top: 16px;
+}
+.wide .hand-card:not(.picked):hover {
+	z-index: 11;
+	transform: translateY(-20px) scale(1.08);
+	opacity: 1;
+}
+.wide .hand-card.picked {
+	transform: translateY(-46px) scale(1.18);
+}
+.wide .t-deck {
+	align-self: end;
+	align-items: flex-start;
+	gap: 9px;
+	padding: 0 0 24px 24px;
+}
+.wide .deck-btn {
+	min-width: 118px;
+	min-height: 46px;
+	font-size: 1rem;
+}
+.wide .pile {
+	font-size: 0.86rem;
+	color: #cbd5e1;
+}
+.wide .t-actions {
+	grid-area: ac;
+	align-self: end;
+	justify-self: end;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 12px;
+	padding: 0 24px 24px 0;
+}
+.wide .t-status {
+	align-items: flex-end;
+	gap: 9px;
+}
+.wide .retreat-btn {
+	min-height: 40px;
+	font-size: 0.9rem;
+}
+.wide .todo {
+	font-size: 0.92rem;
+}
+.wide .end-btn {
+	margin: 0;
+	min-width: 156px;
+	min-height: 64px;
+	font-size: 1.3rem;
+}
+
+/* 가로로 돌린 휴대폰 */
+@container (max-height: 520px) {
+	.tac-table.wide {
+		padding-top: 6px;
+	}
+	.wide .t-head {
+		inset: 6px 12px auto;
+	}
+	.wide :is(.round-btn, .opp-face) {
+		width: 40px;
+		height: 40px;
+		font-size: 1.1rem;
+	}
+	.wide .turn-pill {
+		padding: 0.32rem 0.6rem;
+		font-size: 0.76rem;
+	}
+	.wide :is(.opp-traps, .my-traps) {
+		padding-right: 14px;
+	}
+	.wide :is(.opp-bench, .my-bench) {
+		padding-left: 14px;
+	}
+	.wide .t-center {
+		min-height: 24px;
+	}
+	.wide .field-chip {
+		min-height: 24px;
+		font-size: 0.78rem;
+	}
+	.wide .field-chip small,
+	.wide .pile {
+		display: none;
+	}
+	.wide .t-deck {
+		gap: 5px;
+		padding: 0 0 10px 14px;
+	}
+	.wide .deck-btn {
+		min-width: 64px;
+		min-height: 38px;
+		font-size: 0.86rem;
+	}
+	.wide .t-actions,
+	.wide .t-status {
+		gap: 5px;
+	}
+	.wide .t-actions {
+		padding: 0 14px 10px 0;
+	}
+	.wide .retreat-btn {
+		min-height: 34px;
+		font-size: 0.78rem;
+	}
+	.wide .todo {
+		font-size: 0.74rem;
+	}
+	.wide .end-btn {
+		min-width: 104px;
+		min-height: 46px;
+		font-size: 1rem;
+	}
+}
