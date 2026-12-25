@@ -217,6 +217,8 @@
 				});
 			});
 	}
+	/** 공격한 뒤에는 턴 종료만 남는다 */
+	const canPlay = $derived(isMyTurn && !me.attackedThisTurn);
 	const picked = $derived(me.hand.find((c) => c.id === selectedHandCardId) ?? null);
 	const attacker = $derived(me.frontRow[selectedAttackerSlot]);
 	const target = $derived(opp.frontRow[selectedTargetSlot]);
@@ -286,7 +288,7 @@
 	}
 	/** 고른 트레이너 카드를 쓸 수 있는 자리 */
 	const trainerAim = $derived(
-		isMyTurn && !choice && picked?.supertype === 'Trainer' && picked.tactical.kind === 'standard'
+		canPlay && !choice && picked?.supertype === 'Trainer' && picked.tactical.kind === 'standard'
 			? getTrainerAim(match, picked)
 			: null
 	);
@@ -294,7 +296,7 @@
 		trainerAim?.spots.some((s) => s.owner === owner && s.zone === zone && s.slotIndex === slotIndex) ??
 		false;
 	const wantsFieldDrop = $derived(
-		isMyTurn &&
+		canPlay &&
 			picked !== null &&
 			(picked.tactical.kind === 'field' ||
 				(picked.supertype === 'Trainer' && picked.tactical.kind === 'standard'))
@@ -302,9 +304,9 @@
 	/** 지금 고른 화석. 대기 자리에서 고른 것이 먼저다 */
 	const fossilName = $derived.by(() => {
 		const mon = selectedBenchSlot !== null ? me.bench[selectedBenchSlot] : attacker;
-		return isMyTurn && mon && !mon.faceDown && mon.card.tactical.fossil ? mon.card.name : null;
+		return canPlay && mon && !mon.faceDown && mon.card.tactical.fossil ? mon.card.name : null;
 	});
-	const canRetreat = $derived(isMyTurn && attacker !== null && !attacker.faceDown);
+	const canRetreat = $derived(canPlay && attacker !== null && !attacker.faceDown);
 	const targetPrizes = $derived(Math.max(me.targetKnockouts, me.prizes.length, opp.prizes.length));
 
 	function heldFor(side: PlayerId, slotIndex: number): number {
@@ -317,7 +319,7 @@
 	const shortName = (card: TacticalCard) => card.name.replace(/\s*\[FLIP\]$/, '');
 
 	function canUseOnFront(mon: TacticalMonsterSlot | null): boolean {
-		if (!isMyTurn) return false;
+		if (!canPlay) return false;
 		if (selectedBenchSlot !== null && mon === null) return true;
 		if (!picked) return false;
 		if (picked.supertype === 'Energy') return mon !== null;
@@ -330,7 +332,7 @@
 	}
 
 	function canUseOnBench(mon: TacticalMonsterSlot | null): boolean {
-		if (!isMyTurn || !picked) return false;
+		if (!canPlay || !picked) return false;
 		if (picked.supertype === 'Energy') return mon !== null;
 		if (picked.supertype !== 'Pokémon') return false;
 		return picked.evolvesFrom ? mon?.card.name === picked.evolvesFrom : mon === null;
@@ -565,7 +567,7 @@
 				compact={!wide}
 				turnNumber={match.turnNumber}
 				{trap}
-				dropHint={isMyTurn && picked?.tactical.kind === 'trap' && trap === null}
+				dropHint={canPlay && picked?.tactical.kind === 'trap' && trap === null}
 				onSlotClick={() => clickSlot(me.id, 'trap', i, () => onClickMyTrapSlot(i))}
 				onFireTrap={() => onFireFreeTrap(i)}
 				{onInspect}
@@ -687,6 +689,7 @@
 			type="button"
 			class="end-btn"
 			class:warned={endWarned}
+			class:only-end={isMyTurn && me.attackedThisTurn}
 			disabled={!isMyTurn || Boolean(attackVfx) || choice !== null || opening !== null}
 			onclick={onEndTurn}>{endWarned ? '그래도 종료' : '턴 종료'}</button
 		>

@@ -315,7 +315,8 @@ export function getExitSpots(match: TacticalMatchState): TacticalSpot[] {
 /** 내보낼 수 있는 포켓몬이 있는데 출전 존을 비우고 끝내려 하면 이유를 돌려준다 */
 export function getEndTurnBlockReason(match: TacticalMatchState): string | null {
 	const side = getTacticalPlayer(match, match.activePlayer);
-	if (side.frontRow.some(Boolean) || side.bench.some(Boolean) || side.summonedThisTurn) return null;
+	if (side.attackedThisTurn || side.summonedThisTurn) return null;
+	if (side.frontRow.some(Boolean) || side.bench.some(Boolean)) return null;
 	const canSummon = side.hand.some((c) => c.supertype === 'Pokémon' && !c.evolvesFrom);
 	return canSummon ? '출전 존이 비어 있습니다. 포켓몬을 먼저 내보내세요.' : null;
 }
