@@ -235,7 +235,7 @@
 		isOwner && trap && trap.card.tactical.trapTrigger === 'free-chain' && readyCheck.ok}
 	{@const tier = trap?.card.tactical.trapTier ?? 'normal'}
 	{@const isSealed = Boolean(trap && trap.sealedTurn >= turnNumber)}
-	<div data-mon-id={trap?.instanceId} class="tslot trap" class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
+	<div data-mon-id={trap?.instanceId} data-slot="{isOwner ? 'me' : 'opp'}-trap-{index}" class="tslot trap" class:compact class:drop-hint={dropHint} class:opp={!isOwner}>
 		{#if trap}
 			{@const canInspectTrap = Boolean((isOwner || trap.revealed) && onInspect)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->

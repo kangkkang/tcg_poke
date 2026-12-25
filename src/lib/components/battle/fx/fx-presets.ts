@@ -18,6 +18,8 @@ export const PLACEMENT_FX_MS = 950;
 /** 함정과 뒷면 카드는 짧게 */
 export const TRAP_SET_FX_MS = 440;
 /** 기절한 순간부터 프라이즈가 날아가기 시작할 때까지 */
+/** 맞고 피해 숫자를 볼 시간을 준 뒤에 기절한다 */
+export const KNOCKOUT_AFTER_HIT_MS = 420;
 export const PRIZE_DELAY_MS = 560;
 export const PRIZE_FLIGHT_MS = 960;
 export const PRIZE_STAGGER_MS = 160;

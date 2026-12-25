@@ -1,4 +1,4 @@
-import { FX_SHADER_IDS, FX_VERTEX, fxFragmentSource, type FxShaderId } from './fx-shaders';
+import { FX_WARM_IDS, FX_VERTEX, fxFragmentSource, type FxShaderId } from './fx-shaders';
 
 export interface FxPoint {
 	x: number;
@@ -16,6 +16,8 @@ export interface FxRequest {
 	durationMs: number;
 	hitMs?: number;
 	power?: number;
+	/** 그리는 범위(셰이더 좌표) */
+	reach?: number;
 	color1?: [number, number, number];
 	color2?: [number, number, number];
 	/** 셰이더 안에서 중심이 놓이는 자리 */
@@ -80,7 +82,7 @@ export class BattleFxEngine {
 		gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		this.warmUp([...FX_SHADER_IDS]);
+		this.warmUp([...FX_WARM_IDS]);
 	}
 
 	/** 첫 공격에서 멈칫하지 않게 셰이더를 하나씩 미리 준비한다 */
@@ -119,6 +121,11 @@ export class BattleFxEngine {
 		};
 		this.programs.set(id, built);
 		return built;
+	}
+
+	/** 곧 쓸 셰이더를 준비해 둔다 */
+	prepare(id: FxShaderId) {
+		this.build(id);
 	}
 
 	play(request: FxRequest) {
@@ -189,7 +196,7 @@ export class BattleFxEngine {
 			: { x: 0, y: -1 };
 
 		// 이펙트가 닿는 범위만 그린다
-		const reach = 1.5 * unit;
+		const reach = (req.reach ?? 1.5) * unit;
 		const fx = from.x * unit + cx;
 		const fy = from.y * unit + cy;
 		const x0 = Math.max(0, Math.floor(Math.min(cx - reach, fx - unit)));

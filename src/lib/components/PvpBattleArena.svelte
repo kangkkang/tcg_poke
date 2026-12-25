@@ -18,8 +18,7 @@
 		type AttackMotionVfxEvent,
 		type CardPlayVfxEvent,
 		type CardPlayVfxKind,
-		type StadiumThemeId,
-		type TrapHoloTier
+		type StadiumThemeId
 	} from './battle/battle-vfx';
 
 	interface Props {
@@ -50,16 +49,6 @@
 	// 시연 연출의 실제 대상(슬롯·이름)은 TacticalArenaController가 현재 선택된 포켓몬으로 채운다
 	const VIEWER: PlayerId = 'p1';
 
-	const HOLO_DEMO_TRAPS = {
-		normal:
-			TACTICAL_TRAP_CARDS.find((c) => c.id === 'trap-veil-shield') ?? TACTICAL_TRAP_CARDS[0],
-		rare:
-			TACTICAL_TRAP_CARDS.find((c) => c.id === 'trap-mirror-coat-prism') ?? TACTICAL_TRAP_CARDS[1],
-		ultra:
-			TACTICAL_TRAP_CARDS.find((c) => c.id === 'trap-ultra-mirror-force') ??
-			TACTICAL_TRAP_CARDS[TACTICAL_TRAP_CARDS.length - 1]
-	};
-
 	const HOLO_DEMO_FIELDS: { emoji: string; shortLabel: string; card: TacticalCard }[] = [
 		{ emoji: '🌋', shortLabel: '홍련섬 체육관', card: TACTICAL_FIELD_CARDS[0] },
 		{ emoji: '🌊', shortLabel: '블루시티 체육관', card: TACTICAL_FIELD_CARDS[1] },
@@ -76,14 +65,12 @@
 		subline: string,
 		overrideElement?: string,
 		extra?: {
-			trapTier?: TrapHoloTier;
-			trapTriggerLabel?: string;
 			stadiumTheme?: StadiumThemeId;
 		}
 	) {
 		if (cardTimer) clearTimeout(cardTimer);
 		fxSeq += 1;
-		const durationMs = getCardVfxDurationMs(kind, extra?.trapTier);
+		const durationMs = getCardVfxDurationMs(kind);
 		cardVfx = {
 			id: `cvfx-${fxSeq}`,
 			kind,
@@ -92,35 +79,12 @@
 			element: overrideElement ?? resolveCardElement(card),
 			headline,
 			subline,
-			trapTier: extra?.trapTier,
-			trapTriggerLabel: extra?.trapTriggerLabel,
 			stadiumTheme: extra?.stadiumTheme,
 			durationMs
 		};
 		cardTimer = setTimeout(() => {
 			cardVfx = null;
 		}, durationMs);
-	}
-
-	function previewHoloTrap(tier: TrapHoloTier) {
-		const card = HOLO_DEMO_TRAPS[tier];
-		const tierLabel =
-			tier === 'ultra' ? '👑 ACE 울트라 함정' : tier === 'rare' ? '💎 레어 함정' : '🪤 노말 함정';
-		const triggerLabel =
-			card.tactical.trapTrigger === 'on-attack'
-				? '공격 반응 체인'
-				: card.tactical.trapTrigger === 'on-summon'
-					? '소환 반응 체인'
-					: '프리체인 함정';
-		triggerCardVfx(
-			'trap-activate',
-			VIEWER,
-			card,
-			`${tierLabel} [${card.name}] 발동!`,
-			card.tactical.trapEffect ?? '3D 리버스 홀로 플립 발동',
-			undefined,
-			{ trapTier: tier, trapTriggerLabel: triggerLabel }
-		);
 	}
 
 	function previewHoloField(fieldCard: TacticalCard) {
@@ -290,15 +254,15 @@
 				🔮 앞면 몬스터 3D 홀로그램: {holoProjection ? 'ON' : 'OFF'}
 			</button>
 			<span class="sep">|</span>
-			<button type="button" class="proto-trap normal" onclick={() => previewHoloTrap('normal')}>
-				🪤 노말 함정 발동
-			</button>
-			<button type="button" class="proto-trap rare" onclick={() => previewHoloTrap('rare')}>
-				💎 레어 함정 발동
-			</button>
-			<button type="button" class="proto-trap ultra" onclick={() => previewHoloTrap('ultra')}>
-				👑 ACE 울트라 함정
-			</button>
+			{#each TACTICAL_TRAP_CARDS as trap (trap.id)}
+				<button
+					type="button"
+					class="proto-trap {trap.tactical.trapTier}"
+					onclick={() => tacticalCtrl?.demoTrap(trap)}
+				>
+					{trap.name}
+				</button>
+			{/each}
 			<span class="sep">|</span>
 			{#each HOLO_DEMO_FIELDS as df (df.card.id)}
 				<button

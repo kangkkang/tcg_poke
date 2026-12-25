@@ -20,7 +20,19 @@ export type FxShaderId =
 	| 'rise-grass'
 	| 'slam'
 	| 'trap-set'
-	| 'energy';
+	| 'energy'
+	| 'trap-shell'
+	| 'trap-warp'
+	| 'trap-charge'
+	| 'trap-spikes'
+	| 'trap-mirror'
+	| 'trap-chains'
+	| 'trap-spin'
+	| 'trap-moon'
+	| 'trap-shield'
+	| 'trap-gust'
+	| 'trap-judgment'
+	| 'trap-psystrike';
 
 export const FX_VERTEX = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 
@@ -52,6 +64,9 @@ vec2 r=p/PW;float l=length(r),an=atan(r.y,r.x);
 `;
 const CHARGE = (col: string) =>
 	`c+=${col}*cg*(.016/(la*la+.012)+.004/(abs(la-.42*(1.-T/HIT)-.05)+.006));\n`;
+
+const TRAP = `float u=clamp(T/PW,0.,1.);float on=smoothstep(0.,.22,u);float off=1.-smoothstep(.78,1.,u);
+`;
 
 const DEBRIS = (dark: string, light: string, n: number) =>
 	`for(int i=0;i<${n};i++){vec2 s=h2(vec2(float(i),14.));float t=s.x*3.6-.25;vec2 o=vec2(cos(t),sin(t))*(.12+(.32+.42*s.y)*gr)-vec2(0.,.1+im*im*1.8);vec2 z=rot(s.y*9.+im*7.*(s.x-.5))*(r-o)/(.018+.030*s.y);float dk=max(abs(z.x)+.35*z.y,abs(z.y)*1.15);float kk=(1.-smoothstep(.85,1.,dk))*hit*fd;c=mix(c,mix(${dark},${light},step(0.,z.x+z.y*.5))*fd,kk);al=max(al,kk);}\n`;
@@ -144,6 +159,25 @@ vec2 r=p-vec2(0.,-.42);` + DEBRIS('vec3(.24,.14,.09)', 'vec3(.80,.56,.36)', 16),
 float t=T/.40;float per=4.*(hs.x+hs.y);float s;if(abs(r.x)*hs.y<abs(r.y)*hs.x)s=r.y>0.?r.x+hs.x:3.*hs.x+2.*hs.y-r.x;else s=r.x>0.?2.*hs.x+hs.y-r.y:4.*hs.x+3.*hs.y+r.y;
 float hd=smoothstep(0.,.92,t)*per;float back=mod(hd-s,per);float lit=step(back,hd+.02);float tail=exp(-back*2.6)*lit;float en=1.-smoothstep(.80,1.08,t);
 c+=vec3(1.,.80,.36)*(.0030*lit+.0125*tail)/(bd+.005)*en;c+=vec3(1.,.95,.75)*.006*exp(-back*26.)*lit/(bd*bd+.004)*en;`,
+	/* ---------- 함정 효과: 대상 존이 중심, PW는 전체 길이(초) ---------- */
+	'trap-shell': TRAP + `float R0=mix(.30,.80,on)*(1.+.05*sin(u*20.)*(1.-u));float l=length(p*vec2(1.,.92));vec2 q=p*4.6;vec2 s=vec2(1.,1.732);vec2 a=mod(q,s)-s*.5,b=mod(q+s*.5,s)-s*.5;vec2 g=dot(a,a)<dot(b,b)?a:b;g=abs(g);float e=.5-max(dot(g,normalize(vec2(1.,1.732))),g.x);float in_=smoothstep(R0,R0-.02,l);float rim=smoothstep(R0*.25,R0,l);float wave=smoothstep(.12,0.,abs(l-u*1.2));c+=vec3(.25,.95,.85)*(smoothstep(.055,0.,e)*(.9*rim+wave)+.16*rim)*in_*off;c+=vec3(.5,1.,.9)*.009/(abs(l-R0)+.008)*off;al=in_*rim*.25*off;c+=sparks(p-vec2(.35,.45),3.,vec3(.8,1.,.9),.15+.4*u,.010,0.)*step(.3,u)*off;`,
+	'trap-warp': TRAP + `for(int i=0;i<2;i++){vec2 o=i==0?vec2(0.):A;float w=i==0?.40*(1.-smoothstep(.15,.6,u)):.40*smoothstep(.35,.55,u)*(1.-smoothstep(.6,1.,u));vec2 r=p-o;float f=.5+.7*n(vec2(p.x*26.,3.+T*4.));c+=(i==0?vec3(.85,.6,1.):vec3(.6,.82,1.))*smoothstep(w+.05,0.,abs(r.x))*f*smoothstep(1.3,.6,abs(r.y))*.9*step(.01,w);vec2 g=(r-vec2(0.,-.60))*vec2(1.,3.2);c+=vec3(.85,.6,1.)*.007/(abs(length(g)-.42*on)+.008)*off;}
+float L=max(length(A),.001);vec2 q=along(p,vec2(0.),A+vec2(.0001));float ar=abs(q.y*sign(A.x+.001)-.42*4.*q.x*(1.-q.x));float hd=smoothstep(.15,.6,u);c+=vec3(.95,.85,1.)*.007/(ar+.006)*step(0.,q.x)*step(q.x,hd)*off*step(.1,L);`,
+	'trap-charge': TRAP + `float sd=floor(T*18.);float d=9.;for(int i=0;i<5;i++){float f=float(i);d=min(d,bolt(p,vec2(-.6+.3*f,-.85),mix(vec2(-.6+.3*f,-.80),vec2(.08*sin(f*2.),.05),on),f*3.7+sd,.16));}float k=smoothstep(.014,.004,d)*off;c=mix(c,vec3(1.,1.,.85),k);al=k;c+=vec3(1.,.8,.2)*.009/(d+.012)*off;float l=length(p-vec2(0.,.05));float gw=smoothstep(.2,.7,u);c+=vec3(1.,.9,.45)*.022*gw*off/(l*l+.022);c+=vec3(1.,.8,.2)*.007/(abs(l-.75*(1.-gw)-.12)+.008)*off;`,
+	'trap-spikes': TRAP + `float up=smoothstep(.05,.22,u);for(int i=0;i<17;i++){vec2 s=h2(vec2(float(i),7.));vec2 o=vec2((s.x-.5)*1.35,-.74+.26*s.y);float hh=(.20+.18*s.y)*up;vec2 q=p-o;q.x+=q.y*(s.x-.5)*.6;float w=.048*(1.-q.y/max(hh,.001));float k=step(0.,q.y)*step(q.y,hh)*smoothstep(w,w-.012,abs(q.x))*off;vec3 m=mix(vec3(.35,.40,.50),vec3(.95,.98,1.),step(0.,q.x)*.8+.2*q.y/max(hh,.001));c=mix(c,m,k);al=max(al,k);}c+=vec3(1.,.35,.3)*.012/(abs(length((p-vec2(0.,-.62))*vec2(1.,2.6))-.20-.6*u)+.02)*off;c+=sparks(p-vec2(0.,-.35),4.,vec3(1.,.7,.5),.1+.7*smoothstep(.15,.6,u),.011,0.)*step(.12,u)*off;`,
+	'trap-mirror': TRAP + `vec2 dir=normalize(A);vec2 pn=vec2(-dir.y,dir.x);vec2 C=dir*.62;vec2 r=p-C;vec2 z=vec2(dot(r,dir),dot(r,pn));vec2 b=abs(z)-vec2(.045,.74*on);float d=length(max(b,0.))+min(max(b.x,b.y),0.);float k=smoothstep(.012,0.,d)*off;vec3 rb=.6+.4*cos(6.28*(z.y*.8+u+vec3(0.,.33,.67)));c=mix(c,rb*(.75+.5*step(.5,fract(z.y*2.+z.x*4.+u*2.))),k*.85);al=k*.85;c+=rb*.010/(abs(d)+.012)*off;
+float t1=smoothstep(.10,.38,u),t2=smoothstep(.40,.72,u);vec2 far=A;vec2 h1=mix(far,C,t1),h0=mix(far,C,smoothstep(.22,.50,u));c+=vec3(1.,.45,.2)*.016/(seg(p,h0,h1+vec2(.0001))+.010)*step(u,.50);vec2 k1=mix(C,far,t2),k0=mix(C,far,smoothstep(.60,.95,u));c+=vec3(.5,.9,1.)*.028/(seg(p,k0,k1+vec2(.0001))+.012)*step(.40,u)*off;c+=vec3(1.)*.05*step(.36,u)*(1.-smoothstep(.36,.65,u))/(dot(r,r)+.02);vec2 e=p-far;c+=sparks(e,5.,vec3(.7,.95,1.),.1+.9*smoothstep(.70,1.,u),.013,0.)*step(.70,u)*off;c+=vec3(.6,.9,1.)*.03*step(.70,u)*off/(dot(e,e)+.05);`,
+	'trap-chains': TRAP + `float sl=1.6*(1.-smoothstep(0.,.35,u));float tg=1.-.10*smoothstep(.35,.45,u);for(int i=0;i<4;i++){float f=float(i);float sg=mod(f,2.)*2.-1.;float a=i<2?.50-1.*f:.12-.26*(f-2.);vec2 z=rot(a)*(p-vec2(0.,-.02+.16*(f-1.5)*step(1.5,f)*tg));z.y+=.08*sin(z.x*2.6+f)*(1.-.7*smoothstep(.35,.45,u));float vis=step(sl*1.2-1.7,z.x*sg);float x=(z.x*sg)*7.-sl*4.;float id=floor(x);vec2 w=vec2(fract(x)-.5,z.y*7.);float d=mod(id,2.)<.5?abs(length(w*vec2(.72,1.5))-.42)-.10:max(abs(w.x)-.72,abs(w.y)-.09);float k=smoothstep(.06,0.,d)*vis*off*smoothstep(1.5,1.2,abs(z.x));vec3 m=mix(vec3(.30,.16,.50),vec3(.88,.72,1.),smoothstep(-.3,.35,w.y));c=mix(c,m,k);al=max(al,k);c+=vec3(.6,.25,1.)*.007/(abs(z.y)+.03)*vis*off;}c+=vec3(.8,.5,1.)*.05*smoothstep(.35,.42,u)*(1.-smoothstep(.42,.75,u))/(dot(p,p)+.08);`,
+	'trap-spin': TRAP + `vec2 r=p*.62;for(int i=0;i<9;i++){float f=float(i);float y=-.55+f*.16;float R0=(.16+.065*f)*on;vec2 q=(r-vec2(.05*sin(f*1.3+T*9.),y))*vec2(1.,3.6);float l=length(q),a=atan(q.y,q.x);c+=vec3(.55,.88,1.)*.0070/(abs(l-R0)+.008)*(.25+pow(.5+.5*sin(a+f*1.7-T*22.),2.))*off;}
+for(int i=0;i<4;i++){vec2 s=h2(vec2(float(i),17.));float a=s.x*6.28+T*10.;float R1=.2+u*1.0;vec2 o=vec2(cos(a)*R1,-.1+u*.9*s.y+sin(a)*R1*.35);vec2 z=abs(rot(a*2.)*(r-o))-vec2(.085,.12);float d=max(z.x,z.y);float k=smoothstep(.006,0.,d)*off*step(.12,u);c=mix(c,mix(vec3(.75,.58,.22),vec3(.06,.09,.18),smoothstep(-.012,-.018,d)),k);al=max(al,k);}`,
+	'trap-moon': TRAP + `vec2 m=p-vec2(0.,mix(.35,.95,on));float d=length(m),d2=length(m-vec2(.10,.06));float k=smoothstep(.215,.205,d)*smoothstep(.175,.19,d2)*on*off;c=mix(c,vec3(1.,.97,.80),k);al=k;c+=vec3(.75,.80,1.)*.018*on*off/(d*d+.06);float w=.10+.55*(.95-p.y)/1.7;c+=vec3(.55,.62,1.)*smoothstep(w,w-.24,abs(p.x))*smoothstep(-.95,-.5,p.y)*smoothstep(1.,.5,p.y)*.5*smoothstep(.15,.45,u)*off;for(int i=0;i<22;i++){vec2 s=h2(vec2(float(i),5.));vec2 q=p-vec2((s.x-.5)*1.1,mod(s.y+T*.5,1.)*1.4-.75);c+=vec3(.75,1.,.85)*.00014/(dot(q,q)+.00014)*smoothstep(.2,.5,u)*off;}float dk=smoothstep(.70,.92,u)*smoothstep(.95,.3,length(p));al=max(al,dk*.55*(1.-smoothstep(.95,1.,u)));`,
+	'trap-shield': TRAP + `float S=mix(1.7,1.05,on)*.95;vec2 r=p/S;float w=.50-.46*pow(clamp((-r.y+.08)/.74,0.,1.),2.2);float d=max(abs(r.x)-w,max(r.y-.50+.10*abs(r.x)/.5,-r.y-.68));float vis=on*off;float k=smoothstep(.012,0.,d)*vis;float bv=smoothstep(-.09,-.075,d);vec3 g=mix(vec3(.62,.38,.06),vec3(1.,.90,.50),.5+.5*r.y+.25*step(0.,r.x));g=mix(vec3(.16,.22,.46)*(1.+.6*step(0.,r.x)),g,bv);float cr=smoothstep(.022,.014,abs(r.x))+smoothstep(.022,.014,abs(r.y-.12));g=mix(g,vec3(1.,.88,.45),clamp(cr,0.,1.)*(1.-bv));g+=smoothstep(.10,0.,abs(r.x+r.y*.4+1.2-u*4.))*.7;c=mix(c,g,k*.92);al=k*.92;c+=vec3(1.,.8,.3)*.015/(abs(d)+.014)*vis;
+float t=smoothstep(.42,.58,u);vec2 e=p-A;vec2 dr=normalize(vec2(1.,-.75));vec2 s0=A-dr*.95,s1=A+dr*.95;float s=seg(p,s0,mix(s0,s1,t)+vec2(.0001));float sf=step(.42,u)*(1.-smoothstep(.62,.90,u));c+=vec3(1.,.95,.75)*(.014/(s+.004))*sf;c+=sparks(e,4.,vec3(1.,.9,.5),.1+1.*smoothstep(.55,.95,u),.014,0.)*step(.55,u)*off;c+=vec3(1.,.8,.4)*.05*sf/(dot(e,e)+.05);`,
+	'trap-gust': TRAP + `vec2 z=rot(-.42)*p;float sw=mix(-2.4,2.4,u);float env=smoothstep(1.5,.2,abs(z.x-sw*.8))*off;for(int i=0;i<7;i++){float f=float(i);float y=-.72+f*.24+.06*sin(z.x*3.+f*2.-T*9.);float k=abs(z.y-y);float m=.4+.8*n(vec2(z.x*2.+f*5.-T*8.,f));c+=mix(vec3(.75,.88,1.),vec3(1.),m)*.0090/(k+.008)*m*env;}float b=smoothstep(.95,0.,abs(z.y));c+=vec3(.55,.75,1.)*b*fbm(vec2(z.x*2.-T*9.,z.y*9.))*.85*env;al=b*.25*env;for(int i=0;i<12;i++){vec2 s=h2(vec2(float(i),12.));vec2 o=vec2(mix(-2.2,2.4,clamp(u*1.5-s.x*.5,0.,1.)),(s.y-.5)*1.9+.12*sin(T*8.+float(i)));vec2 q=rot(s.x*6.+T*5.)*(z-o);q/=vec2(.15,.036);float k=smoothstep(1.,.85,length(q))*(1.-.35*smoothstep(.12,0.,abs(q.y)))*off;c=mix(c,vec3(.93,.97,1.),k);al=max(al,k);}`,
+	'trap-judgment': TRAP + `for(int i=0;i<16;i++){vec2 s=h2(vec2(float(i),9.));float t=clamp((u-.04-.36*s.y)/.20,0.,1.);vec2 e=vec2((s.x-.5)*.95,-.45+.85*fract(s.y*7.));vec2 d=vec2(.5,1.45);vec2 hd=e+d*(1.-t)*1.3;float v=step(.001,t)*(1.-smoothstep(.0,.16,u-.24-.36*s.y));float a=seg(p,hd,hd+d*.35);c+=vec3(1.,.82,.32)*.0045/(a+.007)*v;float l=length(p-hd);c+=vec3(1.,.95,.75)*.006/(l*l+.0045)*v;}
+float fl=smoothstep(.50,.58,u)*(1.-smoothstep(.58,.95,u));float l=length(p);c+=vec3(1.,.85,.5)*.075*fl/(l*l+.05);c+=vec3(1.,.85,.4)*.02*fl/(abs(p.x)+.02)*smoothstep(1.4,.2,abs(p.y));vec2 g=(p-vec2(0.,-.62))*vec2(1.,3.);c+=vec3(1.,.85,.4)*.016/(abs(length(g)-.3-.6*u)+.02)*off;c+=sparks(p,6.,vec3(1.,.95,.6),.1+1.1*smoothstep(.55,1.,u),.014,0.)*step(.55,u)*off;`,
+	'trap-psystrike': TRAP + `vec2 r=p-A;float l=length(r);float a0=atan(r.y,r.x);float ch=smoothstep(0.,.32,u)*(1.-smoothstep(.42,.60,u));float sw=fbm(vec2(cos(a0+l*9.-T*8.),sin(a0+l*9.-T*8.))*2.);c+=vec3(.75,.3,1.)*smoothstep(.55*ch+.01,.05,l)*(.6+sw)*ch;c+=vec3(1.,.9,1.)*.016*ch/(l*l+.014);
+float t=smoothstep(.36,.48,u);float s=seg(p,A,mix(A,vec2(0.),t)+vec2(.0001));c+=vec3(.85,.55,1.)*.012/(s+.007)*step(.36,u)*(1.-smoothstep(.52,.68,u));float tt=max(u-.48,0.);float ht=step(.48,u)*off;float q=length(p),an=atan(p.y,p.x);c+=vec3(.95,.45,1.)*.05*ht*(1.-smoothstep(.48,.8,u))/(q*q+.04);for(int i=0;i<2;i++)c+=vec3(.9,.5,1.)*.010/(abs(q-(1.6-.5*float(i))*tt)+.010)*ht;float cr=cracks(p,.3+1.6*tt)*ht;c+=vec3(1.,.85,1.)*cr;al=max(al,cr*.6);c+=sparks(p,8.,vec3(1.,.7,1.),.1+1.2*tt,.012,0.)*ht;`,
 	energy: `vec2 b=vec2(0.,-.02);float t=clamp(T/.34,0.,1.);float ar=smoothstep(.30,.38,T);float en=1.-smoothstep(.55,.85,T);
 for(int i=0;i<22;i++){float f=float(i)/21.;float tt=t-f*.35;float v=step(0.,tt)*(1.-ar);tt=clamp(tt,0.,1.);vec2 o=mix(A,b,tt)+vec2(-.42*sin(tt*3.14),.10*sin(tt*3.14));float g=.034*(1.-f*.8);vec2 d=p-o;c+=K1*g*g/(dot(d,d)+g*g*.35)*.55*v;c+=vec3(1.)*g*g*.12/(dot(d,d)+g*g*.10)*v*(1.-f);}
 vec2 r=p-b;float l=length(r);c+=vec3(1.,.97,.85)*.012*ar*en/(l*l+.010);c+=K1*.045*ar*en/(l*l+.09);
@@ -151,7 +185,10 @@ for(int i=0;i<2;i++){float f=float(i);vec2 q=rot(f*1.1-.5)*r*vec2(1.,3.1);float 
 vec2 bx=abs(p-vec2(0.,-.18))-vec2(.375,.53);float bd=abs(length(max(bx,0.))+min(max(bx.x,bx.y),0.)-.02);float ga=atan(p.y+.2,p.x);c+=K2*.007/(bd+.004)*(.35+1.2*pow(.5+.5*cos(ga+T*9.),4.))*ar*en;c+=sparks(r,5.,K2,.15+.5*smoothstep(.32,.7,T),.010,0.)*ar*en;`
 };
 
-export const FX_SHADER_IDS = Object.keys(BODIES) as FxShaderId[];
+/** 미리 준비할 셰이더. 함정 효과는 카드가 열리는 동안 준비한다 */
+export const FX_WARM_IDS = (Object.keys(BODIES) as FxShaderId[]).filter(
+	(id) => id === 'trap-set' || !id.startsWith('trap-')
+);
 
 export function fxFragmentSource(id: FxShaderId): string {
 	return `${HEAD}${MAIN}${BODIES[id]}\nc=max(c-.02,0.);gl_FragColor=vec4(c,clamp(al,0.,1.));}`;

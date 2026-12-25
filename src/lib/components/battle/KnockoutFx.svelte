@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import HoloCard from '../HoloCard.svelte';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import { cardImageUrl } from '#lib/domain/card-image';
@@ -14,9 +14,11 @@
 		knockout: TacticalKnockout;
 		viewingPlayerId: PlayerId;
 		holoProjection: boolean;
+		/** 아직 쓰러지지 않고 버티는 중 */
+		held: boolean;
 	}
 
-	let { knockout, viewingPlayerId, holoProjection }: Props = $props();
+	let { knockout, viewingPlayerId, holoProjection, held }: Props = $props();
 
 	/** MonsterHoloProjection의 홀로그램 크기와 같다(존 너비 기준) */
 	const RIG_WIDTH = 1.26;
@@ -27,6 +29,8 @@
 	let root = $state<HTMLElement | null>(null);
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	let cardBox = $state<ShatterBox | null>(null);
+	let figureBox = $state.raw<ShatterBox | null>(null);
+	let falling = $state(false);
 	let flights = $state<(HTMLElement | null)[]>([]);
 
 	const mine = $derived(knockout.owner === viewingPlayerId);
@@ -91,70 +95,93 @@
 		});
 	}
 
+	const img = new Image();
+	let slot: Element | null = null;
+	let hiding: Animation | undefined;
+	let stop = () => {};
+
+	/** 그림을 홀로그램이 떠 있던 자리와 크기에 맞춘다 */
+	function measureFigure(card: ShatterBox): ShatterBox {
+		if (!cutoutUrl) return card;
+		const rigW = card.width * RIG_WIDTH;
+		const rigH = (rigW / RIG_RATIO) * 1.08;
+		const fit = Math.min(rigW / img.naturalWidth, rigH / img.naturalHeight);
+		const width = img.naturalWidth * fit;
+		const height = img.naturalHeight * fit;
+		const bottom = card.y - card.height * 0.1 + rigH;
+		return { x: card.x + card.width / 2 - width / 2, y: bottom - height, width, height };
+	}
+
 	onMount(() => {
 		if (!root || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const base = root.getBoundingClientRect();
-		flyPrizes(base);
-
-		const slot = root
-			.closest('.tac-mobile-shell, .tac-playmat')
-			?.querySelector(`[data-slot="${mine ? 'me' : 'opp'}-${knockout.zone}-${knockout.slotIndex}"]`);
-		if (!slot) return;
-		// 빈자리를 채우러 바로 들어온 포켓몬은 이펙트가 끝난 뒤에 보인다
-		slot.firstElementChild?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.9 }, { opacity: 1 }], SHATTER_MS);
-		const r = slot.getBoundingClientRect();
-		const pad = knockout.zone === 'front' ? 5 : 1;
-		const width = r.width - pad * 2;
-		const card = {
-			x: r.left - base.left + pad,
-			y: r.top - base.top + pad,
-			width,
-			height: width / CARD_RATIO
+		slot =
+			root
+				.closest('.tac-mobile-shell, .tac-playmat')
+				?.querySelector(`[data-slot="${mine ? 'me' : 'opp'}-${knockout.zone}-${knockout.slotIndex}"]`) ??
+			null;
+		if (slot) {
+			// 빈자리를 채우러 바로 들어온 포켓몬은 이펙트가 끝난 뒤에 보인다
+			hiding = slot.firstElementChild?.animate([{ opacity: 0 }, { opacity: 0 }], 60_000);
+			const r = slot.getBoundingClientRect();
+			const pad = knockout.zone === 'front' ? 5 : 1;
+			const width = r.width - pad * 2;
+			const card = {
+				x: r.left - base.left + pad,
+				y: r.top - base.top + pad,
+				width,
+				height: width / CARD_RATIO
+			};
+			cardBox = card;
+			img.onload = () => (figureBox = measureFigure(card));
+			img.src = cutoutUrl ?? cardUrl;
+		}
+		return () => {
+			stop();
+			hiding?.cancel();
 		};
-		cardBox = card;
+	});
 
-		let stop = () => {};
-		let gone = false;
-		const img = new Image();
-		const start = () => {
-			if (gone || !canvas || !img.naturalWidth) return;
-			let box: ShatterBox = card;
-			if (cutoutUrl) {
-				// 그림을 홀로그램이 떠 있던 자리와 크기에 맞춘다
-				const rigW = width * RIG_WIDTH;
-				const rigH = (rigW / RIG_RATIO) * 1.08;
-				const fit = Math.min(rigW / img.naturalWidth, rigH / img.naturalHeight);
-				const w = img.naturalWidth * fit;
-				const h = img.naturalHeight * fit;
-				const bottom = card.y - card.height * 0.1 + rigH;
-				box = { x: card.x + width / 2 - w / 2, y: bottom - h, width: w, height: h };
-			}
+	$effect(() => {
+		if (held || falling || !figureBox || !canvas) return;
+		const box = figureBox;
+		untrack(() => {
+			falling = true;
 			const isEx = /\bex$/.test(knockout.card.name) || knockout.card.subtypes.includes('ex');
 			stop = playShatter(
-				canvas,
+				canvas!,
 				img,
 				box,
 				isEx ? 'glass' : 'pixels',
 				getElementVfx(resolveCardElement(knockout.card)).primary
 			);
-		};
-		img.onload = start;
-		img.src = cutoutUrl ?? cardUrl;
-		return () => {
-			gone = true;
-			stop();
-		};
+			hiding?.cancel();
+			slot?.firstElementChild?.animate(
+				[{ opacity: 0 }, { opacity: 0, offset: 0.9 }, { opacity: 1 }],
+				SHATTER_MS
+			);
+			if (root) flyPrizes(root.getBoundingClientRect());
+		});
 	});
 </script>
 
 <div class="knockout-fx" bind:this={root} aria-hidden="true">
-	{#if cardBox && cutoutUrl}
+	{#if cardBox && (cutoutUrl || !falling)}
 		<!-- 홀로그램이 사라진 뒤 빛을 잃는 카드 -->
 		<img
-			class="fading-card"
+			class="ghost"
+			class:fading={falling}
 			src={cardUrl}
 			alt=""
 			style="left:{cardBox.x}px; top:{cardBox.y}px; width:{cardBox.width}px; animation-duration:{SHATTER_MS}ms"
+		/>
+	{/if}
+	{#if figureBox && cutoutUrl && !falling}
+		<img
+			class="ghost"
+			src={cutoutUrl}
+			alt=""
+			style="left:{figureBox.x}px; top:{figureBox.y}px; width:{figureBox.width}px"
 		/>
 	{/if}
 	<canvas bind:this={canvas}></canvas>
@@ -180,9 +207,11 @@
 	.knockout-fx {
 		perspective: 900px;
 	}
-	.fading-card {
+	.ghost {
 		position: absolute;
 		border-radius: 7px;
+	}
+	.ghost.fading {
 		animation: cardPowerDown ease-in both;
 	}
 	@keyframes cardPowerDown {

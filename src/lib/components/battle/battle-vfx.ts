@@ -1,4 +1,5 @@
 import type { PlayerId } from '#lib/domain/battle-engine';
+import type { TacticalTrapActivation } from '#lib/domain/tactical-types';
 import type { TcgCard } from '#lib/domain/types';
 
 export type StadiumThemeId =
@@ -223,15 +224,9 @@ export type CardPlayVfxKind =
 	| 'energy-attach'
 	| 'trainer-cutin'
 	| 'trap-set'
-	| 'trap-activate'
 	| 'field-deploy';
 
-export type TrapHoloTier = 'normal' | 'rare' | 'ultra';
-
-export function getCardVfxDurationMs(kind: CardPlayVfxKind, trapTier?: TrapHoloTier): number {
-	if (kind === 'trap-activate') {
-		return trapTier === 'ultra' ? 1950 : 1720;
-	}
+export function getCardVfxDurationMs(kind: CardPlayVfxKind): number {
 	if (kind === 'field-deploy') {
 		return 1780;
 	}
@@ -246,6 +241,12 @@ export const PLACEMENT_VFX_KINDS: ReadonlySet<CardPlayVfxKind> = new Set<CardPla
 	'field-deploy'
 ]);
 
+/** 지금 보여 주는 함정과 단계 */
+export interface TrapStage {
+	activation: TacticalTrapActivation;
+	phase: 'open' | 'effect';
+}
+
 export interface CardPlayVfxEvent {
 	id: string;
 	kind: CardPlayVfxKind;
@@ -255,8 +256,6 @@ export interface CardPlayVfxEvent {
 	headline: string;
 	subline: string;
 	targetInstanceId?: string;
-	trapTier?: TrapHoloTier;
-	trapTriggerLabel?: string;
 	stadiumTheme?: StadiumThemeId;
 	durationMs?: number;
 	/** 가운데 팝업 없이 놓은 자리만 빛낸다 */
