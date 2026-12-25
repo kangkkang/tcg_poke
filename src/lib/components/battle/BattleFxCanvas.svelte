@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { getHoloGrade } from '#lib/domain/holo-grade';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { AttackMotionVfxEvent, CardPlayVfxEvent } from './battle-vfx';
-	import { BattleFxEngine, type FxPoint } from './fx/fx-engine';
+	import { BattleFxEngine, lowerFxQuality, type FxPoint } from './fx/fx-engine';
 	import {
 		ATTACK_FX_MS,
 		ATTACK_HIT_MS,
@@ -19,7 +19,7 @@
 		cardVfx: CardPlayVfxEvent | null;
 		attackVfx: AttackMotionVfxEvent | null;
 		viewingPlayerId: PlayerId;
-		/** GPU 이펙트를 쓸 수 있는지. 못 쓰면 기존 연출이 대신 나온다 */
+		/** GPU 이펙트를 쓸 수 있는지. 못 쓰면 단순한 충격 표시가 대신 나온다 */
 		ready: boolean;
 		/** 맞는 포켓몬의 위치. 피해 숫자를 그 자리에 띄운다 */
 		hitPoint: FxPoint | null;
@@ -37,24 +37,54 @@
 	const ATTACK_UNIT = 1.22;
 	const PLACEMENT_UNIT = 1.263;
 
+	/** 화면을 보는 중에 GPU 연결이 끊기면 다시 시도하는 횟수 */
+	const MAX_RESTARTS = 4;
+
 	let canvas = $state<HTMLCanvasElement | null>(null);
+	let generation = $state(0);
+	let restarts = 0;
 	let engine: BattleFxEngine | null = null;
 	let lastAttackId = '';
 	let lastCardId = '';
 
-	onMount(() => {
-		if (!canvas || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	// 휴대폰은 앱을 오가거나 메모리가 모자라면 GPU 연결을 끊는다. 끊기면 캔버스를 새로 만들어 잇는다
+	$effect(() => {
 		const el = canvas;
-		engine = BattleFxEngine.create(el);
-		ready = engine !== null;
-		const onLost = () => (ready = false);
-		el.addEventListener('webglcontextlost', onLost);
-		return () => {
-			el.removeEventListener('webglcontextlost', onLost);
-			engine?.destroy();
-			engine = null;
-			ready = false;
-		};
+		if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		return untrack(() => {
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const restart = () => {
+				if (document.hidden) return;
+				document.removeEventListener('visibilitychange', restart);
+				timer = setTimeout(() => (generation += 1), 250);
+			};
+			const reconnect = () => {
+				if (restarts >= MAX_RESTARTS) return;
+				if (document.hidden) {
+					document.addEventListener('visibilitychange', restart);
+				} else {
+					restarts += 1;
+					restart();
+				}
+			};
+			const onLost = () => {
+				ready = false;
+				if (!document.hidden) lowerFxQuality();
+				reconnect();
+			};
+			engine = BattleFxEngine.create(el);
+			ready = engine !== null;
+			if (!ready && generation > 0) reconnect();
+			el.addEventListener('webglcontextlost', onLost);
+			return () => {
+				clearTimeout(timer);
+				document.removeEventListener('visibilitychange', restart);
+				el.removeEventListener('webglcontextlost', onLost);
+				engine?.destroy();
+				engine = null;
+				ready = false;
+			};
+		});
 	});
 
 	function findZone(instanceId: string | undefined, fallback: string) {
@@ -75,7 +105,7 @@
 
 	$effect(() => {
 		const event = attackVfx;
-		if (!event || !ready || event.id === lastAttackId) return;
+		if (!event || event.id === lastAttackId) return;
 		lastAttackId = event.id;
 		untrack(() => {
 			const mine = event.attacker === viewingPlayerId;
@@ -146,7 +176,9 @@
 	});
 </script>
 
-<canvas bind:this={canvas} class="battle-fx" aria-hidden="true"></canvas>
+{#key generation}
+	<canvas bind:this={canvas} class="battle-fx" aria-hidden="true"></canvas>
+{/key}
 
 <style>
 	.battle-fx {

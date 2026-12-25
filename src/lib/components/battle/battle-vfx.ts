@@ -103,17 +103,6 @@ export function resolveStadiumTheme(
 	}
 }
 
-export type AttackVfxStyle =
-	| 'fire-eruption'
-	| 'thunder-strike'
-	| 'psychic-nova'
-	| 'hydro-vortex'
-	| 'leaf-tempest'
-	| 'meteor-impact'
-	| 'shadow-claw'
-	| 'steel-laser'
-	| 'star-slash';
-
 export interface ElementVfxSpec {
 	element: string;
 	koName: string;
@@ -121,7 +110,6 @@ export interface ElementVfxSpec {
 	primary: string;
 	secondary: string;
 	glow: string;
-	attackStyle: AttackVfxStyle;
 	motionType: 'flame-charge' | 'volt-dash' | 'psy-warp' | 'aqua-surge' | 'blade-spin' | 'heavy-slam';
 }
 
@@ -133,7 +121,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#f97316',
 		secondary: '#ef4444',
 		glow: 'rgba(249, 115, 22, 0.78)',
-		attackStyle: 'fire-eruption',
 		motionType: 'flame-charge'
 	},
 	Lightning: {
@@ -143,7 +130,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#facc15',
 		secondary: '#38bdf8',
 		glow: 'rgba(250, 204, 21, 0.82)',
-		attackStyle: 'thunder-strike',
 		motionType: 'volt-dash'
 	},
 	Psychic: {
@@ -153,7 +139,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#c084fc',
 		secondary: '#ec4899',
 		glow: 'rgba(192, 132, 252, 0.8)',
-		attackStyle: 'psychic-nova',
 		motionType: 'psy-warp'
 	},
 	Water: {
@@ -163,7 +148,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#38bdf8',
 		secondary: '#2563eb',
 		glow: 'rgba(56, 189, 248, 0.8)',
-		attackStyle: 'hydro-vortex',
 		motionType: 'aqua-surge'
 	},
 	Grass: {
@@ -173,7 +157,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#4ade80',
 		secondary: '#10b981',
 		glow: 'rgba(74, 222, 128, 0.78)',
-		attackStyle: 'leaf-tempest',
 		motionType: 'blade-spin'
 	},
 	Fighting: {
@@ -183,7 +166,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#fb923c',
 		secondary: '#b45309',
 		glow: 'rgba(251, 146, 60, 0.8)',
-		attackStyle: 'meteor-impact',
 		motionType: 'heavy-slam'
 	},
 	Darkness: {
@@ -193,7 +175,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#818cf8',
 		secondary: '#312e81',
 		glow: 'rgba(99, 102, 241, 0.78)',
-		attackStyle: 'shadow-claw',
 		motionType: 'blade-spin'
 	},
 	Metal: {
@@ -203,7 +184,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#e2e8f0',
 		secondary: '#64748b',
 		glow: 'rgba(226, 232, 240, 0.8)',
-		attackStyle: 'steel-laser',
 		motionType: 'heavy-slam'
 	},
 	Colorless: {
@@ -213,7 +193,6 @@ export const ELEMENT_VFX_MAP: Record<string, ElementVfxSpec> = {
 		primary: '#f8fafc',
 		secondary: '#94a3b8',
 		glow: 'rgba(248, 250, 252, 0.75)',
-		attackStyle: 'star-slash',
 		motionType: 'volt-dash'
 	}
 };

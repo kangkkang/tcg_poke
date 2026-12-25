@@ -35,6 +35,11 @@ const UNIFORMS = ['O', 'U', 'A', 'T', 'HIT', 'PW', 'K1', 'K2'];
 // 한번 내린 화질은 다음 경기에도 이어 쓴다
 let qualityTier = 0;
 
+/** 이펙트가 GPU에 버거웠을 때 다음부터 가볍게 그린다 */
+export function lowerFxQuality() {
+	qualityTier = Math.min(qualityTier + 1, PIXEL_BUDGETS.length - 1);
+}
+
 export class BattleFxEngine {
 	private gl: WebGLRenderingContext;
 	private programs = new Map<FxShaderId, Program | null>();

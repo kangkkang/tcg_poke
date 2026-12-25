@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		getElementVfx,
 		resolveStadiumTheme,
@@ -12,11 +13,38 @@
 		compact?: boolean;
 	}
 
-	let { themeId, myElement = 'Fire', oppElement = 'Lightning', compact = false }: Props = $props();
+	let { themeId, myElement, oppElement, compact = false }: Props = $props();
 
-	const stadium = $derived(resolveStadiumTheme(themeId, myElement));
-	const mySpec = $derived(getElementVfx(myElement));
-	const oppSpec = $derived(getElementVfx(oppElement));
+	// 포켓몬이 기절해 자리가 비어도 배경색은 다음 포켓몬이 정해질 때까지 그대로 둔다
+	let lastMine = 'Fire';
+	let lastOpp = 'Lightning';
+	const mine = $derived((lastMine = myElement ?? lastMine));
+	const theirs = $derived((lastOpp = oppElement ?? lastOpp));
+
+	const stadium = $derived(resolveStadiumTheme(themeId, mine));
+	const sceneStyle = $derived(
+		[
+			`--sky-top:${stadium.skyTop}`,
+			`--sky-mid:${stadium.skyMid}`,
+			`--floor-glow:${stadium.floorGlow}`,
+			`--grid-color:${stadium.gridColor}`,
+			`--my-aura:${getElementVfx(mine).glow}`,
+			`--opp-aura:${getElementVfx(theirs).glow}`
+		].join(';')
+	);
+
+	/** 새 배경이 다 그려질 때까지 앞 배경을 밑에 남겨 두는 시간 */
+	const SCENE_SWAP_MS = 900;
+	let scenes = $state.raw([{ id: 0, style: untrack(() => sceneStyle) }]);
+	$effect(() => {
+		const style = sceneStyle;
+		untrack(() => {
+			const top = scenes[scenes.length - 1];
+			if (top.style !== style) scenes = [...scenes.slice(-1), { id: top.id + 1, style }];
+		});
+		const timer = setTimeout(() => (scenes = scenes.slice(-1)), SCENE_SWAP_MS);
+		return () => clearTimeout(timer);
+	});
 
 	const PARTICLES = Array.from({ length: 14 }, (_, idx) => ({
 		id: idx,
@@ -30,26 +58,20 @@
 <div
 	class="stadium-backdrop"
 	class:compact
-	style="
-		--sky-top: {stadium.skyTop};
-		--sky-mid: {stadium.skyMid};
-		--floor-glow: {stadium.floorGlow};
-		--grid-color: {stadium.gridColor};
-		--rune-color: {stadium.runeColor};
-		--my-aura: {mySpec.glow};
-		--opp-aura: {oppSpec.glow};
-	"
+	style="--rune-color:{stadium.runeColor}"
 	aria-hidden="true"
 >
-	<!-- 1. Deep Cosmic & Elemental Clash Aurora -->
-	<div class="sky-nebula"></div>
-	<div class="clash-beam opp-beam"></div>
-	<div class="clash-beam my-beam"></div>
-
-	<!-- 2. 3D Perspective Holo Arena Court Grid -->
-	<div class="arena-floor-wrap">
-		<div class="arena-grid"></div>
-	</div>
+	<!-- 1. 하늘과 바닥. 색이 바뀌면 새 장면을 위에 겹쳐 서서히 드러낸다 -->
+	{#each scenes as scene (scene.id)}
+		<div class="scene" class:incoming={scene.id > 0} style={scene.style}>
+			<div class="sky-nebula"></div>
+			<div class="clash-beam opp-beam"></div>
+			<div class="clash-beam my-beam"></div>
+			<div class="arena-floor-wrap">
+				<div class="arena-grid"></div>
+			</div>
+		</div>
+	{/each}
 
 	<!-- 3. Rotating Center Poké-Rune Battle Circle -->
 	<div class="center-sigil">
@@ -107,7 +129,20 @@
 		border-radius: inherit;
 		pointer-events: none;
 		z-index: 0;
+	}
+	.scene {
+		position: absolute;
+		inset: 0;
 		background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 52%, #050814 100%);
+		will-change: opacity;
+	}
+	.scene.incoming {
+		animation: sceneIn 0.5s ease-out both;
+	}
+	@keyframes sceneIn {
+		from {
+			opacity: 0;
+		}
 	}
 
 	.sky-nebula {
@@ -116,17 +151,14 @@
 		background:
 			radial-gradient(circle at 50% 48%, var(--floor-glow), transparent 56%),
 			radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.06), transparent 45%);
-		filter: blur(8px);
 	}
 
 	.clash-beam {
 		position: absolute;
-		left: 8%;
-		right: 8%;
-		height: 44%;
-		filter: blur(34px);
+		left: 0;
+		right: 0;
+		height: 52%;
 		opacity: 0.42;
-		transition: background 0.5s ease;
 	}
 	.opp-beam {
 		top: -8%;
