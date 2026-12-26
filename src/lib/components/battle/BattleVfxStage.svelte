@@ -2,18 +2,20 @@
 	import HoloCard from '../HoloCard.svelte';
 	import BattleFxCanvas from './BattleFxCanvas.svelte';
 	import KnockoutFx from './KnockoutFx.svelte';
-	import TrapReveal from './TrapReveal.svelte';
-	import { TRAINER_AMOUNT_AT_MS, getTrainerFx } from './fx/trainer-presets';
-	import { TRAP_DAMAGE_AT, getTrapEffectMs } from './fx/trap-presets';
+	import CardReveal from './CardReveal.svelte';
+	import TrainerFx from './TrainerFx.svelte';
+	import { TRAINER_OPEN_MS, getTrainerFx } from './fx/trainer-presets';
+	import { TRAP_DAMAGE_AT, TRAP_FX, TRAP_OPEN_MS, getTrapEffectMs } from './fx/trap-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import type { TacticalCard } from '#lib/domain/tactical-catalog';
-	import type { TacticalKnockout } from '#lib/domain/tactical-types';
+	import { getTrapTierLabel, type TacticalKnockout, type TacticalTrainerPlay } from '#lib/domain/tactical-types';
 	import {
 		getCardVfxDurationMs,
 		getElementVfx,
 		resolveStadiumTheme,
 		type AttackMotionVfxEvent,
 		type CardPlayVfxEvent,
+		type TrainerStage,
 		type TrapStage
 	} from './battle-vfx';
 
@@ -26,10 +28,10 @@
 		trapStage: TrapStage | null;
 		holoProjection: boolean;
 		viewingPlayerId: PlayerId;
-		trainerNames: string;
+		trainerStage: TrainerStage | null;
 	}
 
-	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId, trainerNames }: Props = $props();
+	let { cardVfx, attackVfx, knockouts, knockoutsHeld, trapStage, holoProjection, viewingPlayerId, trainerStage }: Props = $props();
 
 	const cardElem = $derived(cardVfx ? getElementVfx(cardVfx.element) : null);
 	const cardDurMs = $derived(
@@ -44,11 +46,18 @@
 	let hitPoint = $state<{ x: number; y: number } | null>(null);
 	let extraHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	let trapPoints = $state<{ x: number; y: number }[]>([]);
-	let trainerPoints = $state<{ x: number; y: number }[]>([]);
 	let trapHits = $state<{ x: number; y: number; damage: number }[]>([]);
 	const trapHitDelayMs = $derived(
 		trapStage ? getTrapEffectMs(trapStage.activation.card.tactical.trapTier) * TRAP_DAMAGE_AT : 0
 	);
+
+	const TRAP_TONES = { normal: '#e879f9', rare: '#38bdf8', ultra: '#facc15' };
+	/** 화석을 놓으면 돌이 갈라지는 이펙트를 놓은 자리에 재생한다 */
+	const fossilPlay = $derived.by<TacticalTrainerPlay | null>(() => {
+		if (cardVfx?.kind !== 'basic-summon' || !cardVfx.spot) return null;
+		if (!(cardVfx.card as Partial<TacticalCard>).tactical?.fossil) return null;
+		return { cardName: cardVfx.card.name, owner: cardVfx.actor, targets: [cardVfx.spot], sources: [], drawn: [] };
+	});
 
 	const SPARK_DIRS = [0, 45, 90, 135, 180, 225, 270, 315];
 </script>
@@ -67,28 +76,30 @@
 		bind:extraHits
 		bind:trapPoints
 		bind:trapHits
-		bind:trainerPoints
-		{trainerNames}
 	/>
 	{#each extraHits as hit, i (i)}
 		<div class="target-zone anchored" style="left:{hit.x}px; top:{hit.y}px">
 			<div class="damage-pop extra-hit"><strong>-{hit.damage}</strong></div>
 		</div>
 	{/each}
-	{#if cardVfx?.trainer?.amount}
-		{#key cardVfx.id}
-			{#each trainerPoints as point, i (i)}
-				<div class="target-zone anchored" style="left:{point.x}px; top:{point.y}px">
-					<div
-						class="damage-pop gain"
-						class:boost={getTrainerFx(cardVfx.trainer.cardName).at === 'row'}
-						style="animation-delay:{TRAINER_AMOUNT_AT_MS}ms"
-					>
-						<strong>+{cardVfx.trainer.amount}</strong>
-					</div>
-				</div>
-			{/each}
+	{#if trainerStage}
+		{@const { card, phase, play } = trainerStage}
+		{#key trainerStage.id}
+			<TrainerFx {play} {viewingPlayerId} running={phase === 'effect'} />
+			<CardReveal
+				{card}
+				kicker="{play.owner === viewingPlayerId ? '내' : '상대'} {card.subtypes.includes('아이템') ? '아이템' : '서포트'}"
+				name={play.cardName}
+				summary={getTrainerFx(play.cardName).summary}
+				tone={card.subtypes.includes('아이템') ? '#38bdf8' : '#fb923c'}
+				open={phase === 'open'}
+				openMs={TRAINER_OPEN_MS}
+				lifted={play.targets.at(-1)?.owner === viewingPlayerId || play.targets.length === 0}
+			/>
 		{/key}
+	{/if}
+	{#if fossilPlay}
+		{#key cardVfx?.id}<TrainerFx play={fossilPlay} override="fossil" {viewingPlayerId} running />{/key}
 	{/if}
 	{#if trapStage}
 		{#key trapStage.activation.id}
@@ -108,10 +119,19 @@
 					</div>
 				{/each}
 			{/if}
-			<TrapReveal
-				stage={trapStage}
-				mine={trapStage.activation.owner === viewingPlayerId}
-				targetsViewer={trapStage.activation.targets.at(-1)?.owner === viewingPlayerId}
+			<CardReveal
+				card={trapStage.activation.card}
+				kicker="{trapStage.activation.owner === viewingPlayerId ? '내' : '상대'} {getTrapTierLabel(
+					trapStage.activation.card.tactical.trapTier
+				)} 함정"
+				name={trapStage.activation.card.name.replace(/^👑\s*/, '')}
+				summary={trapStage.activation.card.tactical.trapId
+					? TRAP_FX[trapStage.activation.card.tactical.trapId].summary
+					: ''}
+				tone={TRAP_TONES[trapStage.activation.card.tactical.trapTier ?? 'normal']}
+				open={trapStage.phase === 'open'}
+				openMs={TRAP_OPEN_MS}
+				lifted={trapStage.activation.targets.at(-1)?.owner === viewingPlayerId}
 			/>
 		{/key}
 	{/if}
@@ -498,27 +518,6 @@
 	.damage-pop.trap-hit {
 		--atk-pri: #f0abfc;
 		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
-	}
-	/* 회복과 피해 증가 */
-	.damage-pop.gain {
-		--atk-pri: #4ade80;
-		animation: trapHitPop 0.28s cubic-bezier(0.18, 1.25, 0.32, 1) both;
-	}
-	.damage-pop.gain strong {
-		font-size: 2.3rem;
-		color: #bbf7d0;
-		text-shadow:
-			0 3px 0 #14532d,
-			0 0 18px rgba(74, 222, 128, 0.8);
-	}
-	.damage-pop.boost {
-		--atk-pri: #fb923c;
-	}
-	.damage-pop.boost strong {
-		color: #fed7aa;
-		text-shadow:
-			0 3px 0 #7c2d12,
-			0 0 18px rgba(251, 146, 60, 0.8);
 	}
 	@keyframes trapHitPop {
 		from {

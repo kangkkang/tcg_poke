@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import TacticalArenaController from './battle/TacticalArenaController.svelte';
 	import { ATTACK_HIT_MS } from './battle/fx/fx-presets';
-	import { BATTLE_DEMO_CARDS } from '#lib/domain/battle-demo-cards';
+	import { BATTLE_DEMO_CARDS, loadDemoTrainer } from '#lib/domain/battle-demo-cards';
 	import { TRAINER_NAMES } from './battle/fx/trainer-presets';
 	import type { PlayerId } from '#lib/domain/battle-engine';
 	import {
@@ -217,6 +217,11 @@
 		menuOpen = false;
 		action();
 	}
+
+	async function demoTrainer(name: string) {
+		const card = await loadDemoTrainer(name);
+		if (card) tacticalCtrl?.demoTrainer(card);
+	}
 </script>
 
 <svelte:window onkeydown={(e) => {
@@ -376,7 +381,7 @@
 					{#each TRAINER_NAMES as name (name)}
 						<button
 							type="button"
-							onclick={() => run(() => tacticalCtrl?.demoTrainer(name, BATTLE_DEMO_CARDS.supporter))}
+							onclick={() => run(() => demoTrainer(name))}
 							>{name}</button
 						>
 					{/each}

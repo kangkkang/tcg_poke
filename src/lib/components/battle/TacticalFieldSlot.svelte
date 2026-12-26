@@ -291,11 +291,6 @@
 							onlongpress={canInspectTrap ? () => onInspect?.(trap.card) : undefined}
 						/>
 					</div>
-					{#if isOwner && !trap.revealed}
-						<span class="owner-peek-chip trap-peek">
-							{trap.card.name.replace(/^👑\s*/, '')}
-						</span>
-					{/if}
 					{#if !compact && canInspectTrap}
 						<button
 							type="button"
@@ -487,12 +482,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		pointer-events: none;
-	}
-	.owner-peek-chip.trap-peek {
-		left: 4px;
-		right: 4px;
-		bottom: 4px;
-		font-size: 0.56rem;
 	}
 	.hp-hud {
 		display: flex;
