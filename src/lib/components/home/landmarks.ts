@@ -77,8 +77,6 @@ function piece(geometry: BufferGeometry, material: Material, x = 0, y = 0, z = 0
 	const mesh = new Mesh(geometry, material);
 	mesh.position.set(x, y, z);
 	mesh.renderOrder = 4;
-	mesh.castShadow = true;
-	mesh.receiveShadow = true;
 	return mesh;
 }
 
@@ -153,7 +151,6 @@ function makeBase(color: string, lamps: Lamps): Group {
 		0.95
 	);
 	beam.renderOrder = 6;
-	beam.castShadow = false;
 	group.add(
 		piece(new CylinderGeometry(1.24, 1.3, 0.07, 64), paint('#cfc3ad'), 0, 0.05),
 		piece(new CylinderGeometry(1.17, 1.17, 0.08, 64), [side, top, side] as unknown as Material, 0, 0.12),
@@ -177,7 +174,7 @@ function bake(group: Group, moving: Object3D[]) {
 	group.traverse((o) => {
 		const mesh = o as Mesh;
 		if (!mesh.isMesh || skip.has(mesh) || Array.isArray(mesh.material)) return;
-		const key = `${mesh.material.uuid}/${mesh.castShadow}/${mesh.renderOrder}`;
+		const key = `${mesh.material.uuid}/${mesh.renderOrder}`;
 		byLook.set(key, [...(byLook.get(key) ?? []), mesh]);
 	});
 	for (const meshes of byLook.values()) {
@@ -190,7 +187,6 @@ function bake(group: Group, moving: Object3D[]) {
 			return g.applyMatrix4(mesh.matrixWorld);
 		});
 		const merged = piece(mergeGeometries(parts), meshes[0].material as Material);
-		merged.castShadow = meshes[0].castShadow;
 		merged.renderOrder = meshes[0].renderOrder;
 		for (const g of parts) g.dispose();
 		for (const mesh of meshes) {
@@ -323,7 +319,6 @@ export function makeArena(): Landmark {
 		return { x: Math.sin(a) * r, y: 0.63 - row * 0.075, z: Math.cos(a) * r, beat: (i * 53) % 17 };
 	});
 	crowd.renderOrder = 4;
-	crowd.receiveShadow = true;
 	group.add(crowd);
 	const place = new Matrix4();
 
@@ -346,7 +341,6 @@ export function makeArena(): Landmark {
 		for (let i = 0; i < 6; i++) {
 			const bulb = piece(new CylinderGeometry(0.03, 0.03, 0.02, 12).rotateX(Math.PI / 2), lampFace);
 			bulb.position.set(-0.085 + (i % 3) * 0.085, i < 3 ? 0.033 : -0.035, 0.03);
-			bulb.castShadow = false;
 			head.add(bulb);
 		}
 		const cone = piece(
@@ -358,7 +352,6 @@ export function makeArena(): Landmark {
 		);
 		cone.rotation.x = -0.72;
 		cone.renderOrder = 7;
-		cone.castShadow = false;
 		tower.add(piece(new CylinderGeometry(0.018, 0.028, 1.06, 8), pole, 0, 0.66), head, cone);
 		const b = (k / 4) * Math.PI * 2;
 		const [x, z] = [Math.sin(b) * 0.99, Math.cos(b) * 0.99];
@@ -387,7 +380,6 @@ export function makeArena(): Landmark {
 	const scoreboard = new Group();
 	scoreboard.position.set(0, 1.02, -0.93);
 	const face = piece(new PlaneGeometry(0.7, 0.306), lamps.add('#fff', 0.45, 1.05, screen), 0, 0, 0.036);
-	face.castShadow = false;
 	scoreboard.add(
 		piece(new RoundedBoxGeometry(0.76, 0.36, 0.06, 2, 0.02), dark),
 		face,
@@ -529,7 +521,6 @@ export function makeShop(): Landmark {
 	const front = 0.3;
 	const signFace = piece(new PlaneGeometry(1.06, 0.232), lamps.add('#fff', 0.2, 0.95, sign), 0, 0.985, front + 0.115);
 	const glass = piece(new PlaneGeometry(0.8, 0.328), lamps.add('#fff', 0.3, 1.05, inside), -0.13, 0.46, front + 0.012);
-	signFace.castShadow = glass.castShadow = false;
 	group.add(
 		box(1.32, 0.07, 1.02, wood, 0, 0.19, -0.03),
 		box(1.18, 0.66, 0.72, cream, 0, 0.55, -0.06),
@@ -566,7 +557,6 @@ export function makeShop(): Landmark {
 		const u = k / 10;
 		const y = 1.17 - Math.sin(u * Math.PI * 2.0001) ** 2 * 0.05;
 		const light = piece(new SphereGeometry(0.017, 8, 6), bulb, -0.55 + u * 1.1, y, front + 0.12);
-		light.castShadow = false;
 		group.add(light);
 	}
 	// 가게 앞: 화분, 상자, 세움 간판

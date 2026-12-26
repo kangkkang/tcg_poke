@@ -12,7 +12,7 @@
 	import { METERS_PER_UNIT, type LonLat } from '#lib/domain/map-projection';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 	import trainerStill from '#lib/assets/home/trainer-still.webp';
-	import { HomeLocation } from './home-location.svelte';
+	import { hasLocationButton, HomeLocation } from './home-location.svelte';
 	import { HomeScene, type LandmarkId } from './home-scene';
 	import { type DayTime, dayTimeAt } from './home-sky';
 	import HomeCardArt, { type HomeCardId } from './HomeCardArt.svelte';
@@ -24,8 +24,10 @@
 	interface Props {
 		onOpen: (target: HomeTarget) => void;
 		onOpenLab: () => void;
+		/** 시연: 갓팩을 바로 뜯는다 */
+		onOpenGodPack: () => void;
 	}
-	let { onOpen, onOpenLab }: Props = $props();
+	let { onOpen, onOpenLab, onOpenGodPack }: Props = $props();
 
 	const LANDMARKS: { id: LandmarkId; label: string; target: HomeTarget }[] = [
 		{ id: 'arena', label: '모의배틀', target: 'battle' },
@@ -65,7 +67,7 @@
 	let still = $state(false);
 	let portrait = $state('');
 	let outfit = $state<OutfitId>(loadOutfit());
-	let sheet = $state<'wardrobe' | 'settings' | null>(null);
+	let sheet = $state<'wardrobe' | 'settings' | 'location' | null>(null);
 	let leaving = false;
 
 	let clock = $state(dayTimeAt(new Date()));
@@ -92,18 +94,54 @@
 		if (mapState === 'failed') return '지도를 받지 못해 가상 동네를 보여 드려요';
 		if (mapState === 'loading') return '동네 지도를 받고 있어요';
 		if (demoPlace) return `시연 장소: ${demoPlace}`;
-		if (location.status === 'finding') return '내 위치를 찾고 있어요';
+		if (location.status === 'finding') {
+			return location.slow ? '허용 창이 떴는지 확인해 주세요' : '내 위치를 찾고 있어요';
+		}
 		if (location.status === 'denied') return '위치가 꺼져 있어 가상 동네를 보여 드려요';
-		if (location.status === 'unavailable') return '위치를 찾지 못했어요';
+		if (location.status === 'unavailable') return '기기에서 위치를 알려 주지 않아요';
 		return '';
 	});
+	let plainButton = $state(false);
+	let helpOffered = $state(false);
+	let pressTimer: ReturnType<typeof setTimeout> | undefined;
 	const canAskLocation = $derived(
 		!still &&
 			demoPlace === null &&
 			(mapState === 'virtual' || mapState === 'failed') &&
-			location.status !== 'finding' &&
-			location.status !== 'denied'
+			location.status !== 'finding'
 	);
+	const needsLocationHelp = $derived(
+		!still &&
+			demoPlace === null &&
+			(location.slow ||
+				(helpOffered && location.status === 'off') ||
+				location.status === 'denied' || location.status === 'unavailable')
+	);
+	/** 막힌 위치를 켜는 방법. 브라우저마다 메뉴가 다르다 */
+	const locationSteps = (() => {
+		const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+		const retry = '이 화면으로 돌아와 아래 "다시 확인"을 눌러요.';
+		if (/iPhone|iPad/.test(ua)) {
+			const app = /CriOS/.test(ua) ? 'Chrome' : 'Safari 웹 사이트';
+			return [
+				'설정 → 개인정보 보호 및 보안 → 위치 서비스를 켜요.',
+				`같은 화면에서 ${app} → "앱을 사용하는 동안"을 골라요.`,
+				retry
+			];
+		}
+		if (/Android/.test(ua)) {
+			return [
+				'화면 위를 쓸어내려 휴대폰의 "위치"를 켜요.',
+				'주소 왼쪽 아이콘 → 권한 → 위치 → 허용을 골라요.',
+				retry
+			];
+		}
+		return [
+			'주소 왼쪽 아이콘을 눌러 위치를 켜요.',
+			'안 되면 컴퓨터 설정의 위치 서비스에서 브라우저를 허용해요.',
+			retry
+		];
+	})();
 
 	function showRealTown(origin: LonLat) {
 		if (!scene) return;
@@ -136,12 +174,43 @@
 		location.start();
 	}
 
+	/** 크롬의 위치 버튼으로 허용이나 거절을 골랐을 때, 그리고 위치를 받았을 때 온다 */
+	function onLocationButton() {
+		if (location.status !== 'on' && location.status !== 'finding') useMyLocation();
+	}
+
+	/** 눌렀는데 허용 창을 닫았거나 아무 일도 없으면 켜는 방법을 권한다 */
+	function onLocationPressed() {
+		clearTimeout(pressTimer);
+		pressTimer = setTimeout(() => (helpOffered = location.status === 'off'), 5000);
+	}
+
+	/**
+	 * 크롬은 글자가 잘 안 보이거나 가려진 위치 버튼을 눌러도 무시한다.
+	 * 잠시 지나도 쓸 수 없는 상태면 보통 버튼으로 바꾼다.
+	 */
+	function watchLocationButton(node: HTMLElement) {
+		const button = node as HTMLElement & { isValid?: boolean };
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const check = () => {
+			clearTimeout(timer);
+			if (!button.isValid) timer = setTimeout(() => (plainButton = !button.isValid), 4000);
+		};
+		check();
+		node.addEventListener('validationstatuschange', check);
+		return () => {
+			clearTimeout(timer);
+			node.removeEventListener('validationstatuschange', check);
+		};
+	}
+
 	function useMyLocation() {
 		sheet = null;
 		if (demoPlace) {
 			demoPlace = null;
 			showVirtualTown();
 		}
+		location.pause();
 		location.start();
 	}
 
@@ -252,7 +321,8 @@
 			gone = true;
 			clearInterval(tick);
 			document.removeEventListener('visibilitychange', onVisibility);
-			location.pause();
+			location.dispose();
+			clearTimeout(pressTimer);
 			if (lastTown) lastTown.onState = () => {};
 			scene?.dispose();
 			scene = null;
@@ -341,9 +411,30 @@
 		<div class="place" role="status">
 			{#if notice}<span class="glass">{notice}</span>{/if}
 			{#if canAskLocation}
-				<button type="button" class="locate" onclick={askLocation}>
-					{location.status === 'unavailable' || mapState === 'failed' ? '다시 찾기' : '내 위치로 보기'}
-				</button>
+				{#if hasLocationButton && ready && !plainButton}
+					<div class="ask">
+						<svelte:element
+							this={'geolocation'}
+							class="locate chrome"
+							accuracymode="precise"
+							lang="ko"
+							onlocation={onLocationButton}
+							onpromptaction={onLocationButton}
+							onpromptdismiss={() => (helpOffered = true)}
+							onclick={onLocationPressed}
+							role="button"
+							tabindex="0"
+							{@attach watchLocationButton}
+						></svelte:element>
+					</div>
+				{:else}
+					<button type="button" class="locate" onclick={askLocation}>
+						{location.status === 'off' && mapState !== 'failed' ? '내 위치로 보기' : '다시 찾기'}
+					</button>
+				{/if}
+			{/if}
+			{#if needsLocationHelp}
+				<button type="button" class="glass help" onclick={() => (sheet = 'location')}>켜는 방법</button>
 			{/if}
 		</div>
 		<nav class="fan" aria-label="카드 메뉴">
@@ -365,7 +456,7 @@
 
 	{#if sheet}
 		<button type="button" class="shade" aria-label="닫기" onclick={() => (sheet = null)}></button>
-		<section class="sheet" aria-label={sheet === 'wardrobe' ? '트레이너 꾸미기' : '메인화면 설정'}>
+		<section class="sheet" aria-label={sheet === 'wardrobe' ? '트레이너 꾸미기' : sheet === 'location' ? '위치 켜는 방법' : '메인화면 설정'}>
 			<button type="button" class="close" aria-label="닫기" onclick={() => (sheet = null)}>✕</button>
 			{#if sheet === 'wardrobe'}
 				<h2>트레이너 꾸미기</h2>
@@ -377,6 +468,15 @@
 						</button>
 					{/each}
 				</div>
+			{:else if sheet === 'location'}
+				<h2>위치 켜는 방법</h2>
+				<ol>
+					{#each locationSteps as step (step)}<li>{step}</li>{/each}
+				</ol>
+				<div class="row">
+					<button type="button" class="main" onclick={useMyLocation}>다시 확인</button>
+				</div>
+				<p>위치를 켜지 않아도 가상 동네에서 그대로 즐길 수 있어요.</p>
 			{:else}
 				<h2>메인화면 설정</h2>
 				<h3>지도</h3>
@@ -390,6 +490,10 @@
 				<h3>트레이너</h3>
 				<div class="row">
 					<button type="button" onclick={onOpenLab}>🥼 오박사 연구소</button>
+				</div>
+				<h3>시연: 팩</h3>
+				<div class="row">
+					<button type="button" onclick={onOpenGodPack}>✨ 갓팩 체험 개봉</button>
 				</div>
 				<h3>시연: 장소</h3>
 				<div class="row">
@@ -613,6 +717,8 @@
 	}
 	.place {
 		position: absolute;
+		/* 카드 메뉴에 가려지면 크롬의 위치 버튼이 눌리지 않는다 */
+		z-index: 1;
 		left: 12px;
 		right: 12px;
 		bottom: 122px;
@@ -628,6 +734,10 @@
 		font-size: 0.82rem;
 		text-align: center;
 	}
+	/* 크롬의 위치 버튼은 pointer-events를 직접 정할 수 없고 물려받는다 */
+	.ask {
+		pointer-events: auto;
+	}
 	.locate {
 		pointer-events: auto;
 		min-height: 40px;
@@ -639,6 +749,33 @@
 		color: #fff;
 		background: var(--hot);
 		box-shadow: 0 6px 16px #0b264040;
+	}
+	/* 브라우저가 그리는 버튼이라 정해진 범위 안에서만 꾸밀 수 있다 */
+	.locate.chrome {
+		/* 글자와 배경의 명암비가 3보다 낮으면 눌리지 않는다 */
+		background: #c2410c;
+		font-size: 15px;
+		font-weight: 700;
+		padding: 0 16px;
+		height: 40px;
+	}
+	.help {
+		pointer-events: auto;
+		min-height: 40px;
+		padding: 0 16px;
+		border-radius: 20px;
+		font-size: 0.86rem;
+	}
+	.sheet ol {
+		margin: 0 0 16px;
+		padding-left: 1.3em;
+		display: grid;
+		gap: 9px;
+	}
+	.row .main {
+		background: var(--hot);
+		border-color: #fff;
+		color: #fff;
 	}
 	.fan button {
 		position: absolute;

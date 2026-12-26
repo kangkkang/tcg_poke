@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { cardImageUrl } from '#lib/domain/card-image';
 	import PackOpeningModal from './pack/PackOpeningModal.svelte';
 	import {
@@ -19,9 +20,18 @@
 		sets: TcgSet[];
 		selectedSet: TcgSet;
 		onSelectSet: (set: TcgSet) => void;
+		/** 시연: 화면을 열자마자 갓팩을 뜯는다 */
+		startWithGodPack?: boolean;
+		onGodPackStarted?: () => void;
 	}
 
-	let { sets, selectedSet, onSelectSet }: Props = $props();
+	let {
+		sets,
+		selectedSet,
+		onSelectSet,
+		startWithGodPack = false,
+		onGodPackStarted
+	}: Props = $props();
 
 	let setSearch = $state('');
 	let loadingPack = $state(false);
@@ -95,6 +105,8 @@
 
 	async function handleStartOpenPack(forceGod = false) {
 		if (loadingPack || locked) return;
+		// 시연 도중 티켓이 떨어져 멈추지 않게 한다
+		if (forceGod && collectionStore.packCredits < 1) collectionStore.claimFreePacks(1);
 		if (collectionStore.packCredits < 1) {
 			errorMsg = '부스터 팩 티켓이 부족합니다! 더스트로 티켓을 사거나 상단 [+5 무료 충전] 버튼을 눌러주세요.';
 			return;
@@ -128,6 +140,12 @@
 	function handleBuyTicket() {
 		if (!locked && collectionStore.buyPackTicket()) errorMsg = '';
 	}
+
+	onMount(() => {
+		if (!startWithGodPack) return;
+		onGodPackStarted?.();
+		void handleStartOpenPack(true);
+	});
 
 	function closeOpeningModal() {
 		currentPack = null;
@@ -278,15 +296,6 @@
 							: `${PACK_TICKET_DUST_COST - collectionStore.craftDust}✦ 부족`}
 					</small>
 				</button>
-				<button
-					type="button"
-					class="btn-god-pack"
-					disabled={loadingPack}
-					onclick={() => handleStartOpenPack(true)}
-					title="전 슬롯 고등급 홀로그램이 등장하는 갓팩을 체험 개봉합니다"
-				>
-					✨ 홀로그램 갓팩(God Pack) 체험 개봉
-				</button>
 			{/if}
 		</div>
 	</div>
@@ -298,7 +307,7 @@
 			packName={activeModalPackName}
 			packCredits={collectionStore.packCredits}
 			loadingNext={loadingPack}
-			onDrawAgain={(forceGod = false) => handleStartOpenPack(forceGod)}
+			onDrawAgain={() => handleStartOpenPack()}
 			onClose={closeOpeningModal}
 			onInspectCard={(card) => collectionStore.inspect(card)}
 		/>
@@ -702,16 +711,6 @@
 		cursor: not-allowed;
 	}
 
-	.btn-god-pack {
-		padding: 0.85rem 1.3rem;
-		border-radius: 14px;
-		border: 1px solid rgba(232, 121, 249, 0.5);
-		background: rgba(88, 28, 135, 0.35);
-		color: #f5d0fe;
-		font-size: 0.88rem;
-		font-weight: 700;
-		cursor: pointer;
-	}
 
 	@media (hover: none) {
 		.preview-tear-hint-line {
@@ -799,8 +798,7 @@
 			gap: 0.55rem;
 		}
 		.btn-primary-open,
-		.btn-buy-ticket,
-		.btn-god-pack {
+		.btn-buy-ticket {
 			width: 100%;
 			padding: 0.8rem 1rem;
 			font-size: 0.9rem;

@@ -35,11 +35,25 @@ interface Events {
 	onMove: (walker: GpsWalker) => void;
 }
 
+/** 위치를 찾는 데 이만큼 걸리면 도움말을 권한다 */
+const SLOW_MS = 6000;
+
+/**
+ * 새 크롬에 있는 위치 버튼. 허용 창을 여러 번 닫아 조용히 막힌 상태에서도 눌러서 풀 수 있다.
+ * 브라우저가 직접 그려서 글자와 모양은 바꾸기 어렵다.
+ */
+export const hasLocationButton =
+	typeof window !== 'undefined' && 'HTMLGeolocationElement' in window;
+
 export class HomeLocation {
 	status = $state<LocationStatus>('off');
+	/** 오래 걸리고 있다. 허용 창을 놓쳤거나 기기의 위치가 꺼져 있을 수 있다 */
+	slow = $state(false);
 	#events: Events;
 	#watch: number | null = null;
 	#timer: ReturnType<typeof setInterval> | undefined;
+	#slowTimer: ReturnType<typeof setTimeout> | undefined;
+	#permission: PermissionStatus | null = null;
 	#walker = new GpsWalker();
 	#located = false;
 
@@ -49,12 +63,26 @@ export class HomeLocation {
 
 	/** 전에 켰고 브라우저도 허용한 상태일 때만 묻지 않고 시작한다 */
 	async resume() {
-		if (!remembered() || !navigator.permissions) return;
+		const permission = await this.#watchPermission();
+		if (remembered() && permission?.state === 'granted') this.start();
+	}
+
+	/** 브라우저 설정에서 허용으로 바꾸면 다시 누르지 않아도 시작한다 */
+	async #watchPermission(): Promise<PermissionStatus | null> {
+		if (this.#permission) return this.#permission;
 		try {
-			const { state } = await navigator.permissions.query({ name: 'geolocation' });
-			if (state === 'granted') this.start();
+			const permission = await navigator.permissions.query({ name: 'geolocation' });
+			this.#permission = permission;
+			permission.onchange = () => {
+				if (permission.state === 'granted' && this.status !== 'on' && this.status !== 'off') {
+					this.#clear();
+					this.start();
+				}
+			};
+			return permission;
 		} catch {
 			// 허용 상태를 알려 주지 않는 브라우저에서는 버튼을 눌러 켠다
+			return null;
 		}
 	}
 
@@ -67,11 +95,17 @@ export class HomeLocation {
 		this.status = 'finding';
 		this.#located = false;
 		this.#walker = new GpsWalker();
-		this.#watch = navigator.geolocation.watchPosition(this.#found, this.#failed, {
-			enableHighAccuracy: true,
-			maximumAge: 5000,
-			timeout: 20_000
-		});
+		void this.#watchPermission();
+		this.#listen(true);
+		// GPS를 기다리는 동안 와이파이 등으로 어림한 위치를 먼저 쓴다
+		navigator.geolocation.getCurrentPosition(
+			(position) => {
+				if (this.#watch !== null && !this.#located) this.#found(position);
+			},
+			() => {},
+			{ enableHighAccuracy: false, maximumAge: 300_000, timeout: 10_000 }
+		);
+		this.#slowTimer = setTimeout(() => (this.slow = this.status === 'finding'), SLOW_MS);
 		// 멈춰 있으면 새 위치가 오지 않으므로 따로 확인한다
 		this.#timer = setInterval(() => {
 			const before = this.#walker.gait;
@@ -80,10 +114,25 @@ export class HomeLocation {
 		}, 1000);
 	}
 
+	#listen(precise: boolean) {
+		if (this.#watch !== null) navigator.geolocation.clearWatch(this.#watch);
+		this.#watch = navigator.geolocation.watchPosition(
+			this.#found,
+			(error) => {
+				// GPS가 없거나 실내라 찾지 못하면 어림한 위치로 다시 찾는다
+				if (precise && !this.#located && error.code !== error.PERMISSION_DENIED) this.#listen(false);
+				else this.#failed(error);
+			},
+			{ enableHighAccuracy: precise, maximumAge: precise ? 5000 : 60_000, timeout: 12_000 }
+		);
+	}
+
 	#clear() {
 		if (this.#watch !== null) navigator.geolocation.clearWatch(this.#watch);
 		this.#watch = null;
+		this.slow = false;
 		clearInterval(this.#timer);
+		clearTimeout(this.#slowTimer);
 	}
 
 	/** 화면을 떠나거나 가려질 때 멈춘다. 켜 둔 것은 기억한다 */
@@ -91,6 +140,12 @@ export class HomeLocation {
 		if (this.#watch === null) return;
 		this.#clear();
 		this.status = 'off';
+	}
+
+	/** 메인화면을 떠난다 */
+	dispose() {
+		this.pause();
+		if (this.#permission) this.#permission.onchange = null;
 	}
 
 	turnOff() {
@@ -119,6 +174,7 @@ export class HomeLocation {
 		if (!this.#located) {
 			this.#located = true;
 			this.status = 'on';
+			this.slow = false;
 			remember(true);
 		}
 		if (change === 'jump') this.#events.onArrive(lastOrigin, { x, z });

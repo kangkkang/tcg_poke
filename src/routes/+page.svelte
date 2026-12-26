@@ -22,10 +22,19 @@
 	let selectedSet = $state<TcgSet | null>(null);
 	let loadingSets = $state(true);
 	let loadError = $state('');
+	/** 시연: 팩 화면을 열 때 갓팩을 바로 뜯는다 */
+	let godPackWaiting = $state(false);
 
 	function enterBattle() {
 		if (activeTab !== 'battle') tabBeforeBattle = activeTab;
 		activeTab = 'battle';
+	}
+
+	function openGodPack() {
+		// 잠긴 확장팩을 고른 채라면 뜯을 수 없다
+		selectedSet = sets.find((s) => s.id === 'A1') ?? selectedSet;
+		godPackWaiting = true;
+		activeTab = 'pack';
 	}
 
 	onMount(() => {
@@ -84,6 +93,7 @@
 		<HomeScreen
 			onOpen={(target) => (target === 'battle' ? enterBattle() : (activeTab = target))}
 			onOpenLab={() => collectionStore.openStarterLab()}
+			onOpenGodPack={openGodPack}
 		/>
 	{:else}
 		<div class="home-waiting" role="status">트레이너가 오고 있어요</div>
@@ -205,6 +215,8 @@
 				{sets}
 				{selectedSet}
 				onSelectSet={(s) => (selectedSet = s)}
+				startWithGodPack={godPackWaiting}
+				onGodPackStarted={() => (godPackWaiting = false)}
 			/>
 		{:else}
 			<CollectionBinder

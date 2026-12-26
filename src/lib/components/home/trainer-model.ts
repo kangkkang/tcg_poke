@@ -221,7 +221,9 @@ export class TrainerModel {
 		this.root.traverse((o) => {
 			o.frustumCulled = false;
 			o.renderOrder = DRAW_ORDER;
-			o.castShadow = (o as Mesh).isMesh && (o as Mesh).material !== ink;
+			// 얼굴의 눈·입은 그림자에 보태는 것이 없다
+			o.castShadow =
+				(o as Mesh).isMesh && (o as Mesh).material !== ink && !o.name.startsWith('Face');
 		});
 		this.#cloth = materialsOf(vrm.scene).filter((m) => /Tops/.test(m.name));
 		this.#rest = this.#bone('hips').position.clone();

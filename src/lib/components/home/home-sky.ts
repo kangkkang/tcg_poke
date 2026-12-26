@@ -124,12 +124,15 @@ float fb(vec2 p){return ns(p)*.5+ns(p*2.1)*.27+ns(p*4.3)*.15+ns(p*8.7)*.08;}
 void main(){float y=p.y;
 vec3 k=y>0.?mix(c,mix(b,a,smoothstep(.07,.34,y)),smoothstep(-.02,.11,y)):mix(c,mix(b,a,smoothstep(.45,1.,-y)),smoothstep(0.,.5,-y));
 vec2 q=normalize(p.xz+1e-5)*2.4+vec2(y*5.,-y*4.);
-float cl=smoothstep(.5,.72,fb(q+vec2(time*.012,0.)))*smoothstep(-.75,-.1,y)*smoothstep(.55,.1,y);
-k=mix(k,mix(vec3(1.),c,.25),cl*.6*(1.-night*.82));
+// 구름이 없는 높이와 낮에는 구름·별·오로라를 계산하지 않는다
+float band=smoothstep(-.75,-.1,y)*smoothstep(.55,.1,y);
+if(band>.01)k=mix(k,mix(vec3(1.),c,.25),smoothstep(.5,.72,fb(q+vec2(time*.012,0.)))*band*.6*(1.-night*.82));
+if(night>.01){
 vec2 u=vec2(p.x,p.z)/(abs(y)+.25)*26.,i=floor(u);
 k+=step(.93,hs(i))*smoothstep(.16,0.,length(fract(u)-.5-(vec2(hs(i+3.),hs(i+7.))-.5)*.6))*night*(.5+.5*sin(time*2.+hs(i)*50.));
 float au=smoothstep(.45,.9,ns(normalize(p.xz+1e-5)*3.1+vec2(time*.05,time*.03)))*smoothstep(.02,.16,y)*smoothstep(.5,.16,y);
-k+=vec3(.15,.75,.65)*au*.5*smoothstep(.6,1.,night);gl_FragColor=vec4(k,1.);${END}`
+k+=vec3(.15,.75,.65)*au*.5*smoothstep(.6,1.,night);}
+gl_FragColor=vec4(k,1.);${END}`
 	});
 	const mesh = new Mesh(new SphereGeometry(90, 32, 20), material);
 	mesh.renderOrder = -5;
