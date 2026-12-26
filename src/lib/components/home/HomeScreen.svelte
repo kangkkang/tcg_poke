@@ -214,16 +214,18 @@
 			ready = true;
 		}
 		if (scene) {
-			scene.start();
 			loadTrainer((ratio) => (progress = ratio)).then(
 				async (model) => {
 					await model.wear(outfit).catch(() => {});
 					if (gone || !scene) return;
 					trainer = model;
 					scene.setTrainer(model);
+					await scene.prepare().catch(() => {});
+					if (gone || !scene) return;
 					portrait = scene.portrait();
 					model.wave();
 					ready = true;
+					if (!document.hidden) scene.start();
 				},
 				(error) => {
 					console.warn('트레이너를 불러오지 못했습니다', error);
@@ -241,7 +243,7 @@
 				scene?.stop();
 				location.pause();
 			} else {
-				scene?.start();
+				if (ready) scene?.start();
 				if (scene && !demoPlace) void location.resume();
 			}
 		};

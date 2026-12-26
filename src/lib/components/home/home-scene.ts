@@ -14,7 +14,7 @@ import {
 import type { Gait } from '#lib/domain/gps-walker';
 import { type DayTime, makeFootRing, makeMotes, makeSky, PALETTES } from './home-sky';
 import { type Landmark, makeArena, makeShop } from './landmarks';
-import { Town, TOWN_COLORS, type TownSource, townUniforms } from './town';
+import { CellBuilder, FLOOR, Town, TOWN_COLORS, type TownSource, townUniforms } from './town';
 import type { TrainerModel } from './trainer-model';
 import { crossing, virtualTown } from './virtual-town';
 
@@ -33,6 +33,9 @@ const DETAIL = [
 	{ shadows: false, scale: 0.8 },
 	{ shadows: false, scale: 0.65 }
 ];
+
+/** 이 기기에 맞는 단계. 다른 화면을 다녀와도 느린 단계부터 다시 시작하지 않는다 */
+let startLevel = 0;
 
 export type LandmarkId = 'arena' | 'shop';
 export interface ScreenSpot {
@@ -118,7 +121,7 @@ export class HomeScene {
 		shadow.bias = -0.0008;
 		shadow.radius = 2.5;
 		this.#daylight.castShadow = true;
-		townUniforms.fine.value = 1;
+		this.#useDetail(startLevel);
 		this.#me.add(this.#ring.mesh);
 		this.#scene.add(
 			this.#sky.mesh,
@@ -158,6 +161,39 @@ export class HomeScene {
 		trainer.root.rotation.y = this.#yaw;
 		this.#scene.add(trainer.root);
 		trainer.settle();
+	}
+
+	/** 쓰는 재질을 모두 미리 준비한다. 처음 보일 때 만들면 그 순간 화면이 멈춘다 */
+	async prepare() {
+		const sample = new CellBuilder();
+		sample.box(
+			[
+				[0, 0],
+				[1, 0],
+				[1, 1],
+				[0, 1]
+			],
+			1
+		);
+		sample.quad(
+			[
+				[0, 0],
+				[1, 0],
+				[1, 1],
+				[0, 1]
+			],
+			0,
+			FLOOR.block
+		);
+		sample.tree(0, 0, 1);
+		const group = sample.build();
+		this.#scene.add(group);
+		try {
+			await this.#renderer.compileAsync(this.#scene, this.#camera);
+		} finally {
+			this.#scene.remove(group);
+			for (const child of group.children) (child as Mesh).geometry.dispose();
+		}
 	}
 
 	setDayTime(id: DayTime) {
@@ -266,8 +302,10 @@ export class HomeScene {
 	#useDetail(level: number) {
 		const { shadows, scale } = DETAIL[level];
 		this.#pace.level = level;
-		this.#daylight.castShadow = shadows;
+		// castShadow를 끄면 모든 재질을 다시 만드느라 몇 초 멈춘다. 켜 둔 채 진하기만 0으로 한다
+		this.#daylight.shadow.intensity = shadows ? 1 : 0;
 		townUniforms.fine.value = shadows ? 1 : 0;
+		startLevel = level;
 		if (this.#quality === scale) return;
 		this.#quality = scale;
 		this.#fit();
@@ -275,7 +313,7 @@ export class HomeScene {
 
 	render() {
 		// 그림자는 두 번에 한 번만 새로 그린다
-		this.#renderer.shadowMap.needsUpdate = this.#daylight.castShadow && this.#odd;
+		this.#renderer.shadowMap.needsUpdate = townUniforms.fine.value > 0 && this.#odd;
 		this.#odd = !this.#odd;
 		this.#renderer.render(this.#scene, this.#camera);
 	}

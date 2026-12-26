@@ -89,7 +89,9 @@ const SHADOW_FRAGMENT = `
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
 ${HEAD}
-vec3 sunlit(vec3 c,float facing){return c*mix(cShade,cSun,facing*mix(1.,getShadowMask(),fine));}
+// 느린 기기에서는 그림자 계산을 건너뛴다
+float shadowHere(){return fine>.5?getShadowMask():1.;}
+vec3 sunlit(vec3 c,float facing){return c*mix(cShade,cSun,facing*shadowHere());}
 `;
 const END = `
 #include <colorspace_fragment>
@@ -117,13 +119,12 @@ else{bool mj=t>4.5;c=mj?cMajor:cRoad;a=mj?.98:.92;float e=abs(vk.y);
 if(mj){c=mix(c,vec3(1.),smoothstep(.06,.03,e)*step(.5,fract(vk.z*1.3))*.8);
 float f=fract(vk.z*.16-time*.22);c+=cGlow*smoothstep(.9,1.,f)*smoothstep(.34,0.,abs(e-.42))*(.2+1.5*night);}
 c=mix(c,cEdge,smoothstep(.84,.95,e)*.65);}
-float lit=getShadowMask();
 if(gloss>.5){vec2 q=w*1.5+vec2(time*.22,time*.13);float e=.12;
 float n0=ns(q)+.5*ns(q*2.7-time*.3),nx=ns(q+vec2(e,0.))+.5*ns((q+vec2(e,0.))*2.7-time*.3),nz=ns(q+vec2(0.,e))+.5*ns((q+vec2(0.,e))*2.7-time*.3);
 vec3 n=normalize(vec3((n0-nx)*.9,1.,(n0-nz)*.9)),v=normalize(cameraPosition-vec3(w.x,0.,w.y)),r=reflect(-v,n);
 float fr=.18+.72*pow(1.-max(dot(v,n),0.),2.4);
 c=sunlit(cWater*(.72+.3*n0),1.);c=mix(c,skyAt(r),fr*fine);
-c+=cSun*pow(max(dot(r,normalize(sunDir)),0.),90.)*1.6*fine*lit;
+c+=cSun*pow(max(dot(r,normalize(sunDir)),0.),90.)*1.6*fine*shadowHere();
 c+=cEdge*smoothstep(1.13,1.2,n0)*.4;}
 else c=sunlit(c,1.);
 float d=distance(w,me),ring=mod(time*4.2,${(TOWN_RADIUS + 14).toFixed(1)});
