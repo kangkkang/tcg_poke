@@ -27,19 +27,20 @@ interface Palette {
 
 export const PALETTES: Record<DayTime, Palette> = {
 	day: {
-		sky: ['#1f8fd0', '#56bdea', '#cdeff5'],
+		sky: ['#0a78d1', '#3fb0ee', '#bfe8f7'],
 		town: {
-			cLand: '#f7fbf4',
-			cBlock: '#f3f7ec',
-			cRoad: '#ffffff',
-			cMajor: '#ffd58a',
-			cPark: '#7fd07a',
-			cWater: '#46b9e6',
-			cLow: '#a9dbe6',
-			cHigh: '#ffffff',
+			cBlock: '#e9efd9',
+			cRoad: '#fbfaf4',
+			cMajor: '#ffdb96',
+			cPark: '#5fc464',
+			cWater: '#1f9fe0',
+			cLow: '#8fbfda',
+			cHigh: '#fbf7ee',
 			cEdge: '#ffffff',
 			cGlow: '#24b3c9',
-			cWin: '#ffe9ac'
+			cWin: '#ffe9ac',
+			cSun: '#fff6e2',
+			cShade: '#7fa3d4'
 		},
 		night: 0,
 		sun: '#fff6e6',
@@ -48,19 +49,20 @@ export const PALETTES: Record<DayTime, Palette> = {
 		ambientPower: 1.25
 	},
 	dusk: {
-		sky: ['#5a4a9c', '#f07d78', '#ffd49a'],
+		sky: ['#4a3f9a', '#ee6f7e', '#ffcf8a'],
 		town: {
-			cLand: '#ffe9d6',
-			cBlock: '#ffdcc6',
-			cRoad: '#fff6ea',
-			cMajor: '#ff9f6b',
-			cPark: '#a9b765',
-			cWater: '#8c7fd6',
-			cLow: '#c77f9d',
-			cHigh: '#ffe3c2',
+			cBlock: '#f7cdb4',
+			cRoad: '#fff0dc',
+			cMajor: '#ff9a5c',
+			cPark: '#93b061',
+			cWater: '#7b6fd0',
+			cLow: '#b0709c',
+			cHigh: '#ffe6cb',
 			cEdge: '#fff3d6',
 			cGlow: '#ff6f61',
-			cWin: '#ffd06b'
+			cWin: '#ffd06b',
+			cSun: '#ffe2b4',
+			cShade: '#a47cb8'
 		},
 		night: 0.45,
 		sun: '#ffdcc0',
@@ -71,17 +73,18 @@ export const PALETTES: Record<DayTime, Palette> = {
 	night: {
 		sky: ['#070b24', '#16245c', '#3f4f9e'],
 		town: {
-			cLand: '#1b2a63',
-			cBlock: '#1f3172',
-			cRoad: '#5d78c8',
-			cMajor: '#7f9bf0',
-			cPark: '#2f8a78',
-			cWater: '#1f4fb8',
-			cLow: '#22367e',
-			cHigh: '#6a86dc',
+			cBlock: '#24387f',
+			cRoad: '#6c87d6',
+			cMajor: '#8aa4f5',
+			cPark: '#2f8f7c',
+			cWater: '#1c4cb4',
+			cLow: '#26397f',
+			cHigh: '#7e97e6',
 			cEdge: '#a9c6ff',
 			cGlow: '#5fe0e8',
-			cWin: '#ffcf70'
+			cWin: '#ffcf70',
+			cSun: '#f0f4ff',
+			cShade: '#7c8bd0'
 		},
 		night: 1,
 		sun: '#dbe4ff',
@@ -103,9 +106,9 @@ const END = `
 
 export function makeSky() {
 	const uniforms = {
-		a: { value: new Color() },
-		b: { value: new Color() },
-		c: { value: new Color() },
+		a: townUniforms.skyTop,
+		b: townUniforms.skyMid,
+		c: townUniforms.skyLow,
 		night: townUniforms.night,
 		time: townUniforms.time
 	};
@@ -151,7 +154,7 @@ void main(){float l=length(p),a=atan(p.x,-p.y);
 float ring=smoothstep(.022,0.,abs(l-.4)),dash=smoothstep(.02,0.,abs(l-.49))*step(.45,fract((a+time*.35)*3.8197));
 float w=fract(time*.45),pulse=smoothstep(.05,0.,abs(l-.4-w*.5))*(1.-w),fill=smoothstep(.4,0.,l)*.22;
 float da=abs(mod(a-dir+3.14159,6.28318)-3.14159),cone=smoothstep(.62,0.,da)*smoothstep(.95,.38,l)*step(.38,l)*go;
-float shadow=smoothstep(.25,.02,l*1.05)*.5,al=ring*.95+dash*.75+pulse*.55+fill+cone*.55;
+float shadow=smoothstep(.13,.02,l)*.42,al=ring*.95+dash*.75+pulse*.55+fill+cone*.55;
 gl_FragColor=vec4(mix(mix(cGlow,cEdge,ring*.7),vec3(.03,.08,.16),shadow/(shadow+al+.001)),min(1.,al+shadow));${END}`
 	});
 	const mesh = new Mesh(new PlaneGeometry(4.4, 4.4), material);

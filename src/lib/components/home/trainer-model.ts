@@ -220,6 +220,7 @@ export class TrainerModel {
 		this.root.traverse((o) => {
 			o.frustumCulled = false;
 			o.renderOrder = DRAW_ORDER;
+			o.castShadow = (o as Mesh).isMesh && (o as Mesh).material !== ink;
 		});
 		this.#cloth = materialsOf(vrm.scene).filter((m) => /Tops/.test(m.name));
 		this.#rest = this.#bone('hips').position.clone();

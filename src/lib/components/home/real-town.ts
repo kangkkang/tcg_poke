@@ -28,6 +28,8 @@ interface Building {
 	rings: Point[][];
 	height: number;
 	center: Point;
+	/** 가운데에서 가장자리까지의 거리 */
+	reach: number;
 }
 interface Area {
 	rings: Point[][];
@@ -268,7 +270,8 @@ export class RealTown implements TownSource {
 			this.#cellAt(Math.floor(center[0] / CELL), Math.floor(center[1] / CELL)).buildings.push({
 				rings,
 				height,
-				center
+				center,
+				reach: Math.min(b[2] - b[0], b[3] - b[1]) * 0.5
 			});
 		}
 	}
@@ -299,9 +302,9 @@ export class RealTown implements TownSource {
 		}
 		// 큰길이 작은 길 위에 오게 한다
 		for (const r of [...data.roads].sort((p, q) => p.y - q.y)) cell.road(r.a, r.b, r.from, r.to, r.y, r.kind);
-		for (const { rings, height, center } of data.buildings) {
-			for (const ring of rings) cell.walls(ring, height, center);
-			cell.roof(triangles(rings), height, center);
+		for (const { rings, height, center, reach } of data.buildings) {
+			for (const ring of rings) cell.walls(ring, height, center, reach);
+			cell.roof(triangles(rings), height, center, reach);
 		}
 		return cell;
 	}

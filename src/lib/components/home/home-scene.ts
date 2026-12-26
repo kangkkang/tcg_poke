@@ -4,6 +4,8 @@ import {
 	DirectionalLight,
 	Group,
 	type Mesh,
+	type Object3D,
+	PCFSoftShadowMap,
 	PerspectiveCamera,
 	Scene,
 	Vector3,
@@ -17,6 +19,9 @@ import type { TrainerModel } from './trainer-model';
 import { crossing, virtualTown } from './virtual-town';
 
 const GAIT_SPEED: Record<Gait, number> = { idle: 0, walk: 1.25, run: 3.3 };
+/** 그림자가 닿는 거리와 그림자 그림의 크기 */
+const SHADOW_REACH = 15;
+const SHADOW_SIZE = 1536;
 const APPROACH_MS = 650;
 /** 이보다 느린 화면(약 38fps)이 이어지면 해상도를 낮춘다 */
 const SLOW_FRAME_MS = 26;
@@ -40,7 +45,10 @@ export class HomeScene {
 	#sky = makeSky();
 	#ring = makeFootRing();
 	#motes = makeMotes();
+	/** 트레이너의 얼굴이 어둡지 않게 늘 카메라 쪽에서 비춘다 */
 	#sun = new DirectionalLight();
+	/** 방향이 바뀌지 않는 해. 그림자를 만든다 */
+	#daylight = new DirectionalLight();
 	#ambient = new AmbientLight();
 	#me = new Group();
 	#town = new Town(this.#scene, virtualTown);
@@ -73,6 +81,7 @@ export class HomeScene {
 	#height = 1;
 	#quality = 1;
 	#slow = 0;
+	#odd = true;
 	#time = 0;
 	#last = 0;
 	#frame = 0;
@@ -88,11 +97,27 @@ export class HomeScene {
 			antialias: true,
 			powerPreference: 'high-performance'
 		});
+		this.#renderer.shadowMap.enabled = true;
+		this.#renderer.shadowMap.type = PCFSoftShadowMap;
+		this.#renderer.shadowMap.autoUpdate = false;
+		const { shadow } = this.#daylight;
+		shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
+		shadow.camera.left = shadow.camera.bottom = -SHADOW_REACH;
+		shadow.camera.right = shadow.camera.top = SHADOW_REACH;
+		shadow.camera.near = 1;
+		shadow.camera.far = 60;
+		shadow.normalBias = 0.05;
+		shadow.bias = -0.0008;
+		shadow.radius = 2.5;
+		this.#daylight.castShadow = true;
+		townUniforms.fine.value = 1;
 		this.#me.add(this.#ring.mesh);
 		this.#scene.add(
 			this.#sky.mesh,
 			this.#sun,
 			this.#sun.target,
+			this.#daylight,
+			this.#daylight.target,
 			this.#ambient,
 			this.#me,
 			this.#motes.points,
@@ -196,17 +221,28 @@ export class HomeScene {
 		this.#last = now;
 		if (gap > SLOW_FRAME_MS && gap < 200) this.#slow++;
 		else this.#slow = Math.max(0, this.#slow - 1);
-		if (this.#slow > 50 && this.#quality > 0.55) {
-			this.#quality -= 0.2;
-			this.#slow = 0;
-			this.#fit();
-		}
+		if (this.#slow > 50) this.#lighten();
 		this.step(Math.min(0.05, gap / 1000));
 		this.render();
 		this.#frame = requestAnimationFrame(this.#loop);
 	};
 
+	/** 느리면 그림자와 비침을 먼저 끄고, 그래도 느리면 해상도를 낮춘다 */
+	#lighten() {
+		this.#slow = 0;
+		if (this.#daylight.castShadow) {
+			this.#daylight.castShadow = false;
+			townUniforms.fine.value = 0;
+		} else if (this.#quality > 0.65) {
+			this.#quality -= 0.15;
+			this.#fit();
+		}
+	}
+
 	render() {
+		// 그림자는 두 번에 한 번만 새로 그린다
+		this.#renderer.shadowMap.needsUpdate = this.#daylight.castShadow && this.#odd;
+		this.#odd = !this.#odd;
 		this.#renderer.render(this.#scene, this.#camera);
 	}
 
@@ -237,7 +273,9 @@ export class HomeScene {
 		this.#sky.colors.forEach((c, i) => c.lerp(this.#color.set(to.sky[i]), k));
 		townUniforms.night.value += (to.night - townUniforms.night.value) * k;
 		this.#sun.color.lerp(this.#color.set(to.sun), k);
-		this.#sun.intensity += (to.sunPower - this.#sun.intensity) * k;
+		this.#sun.intensity += (to.sunPower * 0.62 - this.#sun.intensity) * k;
+		this.#daylight.color.copy(this.#sun.color);
+		this.#daylight.intensity = this.#sun.intensity * 0.6;
 		this.#ambient.color.lerp(this.#color.set(to.ambient), k);
 		this.#ambient.intensity += (to.ambientPower - this.#ambient.intensity) * k;
 	}
@@ -311,13 +349,13 @@ export class HomeScene {
 		}
 		this.#zoom += ((this.#zoomTo ? 1 : 0) - this.#zoom) * Math.min(1, dt * 3.2);
 		const back = { x: Math.sin(this.#yaw), z: Math.cos(this.#yaw) };
-		const lookY = this.#tall ? 1.52 : 0.95;
+		const lookY = this.#tall ? 1.95 : 0.95;
 		const target = this.#v.set(this.#pos.x, lookY, this.#pos.z);
 		if (this.#zoomAt && this.#zoom > 0.001) {
 			target.lerp(this.#zoomAt.group.position, this.#zoom);
 			target.y = lookY - this.#zoom * 0.1;
 		}
-		const distance = (this.#tall ? 9.4 : 10) * (1 - this.#zoom * 0.42);
+		const distance = (this.#tall ? 12.2 : 10.5) * (1 - this.#zoom * 0.42);
 		const flat = Math.cos(this.#pitch) * distance;
 		this.#camera.position.set(
 			target.x + back.x * flat,
@@ -341,15 +379,25 @@ export class HomeScene {
 			this.#pos.z + back.z * 3 - back.x * 3
 		);
 		this.#sun.target.position.copy(this.#pos);
+		// 그림자 그림의 점에 맞춰 움직여야 걸을 때 그림자 가장자리가 떨리지 않는다
+		const dot = (SHADOW_REACH * 2) / SHADOW_SIZE;
+		const { target: ground } = this.#daylight;
+		ground.position.set(
+			Math.round((this.#pos.x - back.x * 4) / dot) * dot,
+			0,
+			Math.round((this.#pos.z - back.z * 4) / dot) * dot
+		);
+		this.#daylight.position.copy(ground.position).addScaledVector(townUniforms.sunDir.value, 30);
+		townUniforms.slope.value = Math.tan(this.#pitch) * 0.8;
 	}
 
 	/** 두 건물은 화면을 돌리거나 걸어도 늘 트레이너의 양옆 뒤에 있다 */
 	#placeLandmarks(dt: number, t: number) {
 		const back = { x: Math.sin(this.#yaw), z: Math.cos(this.#yaw) };
 		const side = this.#tall
-			? Math.min(1.62, 1.36 + Math.max(0, this.#camera.aspect - 0.462) * 3)
+			? Math.min(2, 1.6 + Math.max(0, this.#camera.aspect - 0.462) * 3)
 			: 3.5;
-		const depth = this.#tall ? -4.3 : -1.6;
+		const depth = this.#tall ? -5.4 : -1.6;
 		const spots = this.#places.map((place, i): ScreenSpot => {
 			const { group, animate } = place.mark;
 			const x = this.#pos.x + back.z * place.side * side + back.x * depth;
@@ -360,11 +408,11 @@ export class HomeScene {
 			group.position.z += (z - group.position.z) * k;
 			group.position.y = 0.06 + Math.sin(t * 1.3 + i * 2) * 0.05;
 			group.rotation.y = this.#yaw - place.side * 0.22;
-			group.scale.setScalar(this.#tall ? 0.74 : 1.1);
+			group.scale.setScalar(this.#tall ? 0.78 : 1.05);
 			group.updateMatrixWorld();
 			animate(t);
 			townUniforms.pads.value[i].set(group.position.x, group.position.z, 0);
-			const v = this.#v.set(0, -0.3, 1.3).applyMatrix4(group.matrixWorld).project(this.#camera);
+			const v = this.#v.set(0, -0.36, 1.3).applyMatrix4(group.matrixWorld).project(this.#camera);
 			return {
 				id: place.id,
 				x: ((v.x + 1) / 2) * this.#width,
@@ -379,13 +427,14 @@ export class HomeScene {
 	portrait(): string {
 		const trainer = this.#trainer;
 		if (!trainer) return '';
-		const hidden = this.#scene.children.filter(
-			(o) => o.visible && o !== trainer.root && o !== this.#sun && o !== this.#ambient
-		);
+		const shown: Object3D[] = [trainer.root, this.#sun, this.#daylight, this.#ambient];
+		const hidden = this.#scene.children.filter((o) => o.visible && !shown.includes(o));
 		for (const o of hidden) o.visible = false;
 		const { sun, sunPower, ambient, ambientPower } = PALETTES.day;
 		this.#sun.color.set(sun);
-		this.#sun.intensity = sunPower;
+		this.#sun.intensity = sunPower * 0.62;
+		this.#daylight.color.copy(this.#sun.color);
+		this.#daylight.intensity = sunPower * 0.38;
 		this.#ambient.color.set(ambient);
 		this.#ambient.intensity = ambientPower;
 		const head = trainer.headPosition;

@@ -248,8 +248,8 @@
 		// 트레이너는 늘 화면 가운데에 서 있다
 		const box = canvas.getBoundingClientRect();
 		const dx = Math.abs(e.clientX - box.left - box.width / 2);
-		const dy = Math.abs(e.clientY - box.top - box.height * 0.53);
-		if (dx < 62 && dy < box.height * 0.16) openWardrobe();
+		const dy = Math.abs(e.clientY - box.top - box.height * 0.62);
+		if (dx < 52 && dy < box.height * 0.13) openWardrobe();
 	}
 </script>
 
@@ -551,20 +551,20 @@
 		display: inline-block;
 		border-radius: 22px;
 		border: 2px solid #fff;
-		padding: 9px 16px;
-		font-size: 1.05rem;
+		padding: 8px 15px;
+		font-size: 0.92rem;
 		font-weight: 900;
 		line-height: 1.2;
 		color: #fff;
 		background: #d9483b;
 		box-shadow:
-			0 5px 0 #96271d,
+			0 4px 0 #96271d,
 			0 12px 20px #0b264040;
 	}
 	.spot.shop b {
 		background: #14808c;
 		box-shadow:
-			0 5px 0 #0b525b,
+			0 4px 0 #0b525b,
 			0 12px 20px #0b264040;
 	}
 	.spot:active b {
@@ -581,7 +581,7 @@
 		position: absolute;
 		left: 12px;
 		right: 12px;
-		bottom: 146px;
+		bottom: 122px;
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
@@ -608,10 +608,10 @@
 	}
 	.fan button {
 		position: absolute;
-		left: calc(50% - 52px);
-		bottom: -34px;
-		width: 104px;
-		height: 148px;
+		left: calc(50% - 44px);
+		bottom: -30px;
+		width: 88px;
+		height: 125px;
 		pointer-events: auto;
 		overflow: hidden;
 		border-radius: 13px;
@@ -625,12 +625,12 @@
 		--r: 0deg;
 	}
 	.fan button:first-child {
-		--x: max(-101px, 64px - 50vw);
+		--x: max(-90px, 56px - 50vw);
 		--y: 0px;
 		--r: -9deg;
 	}
 	.fan button:last-child {
-		--x: min(101px, 50vw - 64px);
+		--x: min(90px, 50vw - 56px);
 		--y: 0px;
 		--r: 9deg;
 	}
@@ -641,7 +641,7 @@
 		position: absolute;
 		inset: 8px 0 auto;
 		text-align: center;
-		font-size: 0.98rem;
+		font-size: 0.84rem;
 		font-weight: 900;
 		line-height: 1.1;
 		color: #fff;
@@ -802,10 +802,10 @@
 
 	@media (max-height: 640px) {
 		.fan button {
-			bottom: -62px;
+			bottom: -52px;
 		}
 		.place {
-			bottom: 112px;
+			bottom: 94px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
