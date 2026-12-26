@@ -7,6 +7,8 @@ import {
 	IcosahedronGeometry,
 	CylinderGeometry,
 	Mesh,
+	NotEqualStencilFunc,
+	ReplaceStencilOp,
 	type Scene,
 	ShaderMaterial,
 	UniformsLib,
@@ -18,6 +20,8 @@ import {
 /** 동네가 보이는 반지름과 한 번에 만드는 네모 칸의 너비 */
 export const TOWN_RADIUS = 20;
 export const CELL = 10.2;
+/** 트레이너의 그림자가 닿는 거리 */
+export const TRAINER_SHADOW = 3.2;
 
 export type Point = [number, number];
 export const FLOOR = { block: 0, park: 1, water: 2, plaza: 3, road: 4, avenue: 5 } as const;
@@ -88,8 +92,8 @@ const SHADOW_FRAGMENT = `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
-${HEAD}
-vec3 sunlit(vec3 c,float facing){return c*mix(cShade,cSun,facing*mix(1.,getShadowMask(),fine));}
+`;
+const SUNLIT = `vec3 sunlit(vec3 c,float facing){return c*mix(cShade,cSun,facing);}
 `;
 const END = `
 #include <colorspace_fragment>
@@ -106,8 +110,10 @@ const floorMaterial = new ShaderMaterial({
 	vertexShader: `${SHADOW_VERTEX}attribute vec3 k;varying vec3 vk;varying vec2 w;
 void main(){vk=k;w=position.xz;vec4 worldPosition=vec4(position,1.);
 ${castAt('vec3(0.,1.,0.)')}gl_Position=projectionMatrix*viewMatrix*worldPosition;}`,
-	fragmentShader: `${SHADOW_FRAGMENT}${NOISE}varying vec3 vk;varying vec2 w;
+	fragmentShader: `${SHADOW_FRAGMENT}${HEAD}${SUNLIT}${NOISE}varying vec3 vk;varying vec2 w;
 void main(){
+// 그림자를 드리우는 것은 트레이너뿐이라 그 둘레에서만 계산한다
+float sun=fine>.5&&distance(w,me)<${TRAINER_SHADOW.toFixed(1)}?getShadowMask():1.;
 float t=floor(vk.x+.5);vec3 c=cBlock;float a=.8,gloss=0.;
 if(t<.5){vec2 g=abs(fract(w*1.5)-.5);c*=.955+.075*ns(w*.55)+.03*step(.47,max(g.x,g.y));c=mix(c,cPark,.16*smoothstep(.45,.8,ns(w*.32+7.)));}
 else if(t<1.5){float n=ns(w*2.6);c=cPark*(.84+.2*n+.16*step(.5,fract((w.x+w.y)*.55))*.35+.1*ns(w*13.));a=.92;}
@@ -117,15 +123,14 @@ else{bool mj=t>4.5;c=mj?cMajor:cRoad;a=mj?.98:.92;float e=abs(vk.y);
 if(mj){c=mix(c,vec3(1.),smoothstep(.06,.03,e)*step(.5,fract(vk.z*1.3))*.8);
 float f=fract(vk.z*.16-time*.22);c+=cGlow*smoothstep(.9,1.,f)*smoothstep(.34,0.,abs(e-.42))*(.2+1.5*night);}
 c=mix(c,cEdge,smoothstep(.84,.95,e)*.65);}
-float lit=getShadowMask();
 if(gloss>.5){vec2 q=w*1.5+vec2(time*.22,time*.13);float e=.12;
 float n0=ns(q)+.5*ns(q*2.7-time*.3),nx=ns(q+vec2(e,0.))+.5*ns((q+vec2(e,0.))*2.7-time*.3),nz=ns(q+vec2(0.,e))+.5*ns((q+vec2(0.,e))*2.7-time*.3);
 vec3 n=normalize(vec3((n0-nx)*.9,1.,(n0-nz)*.9)),v=normalize(cameraPosition-vec3(w.x,0.,w.y)),r=reflect(-v,n);
 float fr=.18+.72*pow(1.-max(dot(v,n),0.),2.4);
-c=sunlit(cWater*(.72+.3*n0),1.);c=mix(c,skyAt(r),fr*fine);
-c+=cSun*pow(max(dot(r,normalize(sunDir)),0.),90.)*1.6*fine*lit;
+c=sunlit(cWater*(.72+.3*n0),sun);c=mix(c,skyAt(r),fr*fine);
+c+=cSun*pow(max(dot(r,normalize(sunDir)),0.),90.)*1.6*fine*sun;
 c+=cEdge*smoothstep(1.13,1.2,n0)*.4;}
-else c=sunlit(c,1.);
+else c=sunlit(c,sun);
 float d=distance(w,me),ring=mod(time*4.2,${(TOWN_RADIUS + 14).toFixed(1)});
 float r=smoothstep(1.3,0.,abs(d-ring))*step(d,ring+.1)+smoothstep(.12,0.,abs(d-ring));
 c+=cGlow*r*(.12+.2*night);a=min(1.,a+r*.1);
@@ -136,14 +141,11 @@ if(a<.004)discard;gl_FragColor=vec4(c,a);${END}`
 const BUILDING_SHAPE = `attribute vec4 k;attribute vec2 c;
 vec3 stand(){float h=max(.03,min(k.w*rise(c),ceilingAt(c,k.z)))/k.w;return vec3(position.x,position.y*h,position.z);}`;
 const buildingMaterial = new ShaderMaterial({
-	uniforms: withLights(),
-	lights: true,
+	uniforms: townUniforms,
 	transparent: true,
-	side: DoubleSide,
-	vertexShader: `${SHADOW_VERTEX}${SPACE}${BUILDING_SHAPE}attribute vec3 n;varying vec4 vk;varying vec3 vn,vp;varying vec2 vc;varying float g,vt;
-void main(){vk=k;vn=n;vc=c;g=rise(c);vt=position.y/k.w;vp=stand();vec4 worldPosition=vec4(vp,1.);
-${castAt('n')}gl_Position=projectionMatrix*viewMatrix*worldPosition;}`,
-	fragmentShader: `${SHADOW_FRAGMENT}${NOISE}varying vec4 vk;varying vec3 vn,vp;varying vec2 vc;varying float g,vt;
+	vertexShader: `${SPACE}${BUILDING_SHAPE}attribute vec3 n;varying vec4 vk;varying vec3 vn,vp;varying vec2 vc;varying float g,vt;
+void main(){vk=k;vn=n;vc=c;g=rise(c);vt=position.y/k.w;vp=stand();gl_Position=projectionMatrix*viewMatrix*vec4(vp,1.);}`,
+	fragmentShader: `${HEAD}${SUNLIT}${NOISE}varying vec4 vk;varying vec3 vn,vp;varying vec2 vc;varying float g,vt;
 vec3 paint(float r){if(r<.2)return vec3(1.,.56,.45);if(r<.38)return vec3(.42,.80,.72);if(r<.56)return vec3(1.,.87,.62);if(r<.7)return vec3(.47,.70,.93);if(r<.82)return vec3(.74,.66,.92);return vec3(.98,.95,.9);}
 void main(){
 vec3 n=normalize(vn),v=normalize(cameraPosition-vp);vec2 id=floor(vc*8.+.137);
@@ -170,29 +172,36 @@ const TREE_SHAPE = `attribute vec2 c;uniform float time;
 vec3 stand(){float s=rise(c)*mix(.2,1.,smoothstep(.1,.7,ceilingAt(c,0.)));vec3 b=vec3(c.x,0.,c.y);vec3 p=b+(position-b)*max(.001,s);
 p.x+=sin(time*1.3+c.x*3.)*.02*position.y;return p;}`;
 const treeMaterial = new ShaderMaterial({
-	uniforms: withLights(),
-	lights: true,
-	vertexShader: `${SHADOW_VERTEX}${SPACE}${TREE_SHAPE}attribute vec3 n;varying vec3 vn;varying float y;varying vec2 vc;
-void main(){vn=n;vc=c;y=position.y;vec4 worldPosition=vec4(stand(),1.);
-${castAt('n')}gl_Position=projectionMatrix*viewMatrix*worldPosition;}`,
-	fragmentShader: `${SHADOW_FRAGMENT}${NOISE}varying vec3 vn;varying float y;varying vec2 vc;
+	uniforms: townUniforms,
+	vertexShader: `${SPACE}${TREE_SHAPE}attribute vec3 n;varying vec3 vn;varying float y;varying vec2 vc;
+void main(){vn=n;vc=c;y=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(stand(),1.);}`,
+	fragmentShader: `${HEAD}${SUNLIT}${NOISE}varying vec3 vn;varying float y;varying vec2 vc;
 void main(){float l=.5+.5*dot(normalize(vn),normalize(sunDir));float r=hs(floor(vc*8.));
 vec3 leaf=cPark*mix(vec3(.62,.82,.66),vec3(1.,.95,.6),r*.8);
 vec3 c=y<.1?vec3(.5,.34,.24):leaf*mix(.72,1.12,smoothstep(.35,.8,l));
 gl_FragColor=vec4(sunlit(c,smoothstep(.3,.75,l)),1.);${END}`
 });
 
-/** 그림자를 만들 때 쓰는 재질. 화면에 보이는 모양과 같은 높이로 그린다 */
-const shadowOf = (shape: string) =>
-	new ShaderMaterial({
-		uniforms: townUniforms,
-		side: DoubleSide,
-		vertexShader: `${SPACE}${shape}void main(){gl_Position=projectionMatrix*viewMatrix*vec4(stand(),1.);}`,
-		fragmentShader: `#include <packing>
-void main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}`
-	});
-const buildingShadow = shadowOf(BUILDING_SHAPE);
-const treeShadow = shadowOf(TREE_SHAPE);
+/**
+ * 건물 옆 바닥의 그늘. 해가 움직이지 않으므로 모양을 미리 만들어 한 색으로 칠한다.
+ * 겹친 곳이 더 어두워지지 않게 한 번 칠한 자리는 스텐실로 막는다.
+ */
+const shadeMaterial = new ShaderMaterial({
+	uniforms: townUniforms,
+	transparent: true,
+	depthWrite: false,
+	side: DoubleSide,
+	stencilWrite: true,
+	stencilRef: 1,
+	stencilFunc: NotEqualStencilFunc,
+	stencilZPass: ReplaceStencilOp,
+	vertexShader: `${SPACE}uniform vec3 sunDir;attribute vec4 k;attribute vec2 c;varying vec2 w;
+void main(){float h=max(.03,min(k.w*rise(c),ceilingAt(c,k.z)));w=position.xz-sunDir.xz/sunDir.y*h*k.x;
+gl_Position=projectionMatrix*viewMatrix*vec4(w.x,.03,w.y,1.);}`,
+	fragmentShader: `${HEAD}varying vec2 w;
+void main(){float a=.42*grow*smoothstep(${(TOWN_RADIUS - 2).toFixed(1)},${(TOWN_RADIUS - 8).toFixed(1)},distance(w,me));
+if(a<.01)discard;gl_FragColor=vec4(cShade*mix(.62,.3,night),a);${END}`
+});
 
 const flat = (g: BufferGeometry) => (g.index ? g.toNonIndexed() : g);
 const TREE_PARTS = [
@@ -206,6 +215,7 @@ export class CellBuilder {
 	#floor = { p: [] as number[], k: [] as number[] };
 	#walls = { p: [] as number[], k: [] as number[], c: [] as number[], n: [] as number[] };
 	#trees = { p: [] as number[], c: [] as number[], n: [] as number[] };
+	#shade = { p: [] as number[], k: [] as number[], c: [] as number[] };
 
 	/** 세 점씩 묶인 삼각형들을 바닥에 깐다 */
 	ground(points: Point[], y: number, kind: number) {
@@ -233,6 +243,15 @@ export class CellBuilder {
 		}
 	}
 
+	/** x가 1이면 건물 높이만큼 해의 반대쪽으로 밀린 점 */
+	#cast(points: [Point, 0 | 1][], height: number, center: Point, reach: number) {
+		for (const [[x, z], far] of points) {
+			this.#shade.p.push(x, 0, z);
+			this.#shade.k.push(far, 0, reach, height);
+			this.#shade.c.push(...center);
+		}
+	}
+
 	#put(x: number, y: number, z: number, n: number[], center: Point, k: number[]) {
 		this.#walls.p.push(x, y, z);
 		this.#walls.n.push(...n);
@@ -250,22 +269,47 @@ export class CellBuilder {
 			const n = [(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
 			for (const [p, y, u] of [
 				[a, 0, 0],
+				[b, height, length],
 				[b, 0, length],
-				[b, height, length],
 				[a, 0, 0],
-				[b, height, length],
-				[a, height, 0]
+				[a, height, 0],
+				[b, height, length]
 			] as [Point, number, number][]) {
 				this.#put(p[0], y, p[1], n, center, [0, along + u, reach, height]);
 			}
 			along += length;
+			this.#cast(
+				[
+					[a, 0],
+					[b, 0],
+					[b, 1],
+					[a, 0],
+					[b, 1],
+					[a, 1]
+				],
+				height,
+				center,
+				reach
+			);
 		}
 	}
 
 	/** 지붕. edge가 있으면 가장자리를 밝게 그린다 */
 	roof(points: Point[], height: number, center: Point, reach: number, edge?: Point[]) {
-		points.forEach(([x, z], i) =>
-			this.#put(x, height, z, [0, 1, 0], center, [...(edge?.[i] ?? [0, 0]), reach, height])
+		for (let t = 0; t < points.length; t += 3) {
+			const [a, b, c] = [points[t], points[t + 1], points[t + 2]];
+			// 위에서 보이는 면이 앞이 되게 맞춘다
+			const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0;
+			for (const i of up ? [t, t + 1, t + 2] : [t, t + 2, t + 1]) {
+				const [x, z] = points[i];
+				this.#put(x, height, z, [0, 1, 0], center, [...(edge?.[i] ?? [0, 0]), reach, height]);
+			}
+		}
+		this.#cast(
+			points.map((p) => [p, 1]),
+			height,
+			center,
+			reach
 		);
 	}
 
@@ -307,8 +351,7 @@ export class CellBuilder {
 			p: number[],
 			extra: Record<string, [number[], number]>,
 			material: ShaderMaterial,
-			order: number,
-			shadow?: ShaderMaterial
+			order: number
 		) => {
 			if (p.length === 0) return;
 			const g = new BufferGeometry();
@@ -319,17 +362,14 @@ export class CellBuilder {
 			const mesh = new Mesh(g, material);
 			mesh.renderOrder = order;
 			mesh.frustumCulled = false;
-			mesh.receiveShadow = true;
-			if (shadow) {
-				mesh.castShadow = true;
-				mesh.customDepthMaterial = shadow;
-			}
+			mesh.receiveShadow = material === floorMaterial;
 			group.add(mesh);
 		};
 		const { p, k, c, n } = this.#walls;
-		add(this.#trees.p, { c: [this.#trees.c, 2], n: [this.#trees.n, 3] }, treeMaterial, 0, treeShadow);
+		add(this.#trees.p, { c: [this.#trees.c, 2], n: [this.#trees.n, 3] }, treeMaterial, 0);
 		add(this.#floor.p, { k: [this.#floor.k, 3] }, floorMaterial, 1);
-		add(p, { k: [k, 4], c: [c, 2], n: [n, 3] }, buildingMaterial, 2, buildingShadow);
+		add(this.#shade.p, { k: [this.#shade.k, 4], c: [this.#shade.c, 2] }, shadeMaterial, 1.5);
+		add(p, { k: [k, 4], c: [c, 2], n: [n, 3] }, buildingMaterial, 2);
 		return group;
 	}
 }
@@ -402,7 +442,7 @@ export class Town {
 	dispose() {
 		for (const key of [...this.#cells.keys()]) this.#remove(key);
 		// 재질은 계속 쓰지만, 놓아주지 않으면 지난 화면이 메모리에 남는다
-		for (const m of [floorMaterial, buildingMaterial, treeMaterial, buildingShadow, treeShadow]) m.dispose();
+		for (const m of [floorMaterial, shadeMaterial, buildingMaterial, treeMaterial]) m.dispose();
 	}
 }
 

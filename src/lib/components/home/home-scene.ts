@@ -14,14 +14,14 @@ import {
 import type { Gait } from '#lib/domain/gps-walker';
 import { type DayTime, makeFootRing, makeMotes, makeSky, PALETTES } from './home-sky';
 import { type Landmark, makeArena, makeShop } from './landmarks';
-import { Town, TOWN_COLORS, type TownSource, townUniforms } from './town';
+import { CellBuilder, FLOOR, Town, TOWN_COLORS, type TownSource, townUniforms, TRAINER_SHADOW } from './town';
 import type { TrainerModel } from './trainer-model';
 import { crossing, virtualTown } from './virtual-town';
 
 const GAIT_SPEED: Record<Gait, number> = { idle: 0, walk: 1.25, run: 3.3 };
-/** 그림자가 닿는 거리와 그림자 그림의 크기 */
-const SHADOW_REACH = 15;
-const SHADOW_SIZE = 1536;
+const SHADOW_SIZE = 512;
+/** 휴대폰 화면에서는 이보다 촘촘히 그려도 차이가 보이지 않는다 */
+const MAX_PIXELS = 1.75;
 const APPROACH_MS = 650;
 const MIN_FRAME_MS = 10;
 /** 이보다 느린 화면(약 38fps)이 이어지면 가볍게 그린다 */
@@ -33,6 +33,9 @@ const DETAIL = [
 	{ shadows: false, scale: 0.8 },
 	{ shadows: false, scale: 0.65 }
 ];
+
+/** 이 기기에 맞는 단계. 다른 화면을 다녀와도 느린 단계부터 다시 시작하지 않는다 */
+let startLevel = 0;
 
 export type LandmarkId = 'arena' | 'shop';
 export interface ScreenSpot {
@@ -103,6 +106,7 @@ export class HomeScene {
 		this.#renderer = new WebGLRenderer({
 			canvas,
 			antialias: true,
+			stencil: true,
 			powerPreference: 'high-performance'
 		});
 		this.#renderer.shadowMap.enabled = true;
@@ -110,15 +114,13 @@ export class HomeScene {
 		this.#renderer.shadowMap.autoUpdate = false;
 		const { shadow } = this.#daylight;
 		shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
-		shadow.camera.left = shadow.camera.bottom = -SHADOW_REACH;
-		shadow.camera.right = shadow.camera.top = SHADOW_REACH;
+		shadow.camera.left = shadow.camera.bottom = -TRAINER_SHADOW;
+		shadow.camera.right = shadow.camera.top = TRAINER_SHADOW;
 		shadow.camera.near = 1;
 		shadow.camera.far = 60;
-		shadow.normalBias = 0.05;
-		shadow.bias = -0.0008;
 		shadow.radius = 2.5;
 		this.#daylight.castShadow = true;
-		townUniforms.fine.value = 1;
+		this.#useDetail(startLevel);
 		this.#me.add(this.#ring.mesh);
 		this.#scene.add(
 			this.#sky.mesh,
@@ -140,7 +142,7 @@ export class HomeScene {
 	#fit() {
 		this.#width = Math.max(1, this.#canvas.clientWidth);
 		this.#height = Math.max(1, this.#canvas.clientHeight);
-		this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.#quality);
+		this.#renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXELS) * this.#quality);
 		this.#renderer.setSize(this.#width, this.#height, false);
 		this.#camera.aspect = this.#width / this.#height;
 		this.#camera.fov = this.#tall ? 36 : 30;
@@ -158,6 +160,39 @@ export class HomeScene {
 		trainer.root.rotation.y = this.#yaw;
 		this.#scene.add(trainer.root);
 		trainer.settle();
+	}
+
+	/** 쓰는 재질을 모두 미리 준비한다. 처음 보일 때 만들면 그 순간 화면이 멈춘다 */
+	async prepare() {
+		const sample = new CellBuilder();
+		sample.box(
+			[
+				[0, 0],
+				[1, 0],
+				[1, 1],
+				[0, 1]
+			],
+			1
+		);
+		sample.quad(
+			[
+				[0, 0],
+				[1, 0],
+				[1, 1],
+				[0, 1]
+			],
+			0,
+			FLOOR.block
+		);
+		sample.tree(0, 0, 1);
+		const group = sample.build();
+		this.#scene.add(group);
+		try {
+			await this.#renderer.compileAsync(this.#scene, this.#camera);
+		} finally {
+			this.#scene.remove(group);
+			for (const child of group.children) (child as Mesh).geometry.dispose();
+		}
 	}
 
 	setDayTime(id: DayTime) {
@@ -266,8 +301,10 @@ export class HomeScene {
 	#useDetail(level: number) {
 		const { shadows, scale } = DETAIL[level];
 		this.#pace.level = level;
-		this.#daylight.castShadow = shadows;
+		// castShadow를 끄면 모든 재질을 다시 만드느라 몇 초 멈춘다. 켜 둔 채 진하기만 0으로 한다
+		this.#daylight.shadow.intensity = shadows ? 1 : 0;
 		townUniforms.fine.value = shadows ? 1 : 0;
+		startLevel = level;
 		if (this.#quality === scale) return;
 		this.#quality = scale;
 		this.#fit();
@@ -275,7 +312,7 @@ export class HomeScene {
 
 	render() {
 		// 그림자는 두 번에 한 번만 새로 그린다
-		this.#renderer.shadowMap.needsUpdate = this.#daylight.castShadow && this.#odd;
+		this.#renderer.shadowMap.needsUpdate = townUniforms.fine.value > 0 && this.#odd;
 		this.#odd = !this.#odd;
 		this.#renderer.render(this.#scene, this.#camera);
 	}
@@ -413,15 +450,15 @@ export class HomeScene {
 			this.#pos.z + back.z * 3 - back.x * 3
 		);
 		this.#sun.target.position.copy(this.#pos);
-		// 그림자 그림의 점에 맞춰 움직여야 걸을 때 그림자 가장자리가 떨리지 않는다
-		const dot = (SHADOW_REACH * 2) / SHADOW_SIZE;
-		const { target: ground } = this.#daylight;
-		ground.position.set(
-			Math.round((this.#pos.x - back.x * 4) / dot) * dot,
-			0,
-			Math.round((this.#pos.z - back.z * 4) / dot) * dot
+		// 그림자가 옆 건물 밑으로 숨지 않게 해보다 높은 곳에서 비춘다
+		const { x, z } = townUniforms.sunDir.value;
+		const spread = Math.hypot(x, z) || 1;
+		this.#daylight.target.position.copy(this.#pos);
+		this.#daylight.position.set(
+			this.#pos.x + (x / spread) * 11,
+			this.#pos.y + 25,
+			this.#pos.z + (z / spread) * 11
 		);
-		this.#daylight.position.copy(ground.position).addScaledVector(townUniforms.sunDir.value, 30);
 		townUniforms.slope.value = Math.tan(this.#pitch) * 0.8;
 	}
 

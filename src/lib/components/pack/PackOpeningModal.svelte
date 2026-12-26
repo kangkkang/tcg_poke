@@ -14,7 +14,7 @@
 		packName: string;
 		packCredits: number;
 		loadingNext?: boolean;
-		onDrawAgain: (forceGod?: boolean) => void;
+		onDrawAgain: () => void;
 		onClose: () => void;
 		onInspectCard: (card: TcgCard) => void;
 	}
@@ -624,17 +624,9 @@
 						type="button"
 						class="btn-draw-again"
 						disabled={loadingNext}
-						onclick={() => onDrawAgain(false)}
+						onclick={onDrawAgain}
 					>
 						{loadingNext ? '새 팩 준비 중...' : `⚡ 같은 팩 한 팩 더 뜯기 (티켓: ${packCredits})`}
-					</button>
-					<button
-						type="button"
-						class="btn-god-again"
-						disabled={loadingNext}
-						onclick={() => onDrawAgain(true)}
-					>
-						✨ 갓팩(God Pack) 체험 개봉
 					</button>
 					<button type="button" class="btn-back-to-packs" onclick={onClose}>
 						모든 부스터 팩 선택으로
@@ -1397,7 +1389,6 @@
 		padding-bottom: 1.2rem;
 	}
 	.btn-draw-again,
-	.btn-god-again,
 	.btn-back-to-packs {
 		padding: 0.8rem 1.45rem;
 		border-radius: 999px;
@@ -1410,11 +1401,6 @@
 		border: none;
 		color: #fff;
 		box-shadow: 0 8px 24px rgba(245, 158, 11, 0.35);
-	}
-	.btn-god-again {
-		background: linear-gradient(135deg, #7c3aed, #db2777);
-		border: 1px solid rgba(244, 114, 182, 0.45);
-		color: #fff;
 	}
 	.btn-back-to-packs {
 		background: rgba(15, 23, 42, 0.85);
@@ -1501,7 +1487,6 @@
 			gap: 0.55rem;
 		}
 		.btn-draw-again,
-		.btn-god-again,
 		.btn-back-to-packs {
 			width: 100%;
 			padding: 0.78rem 1rem;
