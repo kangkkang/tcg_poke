@@ -4,6 +4,7 @@
 
 | 기능 | 요구사항 | 설계 | 작업 |
 | --- | --- | --- | --- |
+| 메인화면 (`HOME`) | [requirements](home/requirements.md) | [design](home/design.md) | [tasks](home/tasks.md) |
 | 팩 개봉 (`PACK`) | [requirements](pack-opening/requirements.md) | [design](pack-opening/design.md) | [tasks](pack-opening/tasks.md) |
 | 수집·덱 (`DECK`) | [requirements](collection-deck/requirements.md) | [design](collection-deck/design.md) | [tasks](collection-deck/tasks.md) |
 | 아레나 (`ARENA`) | [requirements](arena/requirements.md) | [design](arena/design.md) | [tasks](arena/tasks.md) |
@@ -29,8 +30,8 @@
 
 - 포켓몬 측 외주로 만드는 공개 서비스입니다. 포켓몬 이름과 공식 카드 이미지를 씁니다.
 - 화면 글자는 한국어입니다.
-- 탭은 팩 개봉, 아레나, 덱 구성, 내 바인더, 도감 5개입니다.
-- 시연 주소는 서버 없는 정적 사이트입니다. 서버나 카드 사이트에 연결되지 않아도 모든 기능이 동작해야 합니다.
+- 첫 화면은 메인화면입니다. 다른 화면의 메뉴는 메인, 팩 개봉, 아레나, 덱 구성, 내 바인더, 도감 6개입니다.
+- 시연 주소는 서버 없는 정적 사이트입니다. 서버나 카드 사이트에 연결되지 않아도 모든 기능이 동작해야 합니다. 메인화면의 실제 지도만 예외이고, 받지 못하면 가상 동네를 씁니다.
 - 진행 상황은 브라우저에만 저장됩니다. 기기를 바꾸면 이어지지 않습니다.
 
 ## 다른 문서와의 관계
