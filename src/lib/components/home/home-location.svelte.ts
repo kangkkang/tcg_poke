@@ -3,6 +3,11 @@ import { type LonLat, offsetMeters } from '#lib/domain/map-projection';
 
 export type LocationStatus = 'off' | 'finding' | 'on' | 'denied' | 'unavailable';
 
+/** 기준점에서 이만큼 멀어지면 지도의 기준점을 새로 잡는다 */
+const REBASE_M = 3000;
+/** 화면을 다녀와도 같은 지도를 이어 쓰게 한다. 창을 닫으면 사라진다 */
+let lastOrigin: LonLat | null = null;
+
 const CONSENT_KEY = 'poke_holo_use_location';
 
 /** 위치 사용을 켰는지만 기억한다. 위치 자체는 저장하지 않는다 */
@@ -24,8 +29,8 @@ function remember(on: boolean) {
 }
 
 interface Events {
-	/** 자리를 새로 잡았다. 이곳이 지도의 기준점이 된다 */
-	onArrive: (origin: LonLat) => void;
+	/** 자리를 새로 잡았다. at은 지도의 기준점에서 떨어진 거리(m) */
+	onArrive: (origin: LonLat, at: { x: number; z: number }) => void;
 	/** 기준점에서 떨어진 거리(m)가 바뀌었다 */
 	onMove: (walker: GpsWalker) => void;
 }
@@ -36,7 +41,7 @@ export class HomeLocation {
 	#watch: number | null = null;
 	#timer: ReturnType<typeof setInterval> | undefined;
 	#walker = new GpsWalker();
-	#origin: LonLat | null = null;
+	#located = false;
 
 	constructor(events: Events) {
 		this.#events = events;
@@ -60,7 +65,7 @@ export class HomeLocation {
 			return;
 		}
 		this.status = 'finding';
-		this.#origin = null;
+		this.#located = false;
 		this.#walker = new GpsWalker();
 		this.#watch = navigator.geolocation.watchPosition(this.#found, this.#failed, {
 			enableHighAccuracy: true,
@@ -71,7 +76,7 @@ export class HomeLocation {
 		this.#timer = setInterval(() => {
 			const before = this.#walker.gait;
 			this.#walker.rest(Date.now());
-			if (this.#origin && before !== this.#walker.gait) this.#events.onMove(this.#walker);
+			if (this.#located && before !== this.#walker.gait) this.#events.onMove(this.#walker);
 		}, 1000);
 	}
 
@@ -96,7 +101,13 @@ export class HomeLocation {
 
 	#found = ({ coords }: GeolocationPosition) => {
 		const here: LonLat = { lon: coords.longitude, lat: coords.latitude };
-		const { x, z } = this.#origin ? offsetMeters(this.#origin, here) : { x: 0, z: 0 };
+		lastOrigin ??= here;
+		let { x, z } = offsetMeters(lastOrigin, here);
+		if (Math.hypot(x, z) > REBASE_M) {
+			lastOrigin = here;
+			this.#walker = new GpsWalker();
+			x = z = 0;
+		}
 		const change = this.#walker.push({
 			x,
 			z,
@@ -105,21 +116,18 @@ export class HomeLocation {
 			// 기기마다 위치 시각의 기준이 달라 받은 시각을 쓴다
 			at: Date.now()
 		});
-		this.status = 'on';
-		remember(true);
-		if (change === 'jump') {
-			this.#origin = here;
-			this.#walker = new GpsWalker();
-			this.#walker.push({ x: 0, z: 0, accuracy: coords.accuracy, speed: null, at: Date.now() });
-			this.#events.onArrive(here);
-		} else if (change === 'move') {
-			this.#events.onMove(this.#walker);
+		if (!this.#located) {
+			this.#located = true;
+			this.status = 'on';
+			remember(true);
 		}
+		if (change === 'jump') this.#events.onArrive(lastOrigin, { x, z });
+		else if (change === 'move') this.#events.onMove(this.#walker);
 	};
 
 	#failed = (error: GeolocationPositionError) => {
 		// 이미 찾은 뒤의 일시적인 끊김은 그대로 기다린다
-		if (this.#origin && error.code !== error.PERMISSION_DENIED) return;
+		if (this.#located && error.code !== error.PERMISSION_DENIED) return;
 		const denied = error.code === error.PERMISSION_DENIED;
 		this.#clear();
 		if (denied) remember(false);

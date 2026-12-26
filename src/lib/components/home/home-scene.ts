@@ -23,8 +23,16 @@ const GAIT_SPEED: Record<Gait, number> = { idle: 0, walk: 1.25, run: 3.3 };
 const SHADOW_REACH = 15;
 const SHADOW_SIZE = 1536;
 const APPROACH_MS = 650;
-/** 이보다 느린 화면(약 38fps)이 이어지면 해상도를 낮춘다 */
+const MIN_FRAME_MS = 10;
+/** 이보다 느린 화면(약 38fps)이 이어지면 가볍게 그린다 */
 const SLOW_FRAME_MS = 26;
+/** 그림자와 비침을 먼저 끄고, 그다음 해상도를 낮춘다 */
+const DETAIL = [
+	{ shadows: true, scale: 1 },
+	{ shadows: false, scale: 1 },
+	{ shadows: false, scale: 0.8 },
+	{ shadows: false, scale: 0.65 }
+];
 
 export type LandmarkId = 'arena' | 'shop';
 export interface ScreenSpot {
@@ -80,7 +88,7 @@ export class HomeScene {
 	#width = 1;
 	#height = 1;
 	#quality = 1;
-	#slow = 0;
+	#pace = { level: 0, count: 0, sum: 0, first: 0, fixed: false };
 	#odd = true;
 	#time = 0;
 	#last = 0;
@@ -181,6 +189,7 @@ export class HomeScene {
 		this.#gait = gait;
 	}
 
+	/** 걸어가지 않고 바로 그 자리에 선다 */
 	standAt(x: number, z: number) {
 		this.#pos.set(x, 0, z);
 		this.#goal = null;
@@ -217,26 +226,51 @@ export class HomeScene {
 	}
 
 	#loop = (now: number) => {
+		this.#frame = requestAnimationFrame(this.#loop);
 		const gap = now - this.#last;
+		// 120Hz 화면에서는 두 번에 한 번만 그려 배터리를 아낀다
+		if (gap < MIN_FRAME_MS) return;
 		this.#last = now;
-		if (gap > SLOW_FRAME_MS && gap < 200) this.#slow++;
-		else this.#slow = Math.max(0, this.#slow - 1);
-		if (this.#slow > 50) this.#lighten();
+		if (this.#settled) this.#watchPace(gap);
 		this.step(Math.min(0.05, gap / 1000));
 		this.render();
-		this.#frame = requestAnimationFrame(this.#loop);
 	};
 
-	/** 느리면 그림자와 비침을 먼저 끄고, 그래도 느리면 해상도를 낮춘다 */
-	#lighten() {
-		this.#slow = 0;
-		if (this.#daylight.castShadow) {
-			this.#daylight.castShadow = false;
-			townUniforms.fine.value = 0;
-		} else if (this.#quality > 0.65) {
-			this.#quality -= 0.15;
-			this.#fit();
+	/** 동네를 만드는 동안 느린 것은 세지 않는다 */
+	get #settled() {
+		return townUniforms.grow.value === 1 && this.#trainer !== null;
+	}
+
+	/**
+	 * 느리면 한 단계씩 가볍게 그린다. 끝까지 내려도 빨라지지 않으면 기기가 화면 속도를 묶은 것이므로
+	 * (저전력 모드 등) 원래 화질로 돌아가 더 바꾸지 않는다.
+	 */
+	#watchPace(gap: number) {
+		const pace = this.#pace;
+		if (pace.fixed || gap > 200) return;
+		pace.count++;
+		if (pace.count <= 15) return;
+		pace.sum += gap;
+		if (pace.count < 75) return;
+		const average = pace.sum / 60;
+		pace.count = pace.sum = 0;
+		if (average < SLOW_FRAME_MS) return;
+		pace.first ||= average;
+		if (pace.level < DETAIL.length - 1) this.#useDetail(pace.level + 1);
+		else {
+			pace.fixed = true;
+			if (average > pace.first * 0.85) this.#useDetail(0);
 		}
+	}
+
+	#useDetail(level: number) {
+		const { shadows, scale } = DETAIL[level];
+		this.#pace.level = level;
+		this.#daylight.castShadow = shadows;
+		townUniforms.fine.value = shadows ? 1 : 0;
+		if (this.#quality === scale) return;
+		this.#quality = scale;
+		this.#fit();
 	}
 
 	render() {
@@ -423,6 +457,17 @@ export class HomeScene {
 		this.#onSpots(spots);
 	}
 
+	/** 화면의 이 자리에 트레이너가 있는지 */
+	hitsTrainer(x: number, y: number): boolean {
+		const at = (height: number) => {
+			const v = this.#v.set(this.#pos.x, height, this.#pos.z).project(this.#camera);
+			return { x: ((v.x + 1) / 2) * this.#width, y: ((1 - v.y) / 2) * this.#height };
+		};
+		const head = at(1.75);
+		const feet = at(0);
+		return Math.abs(x - feet.x) < (feet.y - head.y) * 0.25 && y > head.y && y < feet.y;
+	}
+
 	/** 왼쪽 위에 쓰는 트레이너 얼굴 */
 	portrait(): string {
 		const trainer = this.#trainer;
@@ -463,7 +508,7 @@ export class HomeScene {
 		this.stop();
 		this.#resize.disconnect();
 		this.#town.dispose();
-		if (this.#trainer) this.#scene.remove(this.#trainer.root);
+		this.#trainer?.release();
 		for (const p of this.#places) p.mark.dispose();
 		for (const o of [this.#sky.mesh, this.#ring.mesh, this.#motes.points]) {
 			(o as Mesh).geometry.dispose();

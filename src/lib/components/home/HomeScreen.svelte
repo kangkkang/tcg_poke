@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	import { RealTown } from './real-town';
+
+	/** 마지막에 본 실제 동네. 다른 화면을 다녀오면 다시 읽지 않고 이어 쓴다 */
+	let lastTown: RealTown | null = null;
+</script>
+
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -10,7 +17,6 @@
 	import { type DayTime, dayTimeAt } from './home-sky';
 	import HomeCardArt, { type HomeCardId } from './HomeCardArt.svelte';
 	import { loadOutfit, OUTFIT_IDS, OUTFITS, type OutfitId, saveOutfit } from './outfits';
-	import { RealTown } from './real-town';
 	import { loadTrainer, type TrainerModel } from './trainer-model';
 	import { virtualTown } from './virtual-town';
 
@@ -70,9 +76,10 @@
 	let demoPlace = $state<string | null>(null);
 
 	const location = new HomeLocation({
-		onArrive(origin) {
+		onArrive(origin, at) {
 			demoPlace = null;
 			showRealTown(origin);
+			scene?.standAt(at.x / METERS_PER_UNIT, at.z / METERS_PER_UNIT);
 		},
 		onMove(walker) {
 			if (demoPlace) return;
@@ -100,16 +107,20 @@
 
 	function showRealTown(origin: LonLat) {
 		if (!scene) return;
-		mapState = 'loading';
-		const town = new RealTown(origin, (status) => {
+		if (!lastTown || lastTown.start !== origin || lastTown.state === 'failed') {
+			lastTown = new RealTown(origin);
+		}
+		const town = lastTown;
+		const show = () => {
 			if (shownTown !== town) return;
-			if (status === 'ready') mapState = 'real';
-			else if (mapState === 'loading') {
-				showVirtualTown();
-				mapState = 'failed';
-			}
-		});
+			mapState = town.state === 'ready' ? 'real' : 'loading';
+			if (town.state !== 'failed') return;
+			showVirtualTown();
+			mapState = 'failed';
+		};
 		shownTown = town;
+		town.onState = show;
+		show();
 		scene.setTown(town);
 	}
 	let shownTown: RealTown | null = null;
@@ -121,7 +132,16 @@
 	}
 
 	function askLocation() {
-		if (mapState === 'failed') location.pause();
+		location.pause();
+		location.start();
+	}
+
+	function useMyLocation() {
+		sheet = null;
+		if (demoPlace) {
+			demoPlace = null;
+			showVirtualTown();
+		}
 		location.start();
 	}
 
@@ -152,7 +172,12 @@
 	async function wear(id: OutfitId) {
 		outfit = id;
 		saveOutfit(id);
-		await trainer?.wear(id);
+		try {
+			await trainer?.wear(id);
+		} catch (error) {
+			console.warn('옷을 불러오지 못했습니다', error);
+			return;
+		}
 		if (scene && outfit === id) portrait = scene.portrait();
 	}
 
@@ -161,11 +186,12 @@
 		sheet = 'wardrobe';
 	}
 
-	async function openLandmark(id: LandmarkId, target: HomeTarget) {
+	/** 건물로 다가가는 동안 다른 버튼을 눌러도 한 곳만 열린다 */
+	async function open(target: HomeTarget, landmark?: LandmarkId) {
 		if (leaving) return;
 		leaving = true;
 		sheet = null;
-		if (scene && !prefersReducedMotion.current) await scene.approach(id);
+		if (landmark && scene && !prefersReducedMotion.current) await scene.approach(landmark);
 		onOpen(target);
 	}
 
@@ -225,31 +251,36 @@
 			clearInterval(tick);
 			document.removeEventListener('visibilitychange', onVisibility);
 			location.pause();
+			if (lastTown) lastTown.onState = () => {};
 			scene?.dispose();
 			scene = null;
 		};
 	});
 
-	let drag: { x: number; y: number; moved: number } | null = null;
+	let drag: { id: number; x: number; y: number; moved: number } | null = null;
 	function onPointerDown(e: PointerEvent) {
-		drag = { x: e.clientX, y: e.clientY, moved: 0 };
+		// 두 손가락으로 누르면 첫 손가락만 따라간다
+		if (drag) return;
+		drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
 		canvas?.setPointerCapture(e.pointerId);
 	}
 	function onPointerMove(e: PointerEvent) {
-		if (!drag) return;
+		if (drag?.id !== e.pointerId) return;
 		const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
-		drag = { x: e.clientX, y: e.clientY, moved: drag.moved + Math.abs(dx) + Math.abs(dy) };
+		drag = { ...drag, x: e.clientX, y: e.clientY, moved: drag.moved + Math.abs(dx) + Math.abs(dy) };
 		if (drag.moved > 6) scene?.look(dx, dy);
 	}
+	let dragged = false;
 	function onPointerUp(e: PointerEvent) {
-		const tapped = drag !== null && drag.moved <= 6;
+		if (drag?.id !== e.pointerId) return;
+		dragged = drag.moved > 6;
 		drag = null;
-		if (!tapped || !canvas) return;
-		// 트레이너는 늘 화면 가운데에 서 있다
+	}
+	// 손을 뗄 때 창을 열면 뒤이어 오는 클릭이 새로 뜬 창의 바깥을 눌러 바로 닫힌다. 그래서 클릭에서 연다
+	function onTap(e: MouseEvent) {
+		if (dragged || !canvas) return;
 		const box = canvas.getBoundingClientRect();
-		const dx = Math.abs(e.clientX - box.left - box.width / 2);
-		const dy = Math.abs(e.clientY - box.top - box.height * 0.62);
-		if (dx < 52 && dy < box.height * 0.13) openWardrobe();
+		if (scene?.hitsTrainer(e.clientX - box.left, e.clientY - box.top)) openWardrobe();
 	}
 </script>
 
@@ -265,6 +296,7 @@
 			onpointerdown={onPointerDown}
 			onpointermove={onPointerMove}
 			onpointerup={onPointerUp}
+			onclick={onTap}
 			onpointercancel={() => (drag = null)}
 		></canvas>
 	{/if}
@@ -297,7 +329,7 @@
 			type="button"
 			class="spot {id}"
 			bind:this={spotButtons[id]}
-			onclick={() => openLandmark(id, target)}
+			onclick={() => open(target, id)}
 		>
 			<b>{label}</b>
 		</button>
@@ -314,7 +346,7 @@
 		</div>
 		<nav class="fan" aria-label="카드 메뉴">
 			{#each CARDS as { id, label } (id)}
-				<button type="button" onclick={() => onOpen(id)}>
+				<button type="button" onclick={() => open(id)}>
 					<HomeCardArt {id} />
 					<b>{label}</b>
 				</button>
@@ -347,7 +379,7 @@
 				<h2>메인화면 설정</h2>
 				<h3>지도</h3>
 				<div class="row">
-					<button type="button" aria-pressed={location.status === 'on'} onclick={() => { demoPlace = null; location.start(); sheet = null; }}>
+					<button type="button" aria-pressed={location.status === 'on'} onclick={useMyLocation}>
 						내 위치
 					</button>
 					<button type="button" aria-pressed={mapState === 'virtual'} onclick={useVirtual}>가상 동네</button>

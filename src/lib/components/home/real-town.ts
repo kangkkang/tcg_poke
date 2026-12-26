@@ -119,7 +119,10 @@ function buildingHeight(meters: number, center: Point): number {
 	return 0.1 + 2.1 * (1 - Math.exp(-m / 42));
 }
 
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve));
+const pause = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const RETRY_MS = 1200;
+
+export type TownState = 'loading' | 'ready' | 'failed';
 
 /** 실제 지도 자료로 채우는 동네 */
 export class RealTown implements TownSource {
@@ -127,13 +130,16 @@ export class RealTown implements TownSource {
 	/** 지도 칸 하나가 화면에서 차지하는 너비 */
 	#size: number;
 	#cells = new Map<string, CellData>();
-	#tiles = new Map<string, 'loading' | 'ready' | 'failed'>();
-	#onStatus: (status: 'ready' | 'failed') => void;
+	#tiles = new Map<string, TownState>();
+	readonly start: LonLat;
+	/** 기준점이 있는 지도 칸의 상태. 둘레의 칸은 없어도 동네를 보여 줄 수 있다 */
+	state: TownState = 'loading';
+	onState: (state: TownState) => void = () => {};
 
-	constructor(origin: LonLat, onStatus: (status: 'ready' | 'failed') => void) {
+	constructor(origin: LonLat) {
+		this.start = origin;
 		this.#origin = toTile(origin);
 		this.#size = tileMeters(origin.lat) / METERS_PER_UNIT;
-		this.#onStatus = onStatus;
 	}
 
 	#tilesIn([x0, z0, x1, z1]: Bounds): [number, number][] {
@@ -153,16 +159,22 @@ export class RealTown implements TownSource {
 
 	async #load(tx: number, ty: number) {
 		const key = `${tx},${ty}`;
-		this.#tiles.set(key, 'loading');
-		try {
-			await this.#read(await fetchMapTile(tx, ty), tx, ty);
-			this.#tiles.set(key, 'ready');
-			this.#onStatus('ready');
-		} catch (error) {
-			console.warn('지도를 받지 못했습니다', error);
-			this.#tiles.set(key, 'failed');
-			this.#onStatus('failed');
+		let state: TownState = 'loading';
+		this.#tiles.set(key, state);
+		for (let left = 2; left > 0 && state !== 'ready'; left--) {
+			try {
+				await this.#read(await fetchMapTile(tx, ty), tx, ty);
+				state = 'ready';
+			} catch (error) {
+				console.warn('지도를 받지 못했습니다', error);
+				state = 'failed';
+				if (left > 1) await pause(RETRY_MS);
+			}
 		}
+		this.#tiles.set(key, state);
+		if (tx !== Math.floor(this.#origin.x) || ty !== Math.floor(this.#origin.y)) return;
+		this.state = state;
+		this.onState(state);
 	}
 
 	#cellAt(ci: number, cj: number): CellData {

@@ -43,4 +43,3 @@ export const getTrainerFx = (cardName: string) => TRAINER_FX[cardName] ?? OTHER_
 
 /** 카드가 뒤집혀 열리는 시간. 이동안에는 아직 효과가 일어나지 않는다 */
 export const TRAINER_OPEN_MS = 780;
-export const FOSSIL_FX_MS = 1300;

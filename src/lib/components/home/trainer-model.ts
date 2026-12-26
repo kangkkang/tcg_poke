@@ -14,11 +14,12 @@ import {
 	MeshToonMaterial,
 	Quaternion,
 	RedFormat,
+	ShaderMaterial,
 	Shape,
 	type SkinnedMesh,
 	SphereGeometry,
 	SRGBColorSpace,
-	type Texture,
+	Texture,
 	TextureLoader,
 	TorusGeometry,
 	TubeGeometry,
@@ -270,6 +271,25 @@ export class TrainerModel {
 
 	wave() {
 		this.#wave = WAVE_SECONDS;
+	}
+
+	/** 그리던 화면과의 연결을 끊는다. 자료는 남아 있어 다음 화면에서 다시 쓴다 */
+	release() {
+		this.root.removeFromParent();
+		this.root.traverse((o) => {
+			const mesh = o as SkinnedMesh;
+			if (!mesh.isMesh) return;
+			mesh.geometry.dispose();
+			mesh.skeleton?.dispose();
+			for (const m of [mesh.material].flat()) {
+				for (const value of Object.values(m)) if (value instanceof Texture) value.dispose();
+				if (m instanceof ShaderMaterial) {
+					for (const { value } of Object.values(m.uniforms)) if (value instanceof Texture) value.dispose();
+				}
+				m.dispose();
+			}
+		});
+		for (const loading of this.#outfits.values()) void loading.then((t) => t.dispose()).catch(() => {});
 	}
 
 	/** 자리를 옮긴 뒤 머리카락과 끈이 튀지 않게 한다 */

@@ -33,10 +33,56 @@ def shoes():
     s=tint(19,'#f7f3ea',gain=5.5);return s
 rep={17:tops(*sets['a']),18:tint(18,'#39435c',gain=3.4,size=(1024,1024)),19:shoes(),20:tint(20,'#6b4630',gain=5.2)}
 lim={15:1024,16:512,9:512,8:1024,5:1024,21:256,23:256,10:128,22:128,11:256}
+# 같은 재질의 조각을 하나로 합치고(그리는 횟수가 줄어든다), 쓰지 않는 표정을 뺀다
+KEEP=('Blink','Fun')
+acc=j['accessors'];BV=j['bufferViews'];T={5121:('u1',1),5123:('<u2',2),5125:('<u4',4),5126:('<f4',4)}
+def indices(a):
+    a=acc[a];v=BV[a['bufferView']];t,_=T[a['componentType']];return np.frombuffer(B,t,a['count'],v.get('byteOffset',0)+a.get('byteOffset',0)).astype('<u4')
+extra=[]
+def new_view(d):
+    extra.append(d);BV.append({'buffer':0,'byteOffset':-len(extra),'byteLength':len(d)});return len(BV)-1
+groups=j['extensions']['VRM']['blendShapeMaster']['blendShapeGroups']
+used=sorted({b['index'] for g in groups if g['name'] in KEEP for b in g['binds']})
+for m in j['meshes']:
+    by={}
+    for q in m['primitives']:
+        if 'targets' in q: q['targets']=[q['targets'][i] for i in used]
+        by.setdefault((q['material'],json.dumps(q['attributes'],sort_keys=True)),[]).append(q)
+    m['primitives']=[]
+    for qs in by.values():
+        q=qs[0]
+        if len(qs)>1:
+            ix=np.concatenate([indices(x['indices']) for x in qs]);acc.append({'bufferView':new_view(ix.tobytes()),'componentType':5125,'count':len(ix),'type':'SCALAR'});q['indices']=len(acc)-1
+        m['primitives'].append(q)
+        ex=q.get('extras',{})
+        if 'targetNames' in ex: ex['targetNames']=[ex['targetNames'][i] for i in used]
+    ex=m.get('extras',{})
+    if 'targetNames' in ex: ex['targetNames']=[ex['targetNames'][i] for i in used]
+    if 'weights' in m: m['weights']=[m['weights'][i] for i in used]
+for g in groups:
+    g['binds']=[dict(b,index=used.index(b['index'])) for b in g['binds']] if g['name'] in KEEP else []
+# 쓰는 자료만 남긴다
+live=set()
+for m in j['meshes']:
+    for q in m['primitives']: live|={q['indices'],*q['attributes'].values(),*[x for t in q.get('targets',[]) for x in t.values()]}
+live|={k['inverseBindMatrices'] for k in j['skins'] if 'inverseBindMatrices' in k}
+amap={o:i for i,o in enumerate(sorted(live))};j['accessors']=[acc[i] for i in sorted(live)]
+for m in j['meshes']:
+    for q in m['primitives']:
+        q['indices']=amap[q['indices']];q['attributes']={k:amap[v] for k,v in q['attributes'].items()}
+        if 'targets' in q: q['targets']=[{k:amap[v] for k,v in t.items()} for t in q['targets']]
+for k in j['skins']:
+    if 'inverseBindMatrices' in k: k['inverseBindMatrices']=amap[k['inverseBindMatrices']]
+vl=sorted({a['bufferView'] for a in j['accessors'] if 'bufferView' in a}|{m['bufferView'] for m in j['images']});vm={o:i for i,o in enumerate(vl)}
+for a in [*j['accessors'],*j['images']]:
+    if 'bufferView' in a: a['bufferView']=vm[a['bufferView']]
+    for z in ('indices','values'):
+        if 'sparse' in a: raise SystemExit('sparse')
+j['bufferViews']=[BV[i] for i in vl]
 parts=[];views=[];o=0
 imgv={m['bufferView']:i for i,m in enumerate(j['images'])}
 for vi,v in enumerate(j['bufferViews']):
-    s=v.get('byteOffset',0);d=B[s:s+v['byteLength']]
+    s=v.get('byteOffset',0);d=B[s:s+v['byteLength']] if s>=0 else extra[-s-1]
     if vi in imgv:
         i=imgv[vi];im=rep.get(i) or img(i)
         if j['images'][i].get('name')=='Thumbnail': im=Image.new('RGB',(4,4))
@@ -47,5 +93,4 @@ for vi,v in enumerate(j['bufferViews']):
 j['bufferViews']=views;j['buffers']=[{'byteLength':o}]
 J=json.dumps(j,ensure_ascii=False,separators=(',',':')).encode();J+=b' '*(-len(J)%4);bn=b''.join(parts)
 open('trainer.glb','wb').write(struct.pack('<4sII',b'glTF',2,28+len(J)+len(bn))+struct.pack('<I4s',len(J),b'JSON')+J+struct.pack('<I4s',len(bn),b'BIN\0')+bn)
-print(28+len(J)+len(bn));import collections
-ex=[a for a in j['meshes']];print([ (m['name'],len(m['primitives'][0].get('targets',[]))) for m in ex]);print([g['name'] for g in j['extensions']['VRM']['blendShapeMaster']['blendShapeGroups']])
+print(28+len(J)+len(bn))

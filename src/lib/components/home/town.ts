@@ -357,7 +357,7 @@ export class Town {
 	}
 
 	use(source: TownSource) {
-		this.dispose();
+		for (const key of [...this.#cells.keys()]) this.#remove(key);
 		this.#source = source;
 		townUniforms.grow.value = 0;
 	}
@@ -401,6 +401,8 @@ export class Town {
 
 	dispose() {
 		for (const key of [...this.#cells.keys()]) this.#remove(key);
+		// 재질은 계속 쓰지만, 놓아주지 않으면 지난 화면이 메모리에 남는다
+		for (const m of [floorMaterial, buildingMaterial, treeMaterial, buildingShadow, treeShadow]) m.dispose();
 	}
 }
 

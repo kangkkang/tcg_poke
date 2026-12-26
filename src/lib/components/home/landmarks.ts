@@ -14,6 +14,7 @@ import {
 	InstancedMesh,
 	LatheGeometry,
 	type Material,
+	type Object3D,
 	Matrix4,
 	Mesh,
 	MeshStandardMaterial,
@@ -27,6 +28,7 @@ import {
 	Vector2
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { townUniforms } from './town';
 
 const COLORS = {
@@ -164,6 +166,39 @@ function makeBase(color: string, lamps: Lamps): Group {
 		beam
 	);
 	return group;
+}
+
+/** 움직이지 않는 조각을 재질마다 하나로 합쳐 그리는 횟수를 줄인다 */
+function bake(group: Group, moving: Object3D[]) {
+	group.updateMatrixWorld(true);
+	const skip = new Set<Object3D>();
+	for (const part of moving) part.traverse((o) => skip.add(o));
+	const byLook = new Map<string, Mesh[]>();
+	group.traverse((o) => {
+		const mesh = o as Mesh;
+		if (!mesh.isMesh || skip.has(mesh) || Array.isArray(mesh.material)) return;
+		const key = `${mesh.material.uuid}/${mesh.castShadow}/${mesh.renderOrder}`;
+		byLook.set(key, [...(byLook.get(key) ?? []), mesh]);
+	});
+	for (const meshes of byLook.values()) {
+		if (meshes.length < 2) continue;
+		const parts = meshes.map((mesh) => {
+			const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+			for (const name of Object.keys(g.attributes)) {
+				if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+			}
+			return g.applyMatrix4(mesh.matrixWorld);
+		});
+		const merged = piece(mergeGeometries(parts), meshes[0].material as Material);
+		merged.castShadow = meshes[0].castShadow;
+		merged.renderOrder = meshes[0].renderOrder;
+		for (const g of parts) g.dispose();
+		for (const mesh of meshes) {
+			mesh.geometry.dispose();
+			mesh.removeFromParent();
+		}
+		group.add(merged);
+	}
 }
 
 function disposeGroup(group: Group) {
@@ -384,6 +419,7 @@ export function makeArena(): Landmark {
 	);
 	bolt.scale.setScalar(0.5);
 	group.add(bolt);
+	bake(group, [bolt, crowd, ...flags]);
 	return {
 		group,
 		animate(t) {
@@ -571,6 +607,7 @@ export function makeShop(): Landmark {
 	big.add(piece(curved, foil), back);
 	big.scale.setScalar(0.72);
 	group.add(big);
+	bake(group, [big]);
 	return {
 		group,
 		animate(t) {

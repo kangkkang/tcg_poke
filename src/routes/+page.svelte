@@ -5,6 +5,7 @@
 	import DeckBuilderView from '#lib/components/DeckBuilderView.svelte';
 	import PvpBattleArena from '#lib/components/PvpBattleArena.svelte';
 	import StarterSelectionModal from '#lib/components/StarterSelectionModal.svelte';
+	import trainerUrl from '#lib/assets/home/trainer.glb?url';
 	import type { TcgSet } from '#lib/domain/types';
 	import { fetchKoreanExpansions } from '#lib/services/tcg-catalog';
 	import { cardImageUrl } from '#lib/domain/card-image';
@@ -56,11 +57,21 @@
 		const deckCards = Object.keys(collectionStore.activeDeck.cards).flatMap(
 			(id) => collectionStore.owned[id]?.card ?? []
 		);
-		preloadImages(
-			[...deckCards, ...binderTop].map((c) => cardImageUrl(c.images.large || c.images.small))
+		// 첫 화면을 받는 데 방해가 되지 않게 조금 뒤에 시작한다
+		setTimeout(
+			() =>
+				preloadImages(
+					[...deckCards, ...binderTop].map((c) => cardImageUrl(c.images.large || c.images.small))
+				),
+			4000
 		);
 	});
 </script>
+
+<svelte:head>
+	<!-- 메인화면 코드를 받는 동안 트레이너도 함께 받는다 -->
+	<link rel="preload" as="fetch" crossorigin="anonymous" href={trainerUrl} />
+</svelte:head>
 
 {#if activeTab === 'battle'}
 	<PvpBattleArena
