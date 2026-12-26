@@ -5,16 +5,19 @@
 	import DeckBuilderView from '#lib/components/DeckBuilderView.svelte';
 	import PvpBattleArena from '#lib/components/PvpBattleArena.svelte';
 	import StarterSelectionModal from '#lib/components/StarterSelectionModal.svelte';
+	import trainerUrl from '#lib/assets/home/trainer.glb?url';
 	import type { TcgSet } from '#lib/domain/types';
 	import { fetchKoreanExpansions } from '#lib/services/tcg-catalog';
 	import { cardImageUrl } from '#lib/domain/card-image';
 	import { preloadImages } from '#lib/services/image-cache';
 	import { collectionStore } from '#lib/services/collection-store.svelte';
 
-	type TabId = 'pack' | 'battle' | 'deck' | 'binder' | 'expansion';
+	type TabId = 'home' | 'pack' | 'battle' | 'deck' | 'binder' | 'expansion';
 
-	let activeTab = $state<TabId>('pack');
-	let tabBeforeBattle = $state<TabId>('pack');
+	let activeTab = $state<TabId>('home');
+	let tabBeforeBattle = $state<TabId>('home');
+	// 3D 자료가 커서 메인화면은 따로 받는다. 서버에서는 그리지 않는다
+	let HomeScreen = $state.raw<typeof import('#lib/components/home/HomeScreen.svelte').default>();
 	let sets = $state<TcgSet[]>([]);
 	let selectedSet = $state<TcgSet | null>(null);
 	let loadingSets = $state(true);
@@ -24,6 +27,16 @@
 		if (activeTab !== 'battle') tabBeforeBattle = activeTab;
 		activeTab = 'battle';
 	}
+
+	onMount(() => {
+		import('#lib/components/home/HomeScreen.svelte').then(
+			(m) => (HomeScreen = m.default),
+			(e) => {
+				console.warn('메인화면을 불러오지 못했습니다', e);
+				if (activeTab === 'home') activeTab = 'pack';
+			}
+		);
+	});
 
 	onMount(async () => {
 		try {
@@ -44,11 +57,21 @@
 		const deckCards = Object.keys(collectionStore.activeDeck.cards).flatMap(
 			(id) => collectionStore.owned[id]?.card ?? []
 		);
-		preloadImages(
-			[...deckCards, ...binderTop].map((c) => cardImageUrl(c.images.large || c.images.small))
+		// 첫 화면을 받는 데 방해가 되지 않게 조금 뒤에 시작한다
+		setTimeout(
+			() =>
+				preloadImages(
+					[...deckCards, ...binderTop].map((c) => cardImageUrl(c.images.large || c.images.small))
+				),
+			4000
 		);
 	});
 </script>
+
+<svelte:head>
+	<!-- 메인화면 코드를 받는 동안 트레이너도 함께 받는다 -->
+	<link rel="preload" as="fetch" crossorigin="anonymous" href={trainerUrl} />
+</svelte:head>
 
 {#if activeTab === 'battle'}
 	<PvpBattleArena
@@ -56,6 +79,15 @@
 		onOpenLab={() => collectionStore.openStarterLab()}
 		onOpenDeckBuilder={() => (activeTab = 'deck')}
 	/>
+{:else if activeTab === 'home'}
+	{#if HomeScreen}
+		<HomeScreen
+			onOpen={(target) => (target === 'battle' ? enterBattle() : (activeTab = target))}
+			onOpenLab={() => collectionStore.openStarterLab()}
+		/>
+	{:else}
+		<div class="home-waiting" role="status">트레이너가 오고 있어요</div>
+	{/if}
 {:else}
 	<header class="top-header">
 		<div class="brand-block">
@@ -118,6 +150,7 @@
 	</header>
 
 	<nav class="main-tabs" aria-label="주요 메뉴">
+		<button type="button" onclick={() => (activeTab = 'home')}>🏠 메인</button>
 		<button
 			type="button"
 			class:active={activeTab === 'pack'}
@@ -195,6 +228,17 @@
 {/if}
 
 <style>
+	.home-waiting {
+		position: fixed;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		font-size: 1.4rem;
+		font-weight: 900;
+		color: #14324a;
+		background: linear-gradient(#5cbbe0, #d8f1ee);
+	}
+
 	.top-header {
 		display: flex;
 		justify-content: space-between;

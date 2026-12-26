@@ -15,6 +15,10 @@ npm run check   # 타입 검사 (오류 0, 경고 0 기준)
 npm run build
 ```
 
+## 메인화면 지도
+
+실제 지도는 [OpenFreeMap](https://openfreemap.org)에서 받습니다. 가입이나 열쇠는 필요 없고 출처 표시가 필요합니다. 위치는 https 주소나 localhost에서만 쓸 수 있습니다. 코드는 `src/lib/services/map-tiles.ts`에 있습니다.
+
 ## 카드 이미지
 
 게임은 `static/card-images` 폴더(배포 후 `/card-images`)의 그림을 먼저 쓰고, 없는 그림만 원래 카드 사이트에서 불러옵니다. 폴더 구조는 원래 주소 뒤의 경로와 같습니다(`ko/tcgp/A1/033/high.webp`, 에너지는 `global/...`, 팩 그림은 `site/...`). 다른 저장소를 쓸 때는 빌드할 때 `VITE_CARD_IMAGE_BASE`에 주소를 넣습니다. 코드는 `src/lib/domain/card-image.ts`에 있습니다.
